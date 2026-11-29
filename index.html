@@ -205,13 +205,15 @@ const ASSETS = {
 };
 
 /* ---------------- renderer / scene ---------------- */
-const renderer = new THREE.WebGLRenderer({antialias: !isTouch, powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
+const SOFT_GL = (() => { try { const gl = document.createElement('canvas').getContext('webgl'), e = gl && gl.getExtension('WEBGL_debug_renderer_info');
+  return /SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''); } catch (e){ return false; } })();
+const renderer = new THREE.WebGLRenderer({antialias: !isTouch && !SOFT_GL, powerPreference:'high-performance'});
+renderer.setPixelRatio(SOFT_GL ? 0.6 : Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
-renderer.shadowMap.enabled = true;
+renderer.shadowMap.enabled = !SOFT_GL;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
 const MAX_ANISO = renderer.capabilities.getMaxAnisotropy();
@@ -252,7 +254,7 @@ scene.add(sky);
 const hemi = new THREE.HemisphereLight('#fff1de', '#8a6a4a', 0.72);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight('#ffe2bd', 2.25);
-sun.castShadow = true;
+sun.castShadow = !SOFT_GL;
 sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
 const SH = 70;
 Object.assign(sun.shadow.camera, {left:-SH, right:SH, top:SH, bottom:-SH, near:1, far:500});
@@ -268,7 +270,7 @@ const lerp = (a,b,t) => a + (b-a)*t;
 /* ---------------- miniature look: tilt-shift blur + a little extra colour ---------------- */
 const POST = (() => {
   const size = new THREE.Vector2(); renderer.getDrawingBufferSize(size);
-  const rt = new THREE.WebGLRenderTarget(size.x, size.y, {type: THREE.HalfFloatType, samples: isTouch ? 0 : 4});
+  const rt = new THREE.WebGLRenderTarget(size.x, size.y, {type: THREE.HalfFloatType, samples: isTouch || SOFT_GL ? 0 : 4});
   // 16 taps on a disc; radius varies with distance from the in-focus band around the car
   const taps = [];
   for (let i=0;i<16;i++){ const a = i*2.399963, r = Math.sqrt((i+0.5)/16); taps.push([Math.cos(a)*r, Math.sin(a)*r]); }
@@ -296,7 +298,7 @@ const POST = (() => {
   const ocam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const v = new THREE.Vector3();
   return {
-    on: true,
+    on: !SOFT_GL,
     resize(){ renderer.getDrawingBufferSize(size); rt.setSize(size.x, size.y); mat.uniforms.res.value.copy(size); },
     render(){
       if (!this.on){ renderer.setRenderTarget(null); renderer.render(scene, camera); return; }
@@ -1897,6 +1899,27 @@ function liveHere(){
   toast('いまの ばしょを しらべているよ…', 8000);
   navigator.geolocation.getCurrentPosition(p => liveGo(p.coords.latitude, p.coords.longitude), () => toast('いまの ばしょが わからなかったよ', 3000), {timeout: 10000, maximumAge: 600000});
 }
+// big areas (a whole forest or lake drawn as one shape) can reach far past the board: cut them to the board
+// before they are filled, or the ground under them gets millions of triangles
+function clipRect(r, x0, z0, x1, z1){
+  let pts = r;
+  for (const [ax, v, s] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]]){ const out = [], n = pts.length; if (!n) break;
+    for (let i=0;i<n;i+=2){ const j = (i + n - 2) % n, ci = (pts[i+ax] - v)*s >= 0, cj = (pts[j+ax] - v)*s >= 0;
+      if (ci !== cj){ const t = (v - pts[j+ax])/(pts[i+ax] - pts[j+ax]); out.push(pts[j] + (pts[i] - pts[j])*t, pts[j+1] + (pts[i+1] - pts[j+1])*t); }
+      if (ci) out.push(pts[i], pts[i+1]); }
+    pts = out; }
+  return pts;
+}
+function osmAreaClipper(x0, z0, x1, z1){
+  const outside = p => { for (let i=0;i<p.length;i+=2) if (p[i] < x0 || p[i] > x1 || p[i+1] < z0 || p[i+1] > z1) return true; return false; };
+  return w => {
+    if (w.k !== 'grass' && w.k !== 'water' && w.k !== 'pave') return w;
+    if (!outside(w.p) && !(w.holes || []).some(outside)) return w;
+    const p = clipRect(w.p, x0, z0, x1, z1); if (p.length < 6) return null;
+    const holes = (w.holes || []).map(h => clipRect(h, x0, z0, x1, z1)).filter(h => h.length >= 6);
+    return Object.assign({}, w, {p, holes: holes.length ? holes : undefined});
+  };
+}
 
 function buildOsmCity(seed){
   if (city){ scene.remove(city.group); city.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
@@ -1963,7 +1986,7 @@ function buildOsmCity(seed){
       for (let k=0;k<n;k++){ const a0 = k/n*Math.PI*2, a1 = (k+1)/n*Math.PI*2, xa = x+Math.cos(a0)*R, za = z+Math.sin(a0)*R, xb = x+Math.cos(a1)*R, zb = z+Math.sin(a1)*R;
         acc.face([x,yc,z],[xa,bd ? yc : Y(xa, za, s),za],[xb,bd ? yc : Y(xb, zb, s),zb],[0.5,x/uvL],[0.5,x/uvL],[0.5,x/uvL],col,[0,1,0]); } }
   };
-  for (const w of ways){
+  for (const w of ways.map(osmAreaClipper(E0, F0, E1, F1)).filter(Boolean)){
     if (w.k === 'grass'){
       let kind = w.lu || (w.f ? 'forest' : 'grass'); const A = Math.abs(polyArea(w.p)), ob = polyOBB(w.p);
       if (kind === 'farm'){ // most flat farmland in Japan is rice; sloped plots are fields
@@ -4183,6 +4206,7 @@ for (let i=0;i<(isTouch ? 18 : 32);i++) peds.push(makePed());
 respawnActors();
   osmDB.get().then(D => { if (D && D.ways && D.bounds) osmEnter(D, 'まえに よみこんだ まちだよ'); });
   requestAnimationFrame(frame);
+  if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
 window.__post = POST; window.__machi = { liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
