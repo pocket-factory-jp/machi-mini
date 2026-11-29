@@ -70,7 +70,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 #placeQ{flex:1 1 200px;min-height:48px;padding:0 14px;border-radius:14px;border:0;background:rgba(255,255,255,.92);color:#123;font:inherit;font-size:16px}
 #placeSize{font:inherit;font-size:14px;min-height:36px;border-radius:10px;border:0;padding:0 6px}
 .placelist{display:flex;flex-direction:column;gap:6px} .placelist .place{text-align:left;padding:8px 14px;line-height:1.4;font-size:13px}
-.linkish{text-decoration:underline;font-size:12px;color:inherit}
+.aer{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:inherit;min-height:44px} .aer input{width:20px;height:20px;accent-color:#ffc21a} .linkish{text-decoration:underline;font-size:12px;color:inherit}
 .vols{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px;font-weight:800}
 .vols input{width:100%;accent-color:#ffc21a;min-height:28px} .vols output{min-width:3ch;text-align:right;font-weight:500;opacity:.8}
 .volpop{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 64px);width:min(300px,calc(100vw - 32px));padding:14px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--panel-line);pointer-events:auto}
@@ -149,7 +149,7 @@ body.touch .keys .touchonly{display:inline}
     </div>
     <div class="osmbox">
       <div class="row"><input id="placeQ" type="search" placeholder="ばしょの なまえ（れい：きょうとえき）" enterkeyhint="search" autocomplete="off" aria-label="ばしょの なまえ"><button class="ghost real" id="placeGo">さがす</button></div>
-      <div class="row"><label class="osmhelp">ひろさ <select id="placeSize"><option value="1000">ちいさめ</option><option value="1500" selected>ふつう</option><option value="2200">ひろい</option></select></label><button class="ghost" id="placeHere">いまいる ところ</button><button class="ghost osmonly" id="osmBack">いつもの まちに もどる</button></div>
+      <div class="row"><label class="osmhelp">ひろさ <select id="placeSize"><option value="1000">ちいさめ</option><option value="1500" selected>ふつう</option><option value="2200">ひろい</option></select></label><button class="ghost" id="placeHere">いまいる ところ</button><label class="osmhelp aer"><input type="checkbox" id="aerialChk"> こうくうしゃしんを しく</label><button class="ghost osmonly" id="osmBack">いつもの まちに もどる</button></div>
       <div id="placeList" class="placelist"></div>
       <p class="osmhelp">ばしょの なまえを いれて さがすと、ほんものの ちずから まちを つくるよ。<button class="linkish" id="osmBtn">.osm ファイルから よみこむ</button></p>
     </div>
@@ -778,6 +778,8 @@ function propDefs(){
               geo: mergeColored([gCy(0.09,0.14,7.2,8,0,3.6,0,'#7b8188'), gBx(0.16,0.16,1.8,0,7.1,0.8,'#7b8188'), gBx(0.45,0.16,0.9,0,7.05,1.6,'#7b8188'), gBx(0.38,0.04,0.8,0,6.95,1.6,'#fffbe8'), gCy(0.2,0.2,0.4,8,0,0.2,0,'#6b7177')])},
     denchu:  {kind:'pole', r:0.3, shadow:'desk', bh:4.5, debris:['#a9a9a4','#8f9496','#6f7376'], spark:true,
               geo: mergeColored([gCy(0.15,0.2,9.5,8,0,4.75,0,'#a9a9a4'), gBx(1.8,0.12,0.12,0,8.9,0,'#7d7d78'), gBx(1.2,0.1,0.1,0,8.2,0,'#7d7d78'), gCy(0.3,0.3,0.9,10,0.42,7.2,0,'#8f9496'), gBx(0.32,0.9,0.04,0,2.4,0.19,'#f2d64b'), gBx(0.26,0.5,0.03,0,2.5,0.22,'#2f6fd6')])},
+    mirror:  {kind:'pole', r:0.25, shadow:'desk', bh:2.6, debris:['#f08a24','#cfe6f5','#d9772a'], spark:true,
+              geo: mergeColored([gCy(0.05,0.055,3.3,8,0,1.65,0,'#f08a24'), gBx(0.07,0.07,0.42,0,3.15,0.2,'#f08a24'), gCy(0.42,0.42,0.07,18,0,3.15,0.44,'#f08a24',Math.PI/2), gCy(0.36,0.36,0.075,18,0,3.15,0.45,'#d9eef8',Math.PI/2)])},
     signal:  {kind:'pole', r:0.25, shadow:'desk', bh:3, debris:['#7b8188','#30343a','#3fd08a','#ff4433'], spark:true,
               geo: mergeColored([gCy(0.1,0.12,5.4,8,0,2.7,0,'#7b8188'), gBx(0.1,0.1,3.2,0,5.1,1.6,'#7b8188'), gBx(1.35,0.44,0.32,0,5.0,3.1,'#2f3338'),
                 gCy(0.14,0.14,0.06,12,-0.42,5.0,3.28,'#3fe08f',Math.PI/2), gCy(0.14,0.14,0.06,12,0,5.0,3.28,'#4d4836',Math.PI/2), gCy(0.14,0.14,0.06,12,0.42,5.0,3.28,'#4d3434',Math.PI/2),
@@ -1963,6 +1965,65 @@ function osmAreaClipper(x0, z0, x1, z1){
   };
 }
 
+/* ---------------- aerial photo on the ground (国土地理院 シームレス空中写真), switched on / off on the start screen ----------------
+   The photo is laid just over the ground (the drawn fields and woods are hidden meanwhile), under roads, buildings and everything else. */
+const AERIAL = { on: store.get('aerial', false), mesh: null, gen: 0 };
+async function aerialBuild(){
+  aerialClear();
+  if (!AERIAL.on || !OSM.on || !OSM.data || !city || !city.osm) return;
+  const my = ++AERIAL.gen, c0 = city, D = OSM.data, [BX0, BZ0, BX1, BZ1] = D.bounds;
+  const kx = 111320*Math.cos(D.lat0*Math.PI/180), kz = 110574, ll = (x, z) => [D.lat0 - z/kz, D.lon0 + x/kx];
+  const merc = (lat, lon, z) => { const n = 256*Math.pow(2, z), s = Math.sin(lat*Math.PI/180); return [(lon + 180)/360*n, (0.5 - Math.log((1 + s)/(1 - s))/(4*Math.PI))*n]; };
+  const maxPx = Math.min(renderer.capabilities.maxTextureSize, isTouch || SOFT_GL ? 2048 : 4096);
+  const A = ll(BX0, BZ0), B = ll(BX1, BZ1);
+  let z = 18, a, b, tx0, ty0, tx1, ty1;
+  for (; z >= 12; z--){ a = merc(A[0], A[1], z); b = merc(B[0], B[1], z);
+    tx0 = Math.floor(a[0]/256); ty0 = Math.floor(a[1]/256); tx1 = Math.floor(b[0]/256); ty1 = Math.floor(b[1]/256);
+    if ((tx1 - tx0 + 1)*256 <= maxPx && (ty1 - ty0 + 1)*256 <= maxPx && (tx1 - tx0 + 1)*(ty1 - ty0 + 1) <= (isTouch || SOFT_GL ? 36 : 64)) break; }
+  const W = (tx1 - tx0 + 1)*256, H = (ty1 - ty0 + 1)*256;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  g.fillStyle = '#cfc8b8'; g.fillRect(0, 0, W, H);
+  // a little softer and brighter, so it sits better under the toy town
+  try { g.filter = 'saturate(0.85) brightness(1.06) contrast(0.95)'; } catch (e){}
+  toast('こうくうしゃしんを しいているよ…', 2500);
+  const tiles = []; for (let y=ty0;y<=ty1;y++) for (let x=tx0;x<=tx1;x++) tiles.push([x, y]);
+  let got = 0;
+  await livePool(tiles, 6, async ([x, y]) => {
+    try { const res = await liveCached('https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/' + z + '/' + x + '/' + y + '.jpg'); if (!res.ok) return;
+      const bm = await createImageBitmap(await res.blob()); g.drawImage(bm, (x - tx0)*256, (y - ty0)*256); got++; } catch (e){}
+  });
+  if (my !== AERIAL.gen || city !== c0 || !AERIAL.on) return;
+  if (!got){ toast('この ばしょの こうくうしゃしんは ないみたい', 3000); return; }
+  const tex = new THREE.CanvasTexture(cv); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = Math.min(8, MAX_ANISO);
+  // a grid on the same points as the ground, so it lies exactly on it
+  const EL = OSM.elev, step = isTouch || SOFT_GL ? 12 : 8;
+  const nx = EL ? EL.nx : Math.ceil((BX1 - BX0)/step) + 1, nz = EL ? EL.nz : Math.ceil((BZ1 - BZ0)/step) + 1;
+  const pos = new Float32Array(nx*nz*3), uv = new Float32Array(nx*nz*2), idx = [];
+  for (let j=0;j<nz;j++) for (let i=0;i<nx;i++){ const k = j*nx + i;
+    const x = EL ? EL.E0 + i*EL.cx : Math.min(BX1, BX0 + i*step), zz = EL ? EL.F0 + j*EL.cz : Math.min(BZ1, BZ0 + j*step), q = ll(x, zz), m = merc(q[0], q[1], z);
+    pos[k*3] = x; pos[k*3+1] = EL ? EL.h[k] + 0.03 : 0.004; pos[k*3+2] = zz; uv[k*2] = (m[0] - tx0*256)/W; uv[k*2+1] = 1 - (m[1] - ty0*256)/H;
+    if (i < nx-1 && j < nz-1) idx.push(k, k+nx+1, k+1, k, k+nx, k+nx+1); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
+  const mat = new THREE.MeshStandardMaterial({map: tex, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -0.3}); // above the ground, under paving, water and roads
+  const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true;
+  AERIAL.mesh = mesh; city.group.add(mesh);
+  // the drawn fields and woods would cover the photo, so hide them while it is shown
+  city.group.traverse(o => { if (o.userData.lu) o.visible = false; });
+}
+function aerialClear(){
+  AERIAL.gen++;
+  const m = AERIAL.mesh; if (!m) return; AERIAL.mesh = null;
+  if (m.parent) m.parent.traverse(o => { if (o.userData.lu) o.visible = true; });
+  if (m.parent) m.parent.remove(m); m.geometry.dispose(); if (m.material.map) m.material.map.dispose(); m.material.dispose();
+}
+function aerialSet(on){
+  AERIAL.on = !!on; store.set('aerial', AERIAL.on);
+  const c = $('#aerialChk'); if (c) c.checked = AERIAL.on;
+  if (AERIAL.on){ if (OSM.on) aerialBuild(); else toast('こうくうしゃしんは ほんものの ちずの まちで しかれるよ', 3000); }
+  else aerialClear();
+}
+
 function buildOsmCity(seed){
   if (city){ scene.remove(city.group); city.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const D = OSM.data, r = mulberry32(seed);
@@ -2073,7 +2134,7 @@ function buildOsmCity(seed){
         ribbon(lines, [sx, sz, sx + ux*e, sz + uz*e], 0.22, 0.035, yc, 4, false, rd.bd ? {y0: lerp(rd.bd.y0, rd.bd.y1, clamp((along + d)/rd.bd.L, 0, 1)), y1: lerp(rd.bd.y0, rd.bd.y1, clamp((along + d + e)/rd.bd.L, 0, 1)), L: e || 1} : null); }
       along += l; } }
   for (const [acc, mat] of [[road, OSM_MAT.road], [flat, OSM_MAT.flat], [water, OSM_MAT.water]]) for (const m of accChunks(acc, mat)) group.add(m);
-  for (const kind in luAcc) for (const m of accChunks(luAcc[kind], luMat(kind))) group.add(m);
+  for (const kind in luAcc) for (const m of accChunks(luAcc[kind], luMat(kind))){ m.userData.lu = 1; group.add(m); }
   // grave stones
   if (graves.length){ const gs = new GeoAcc(), gc = [lin('#9a9a96'), lin('#7d7f80'), lin('#b3b1aa')];
     for (let i=0;i<graves.length;i+=3){ const x = graves[i], z = graves[i+1], a0 = graves[i+2], y0 = osmElev(x, z), c = Math.cos(a0), s = Math.sin(a0), col = gc[(i/3)%3|0];
@@ -2262,8 +2323,106 @@ function buildOsmCity(seed){
         carry = ((carry - l) % step + step) % step; } } };
   if ((counts.denchu || 0) < 15) lineUp('denchu', rd => rd.t === 'residential' || rd.t === 'unclassified' || rd.t === 'tertiary' || rd.t === 'living_street', 34, 1, 0.7);
   if ((counts.lamp || 0) < 15) lineUp('lamp', rd => rd.w >= 9, 38, -1, 0.9);
+  /* ---- Japanese street details, placed from the map: edge lines, guardrails, curve mirrors, block walls, wires between poles ---- */
+  const streetMeshes = [];
+  {
+    const SR = mulberry32((S.seed ^ 0x5f3759df) >>> 0);
+    // junctions: road nodes shared by two or more roads (OSM splits roads there)
+    const nodeRoads = new Map(), jkey = (x, z) => Math.round(x*2) + ',' + Math.round(z*2);
+    roads.forEach((rd, ri) => { const p = rd.p; for (let i=0;i<p.length;i+=2){ const k = jkey(p[i], p[i+1]); let e = nodeRoads.get(k); if (!e){ e = {x:p[i], z:p[i+1], rs:new Set(), dirs:[], w:0}; nodeRoads.set(k, e); }
+      e.rs.add(ri); e.w = Math.max(e.w, rd.w);
+      if (i > 0){ const dx = p[i-2]-p[i], dz = p[i-1]-p[i], l = Math.hypot(dx, dz); if (l > 0.3) e.dirs.push([dx/l, dz/l, rd.w]); }
+      if (i < p.length-2){ const dx = p[i+2]-p[i], dz = p[i+3]-p[i+1], l = Math.hypot(dx, dz); if (l > 0.3) e.dirs.push([dx/l, dz/l, rd.w]); } } });
+    const juncs = [...nodeRoads.values()].filter(e => e.rs.size >= 2 || e.dirs.length >= 3);
+    const JG = new Map(), JC = 24;
+    for (const j of juncs){ j.R = j.w/2 + 1.2; const k = Math.floor(j.x/JC) + ',' + Math.floor(j.z/JC); let a = JG.get(k); if (!a){ a = []; JG.set(k, a); } a.push(j); }
+    const nearJ = (x, z, extra) => { const i0 = Math.floor(x/JC), j0 = Math.floor(z/JC);
+      for (let i=i0-1;i<=i0+1;i++) for (let j=j0-1;j<=j0+1;j++) for (const q of JG.get(i + ',' + j) || []) if (Math.hypot(q.x - x, q.z - z) < q.R + extra) return true;
+      return false; };
+    const inBoard = (x, z) => x > BX0 + 1 && x < BX1 - 1 && z > BZ0 + 1 && z < BZ1 - 1;
+    // walk along a road at a side offset, calling fn every `step` metres
+    const walk = (rd, off, step, fn) => { const p = rd.p; let along = 0, next = step/2;
+      for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, l = Math.hypot(dx, dz); if (l < 0.2){ continue; }
+        const ux = dx/l, uz = dz/l, nx = -uz, nz = ux;
+        while (next <= along + l){ const d = next - along; for (const sd of [-1, 1]) fn(ax + ux*d + nx*sd*off, az + uz*d + nz*sd*off, ux, uz, nx*sd, nz*sd, next); next += step; }
+        along += l; } };
+    const deckY = (rd, s) => rd.bd ? lerp(rd.bd.y0, rd.bd.y1, clamp(s/rd.bd.L, 0, 1)) + 0.2 : null;
+
+    // white edge lines on two-lane roads, broken at junctions
+    for (const rd of roads){ if (rd.w < 6.5 || rd.bd || rd.t === 'service' || rd.t === 'track') continue;
+      const off = rd.w/2 - 0.45, p = rd.p;
+      for (const sd of [-1, 1]){ let cur = null;
+        for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, l = Math.hypot(dx, dz); if (l < 0.2) continue;
+          const ux = dx/l, uz = dz/l, nx = -uz*sd, nz = ux*sd, n = Math.max(1, Math.ceil(l/3));
+          for (let k=0;k<=n;k++){ const x = ax + ux*l*k/n + nx*off, z = az + uz*l*k/n + nz*off;
+            if (nearJ(x, z, 1.5) || !inBoard(x, z)){ if (cur && cur.length >= 4) ribbon(lines, cur, 0.15, 0.034, wcol, 4, false); cur = null; continue; }
+            if (!cur) cur = []; cur.push(x, z); } }
+        if (cur && cur.length >= 4) ribbon(lines, cur, 0.15, 0.034, wcol, 4, false); } }
+
+    // instanced cosmetic pieces (no collisions), in map chunks like the other props
+    const o3 = new THREE.Object3D(), WHITE_C = new THREE.Color(1, 1, 1); o3.rotation.order = 'YXZ'; // (instance colours set too: the shared material expects them)
+    const makeInst = (geo, list, mat) => { if (!list.length) return; const CHs = 220, by = new Map();
+      for (const q of list){ const k = Math.floor(q[0]/CHs) + ',' + Math.floor(q[2]/CHs); let a = by.get(k); if (!a){ a = []; by.set(k, a); } a.push(q); }
+      for (const [k, qs] of by){ const im = new THREE.InstancedMesh(geo, mat || PROP_MAT, qs.length); im.frustumCulled = false; im.receiveShadow = true; im.castShadow = !isTouch && !SOFT_GL;
+        qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(q[4] || 0, q[3], 0); o3.scale.set(1, 1, q[5] || 1); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); im.setColorAt(n, WHITE_C); });
+        const [kx, kz] = k.split(',').map(Number); im.userData.sphere = new THREE.Sphere(new THREE.Vector3((kx+0.5)*CHs, 4, (kz+0.5)*CHs), CHs*0.72 + 10);
+        streetMeshes.push(im); group.add(im); } };
+    const spanAt = (x0, z0, x1, z1, y0, y1) => { const L = Math.hypot(x1-x0, z1-z0); return [(x0+x1)/2, (y0+y1)/2, (z0+z1)/2, Math.atan2(x1-x0, z1-z0), -Math.atan2(y1-y0, L), L/2]; };
+
+    // guardrails: both sides of bridges, and along the main roads away from junctions and driveways
+    const rails = [], RMAX = isTouch ? 3000 : 7000;
+    for (const rd of roads){ const main = rd.w >= 10.5 && rd.t !== 'service'; if (!rd.bd && !main) continue;
+      const off = rd.w/2 + (rd.bd ? 0.15 : 0.45);
+      walk(rd, off, 2, (x, z, ux, uz, nx, nz, s) => { if (rails.length >= RMAX || !inBoard(x, z)) return;
+        if (!rd.bd && (nearJ(x, z, 4) || blockedAt(x, z, 0.3))) return;
+        const x0 = x - ux, z0 = z - uz, x1 = x + ux, z1 = z + uz;
+        const y0 = rd.bd ? deckY(rd, s - 1) : osmElev(x0, z0), y1 = rd.bd ? deckY(rd, s + 1) : osmElev(x1, z1);
+        rails.push(spanAt(x0, z0, x1, z1, y0, y1)); }); }
+    makeInst(mergeColored([gBx(0.06,0.3,2.02,0,0.62,0,'#f4f3ee'), gBx(0.07,0.06,2.02,0,0.5,0,'#d6d5cf'), gCy(0.045,0.045,0.8,6,0,0.4,0,'#c9c9c3')]), rails);
+
+    // block walls in front of houses on the small streets, with gaps for gates
+    const walls = [], WMAX = isTouch ? 4000 : 11000;
+    for (const rd of roads){ if (rd.bd || rd.w > 7.5 || !(rd.t === 'residential' || rd.t === 'living_street' || rd.t === 'unclassified')) continue;
+      const off = rd.w/2 + 0.35;
+      walk(rd, off, 2, (x, z, ux, uz, nx, nz) => { if (walls.length >= WMAX || !inBoard(x, z)) return;
+        if (SR() < 0.24 || nearJ(x, z, 2.5)) return;
+        if (blockedAt(x, z, 0.15) || !blockedAt(x + nx*3.2, z + nz*3.2, 2.4)) return;
+        const x0 = x - ux, z0 = z - uz, x1 = x + ux, z1 = z + uz;
+        walls.push(spanAt(x0, z0, x1, z1, osmElev(x0, z0), osmElev(x1, z1))); }); }
+    makeInst(mergeColored([gBx(0.15,1.15,2.0,0,0.575,0,'#bdb8ad'), gBx(0.2,0.07,2.02,0,1.18,0,'#a29e94'), gBx(0.152,0.03,2.0,0,0.38,0,'#aaa69c'), gBx(0.152,0.03,2.0,0,0.76,0,'#aaa69c')]), walls);
+
+    // curve mirrors on the corners of small crossroads and T-junctions
+    for (const j of juncs){ if (j.w > 7.5 || j.dirs.length < 3 || SR() < 0.45 || !inBoard(j.x, j.z)) continue;
+      const ds = j.dirs.map(d => Math.atan2(d[0], d[1])).sort((a, b) => a - b);
+      let best = -1, gap = 0; for (let i=0;i<ds.length;i++){ const g = ((i + 1 < ds.length ? ds[i+1] : ds[0] + Math.PI*2) - ds[i]); if (g > gap && g < 2.3){ gap = g; best = i; } }
+      if (best < 0) continue;
+      const a = ds[best] + gap/2, rr = j.w/2 + 1.6, x = j.x + Math.sin(a)*rr*1.3, z = j.z + Math.cos(a)*rr*1.3;
+      if (blockedAt(x, z, 0.3) || (roadAt(x, z, 1.2))) continue;
+      addProp('mirror', x, z, Math.atan2(j.x - x, j.z - z), 1); }
+
+    // wires between neighbouring utility poles
+    const poles = props.denchu || [];
+    if (poles.length > 1){
+      const pts = [], seen = new Set(), PG = new Map(), PC = 50;
+      poles.forEach((q, i) => { const k = Math.floor(q[0]/PC) + ',' + Math.floor(q[1]/PC); let a = PG.get(k); if (!a){ a = []; PG.set(k, a); } a.push(i); });
+      const clear = (x0, z0, x1, z1) => { for (const t of [0.3, 0.5, 0.7]){ const x = lerp(x0, x1, t), z = lerp(z0, z1, t); if (blockedAt(x, z, 0)) return false; } return true; };
+      poles.forEach((A, i) => { const near = [], i0 = Math.floor(A[0]/PC), j0 = Math.floor(A[1]/PC);
+        for (let a=i0-1;a<=i0+1;a++) for (let b=j0-1;b<=j0+1;b++) for (const k of PG.get(a + ',' + b) || []){ if (k === i) continue; const B = poles[k], d = Math.hypot(B[0]-A[0], B[1]-A[1]); if (d > 6 && d < 48) near.push([d, k]); }
+        near.sort((p, q) => p[0] - q[0]);
+        for (const [, k] of near.slice(0, 2)){ const key = Math.min(i, k) + '-' + Math.max(i, k); if (seen.has(key)) continue; seen.add(key);
+          const B = poles[k]; if (!clear(A[0], A[1], B[0], B[1])) continue;
+          const dx = B[0]-A[0], dz = B[1]-A[1], L = Math.hypot(dx, dz), nx = -dz/L, nz = dx/L;
+          for (const [o, h] of [[-0.75, 8.95], [0.75, 8.95], [0, 8.25]]){ const N = 6;
+            for (let s=0;s<N;s++){ const t0 = s/N, t1 = (s+1)/N, sag = t => -4*t*(1-t)*(0.25 + L*0.012);
+              const P = t => [lerp(A[0], B[0], t) + nx*o, lerp((A[5]||0) + h*A[3], (B[5]||0) + h*B[3], t) + sag(t), lerp(A[1], B[1], t) + nz*o];
+              pts.push(...P(t0), ...P(t1)); } } } });
+      if (pts.length){ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+        group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({color:'#34373b', transparent:true, opacity:0.8}))); }
+    }
+  }
   // instanced props, split into map chunks so off-screen ones are skipped
   const inst = {}, chunks = [], CH = 220, tintC = new THREE.Color();
+  chunks.push(...streetMeshes);
   for (const key in props){
     const d = PD[key], list = props[key]; if (!list.length) continue;
     const byChunk = new Map(), few = list.length < 160;
@@ -2436,6 +2595,7 @@ function buildOsmCity(seed){
   scene.add(group);
   const graph = osmBuildGraphs(roads, pathPieces, railPieces);
   city = {group, grid, ramps, av:LYAV, map, mapScale: ms, mox, moz, broken:[], inst, chunks, kb, TB, gaps, giants, osm:true, roads, blds, labels, waterPolys, waterLines, bridges, graph, trains:null};
+  if (AERIAL.on) setTimeout(aerialBuild, 0);
   city.trains = osmTrainsBuild(graph.railLines, group);
   lootBuild(seed);
 }
@@ -3958,6 +4118,7 @@ $('#osmNext').onclick = () => liveNext();
 $('#placeGo').onclick = () => liveSearch();
 $('#placeQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); liveSearch(); } });
 $('#placeHere').onclick = () => liveHere();
+$('#aerialChk').checked = AERIAL.on; $('#aerialChk').onchange = e => aerialSet(e.target.checked);
 $('#newCity').onclick = () => { if (OSM.on){ OSM.on = false; OSM.data = null; osmDB.set(null); document.body.classList.remove('osm'); } S.seed = (Math.random()*1e9)|0; buildCity(S.seed); resetCar(true); placeCar(); respawnActors(); toast('あたらしい まちが できたよ', 1800); };
 $('#goBtn').onclick = startDrive;
 $('#camBtn').onclick = toggleCam;
@@ -4266,6 +4427,6 @@ respawnActors();
   requestAnimationFrame(frame);
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
