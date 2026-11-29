@@ -149,7 +149,7 @@ body.touch .keys .touchonly{display:inline}
     </div>
     <div class="osmbox">
       <div class="row"><input id="placeQ" type="search" placeholder="ばしょの なまえ（れい：きょうとえき）" enterkeyhint="search" autocomplete="off" aria-label="ばしょの なまえ"><button class="ghost real" id="placeGo">さがす</button></div>
-      <div class="row"><label class="osmhelp">ひろさ <select id="placeSize"><option value="1000">ちいさめ</option><option value="1500" selected>ふつう</option><option value="2200">ひろい</option></select></label><button class="ghost" id="placeHere">いまいる ところ</button><label class="osmhelp aer"><input type="checkbox" id="aerialChk"> こうくうしゃしんを しく</label><button class="ghost osmonly" id="osmBack">いつもの まちに もどる</button></div>
+      <div class="row"><label class="osmhelp">ひろさ <select id="placeSize"><option value="1000">ちいさめ</option><option value="1500" selected>ふつう</option><option value="2200">ひろい</option></select></label><button class="ghost" id="placeHere">いまいる ところ</button><label class="osmhelp aer"><input type="checkbox" id="aerialChk"> こうくうしゃしんを しく</label><label class="osmhelp aer">こさ <input type="range" id="aerialA" min="20" max="100" style="width:90px;height:auto"></label><button class="ghost osmonly" id="osmBack">いつもの まちに もどる</button></div>
       <div id="placeList" class="placelist"></div>
       <p class="osmhelp">ばしょの なまえを いれて さがすと、ほんものの ちずから まちを つくるよ。<button class="linkish" id="osmBtn">.osm ファイルから よみこむ</button></p>
     </div>
@@ -1967,7 +1967,7 @@ function osmAreaClipper(x0, z0, x1, z1){
 
 /* ---------------- aerial photo on the ground (国土地理院 シームレス空中写真), switched on / off on the start screen ----------------
    The photo is laid just over the ground (the drawn fields and woods are hidden meanwhile), under roads, buildings and everything else. */
-const AERIAL = { on: store.get('aerial', false), mesh: null, gen: 0 };
+const AERIAL = { on: store.get('aerial', false), a: store.get('aerialA', 1), mesh: null, gen: 0 };
 async function aerialBuild(){
   aerialClear();
   if (!AERIAL.on || !OSM.on || !OSM.data || !city || !city.osm) return;
@@ -1983,8 +1983,6 @@ async function aerialBuild(){
   const W = (tx1 - tx0 + 1)*256, H = (ty1 - ty0 + 1)*256;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
   g.fillStyle = '#cfc8b8'; g.fillRect(0, 0, W, H);
-  // a little softer and brighter, so it sits better under the toy town
-  try { g.filter = 'saturate(0.85) brightness(1.06) contrast(0.95)'; } catch (e){}
   toast('こうくうしゃしんを しいているよ…', 2500);
   const tiles = []; for (let y=ty0;y<=ty1;y++) for (let x=tx0;x<=tx1;x++) tiles.push([x, y]);
   let got = 0;
@@ -2005,7 +2003,9 @@ async function aerialBuild(){
     if (i < nx-1 && j < nz-1) idx.push(k, k+nx+1, k+1, k, k+nx, k+nx+1); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere();
-  const mat = new THREE.MeshStandardMaterial({map: tex, roughness: 0.95, metalness: 0, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -0.3}); // above the ground, under paving, water and roads
+  // unlit: the scene's strong sun and the miniature colour grading made the lit photo look washed out
+  const mat = new THREE.MeshBasicMaterial({map: tex, transparent: AERIAL.a < 1, opacity: AERIAL.a, polygonOffset: true, polygonOffsetFactor: -0.3, polygonOffsetUnits: -0.3}); // above the ground, under paving, water and roads
+  mat.color.setScalar(1.12);
   const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true;
   AERIAL.mesh = mesh; city.group.add(mesh);
   // the drawn fields and woods would cover the photo, so hide them while it is shown
@@ -2022,6 +2022,10 @@ function aerialSet(on){
   const c = $('#aerialChk'); if (c) c.checked = AERIAL.on;
   if (AERIAL.on){ if (OSM.on) aerialBuild(); else toast('こうくうしゃしんは ほんものの ちずの まちで しかれるよ', 3000); }
   else aerialClear();
+}
+function aerialStrength(v){
+  AERIAL.a = v; store.set('aerialA', v);
+  const m = AERIAL.mesh; if (m){ m.material.opacity = v; if (m.material.transparent !== v < 1){ m.material.transparent = v < 1; m.material.needsUpdate = true; } }
 }
 
 function buildOsmCity(seed){
@@ -4119,6 +4123,7 @@ $('#placeGo').onclick = () => liveSearch();
 $('#placeQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); liveSearch(); } });
 $('#placeHere').onclick = () => liveHere();
 $('#aerialChk').checked = AERIAL.on; $('#aerialChk').onchange = e => aerialSet(e.target.checked);
+$('#aerialA').value = Math.round(AERIAL.a*100); $('#aerialA').oninput = e => aerialStrength(e.target.value/100);
 $('#newCity').onclick = () => { if (OSM.on){ OSM.on = false; OSM.data = null; osmDB.set(null); document.body.classList.remove('osm'); } S.seed = (Math.random()*1e9)|0; buildCity(S.seed); resetCar(true); placeCar(); respawnActors(); toast('あたらしい まちが できたよ', 1800); };
 $('#goBtn').onclick = startDrive;
 $('#camBtn').onclick = toggleCam;
