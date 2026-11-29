@@ -1683,10 +1683,11 @@ async function liveGeocode(q){
 // Overpass: the same kind of data as an openstreetmap.org export, for a box [south, west, north, east]
 async function liveOverpass(b){
   const bb = b.map(v => v.toFixed(5)).join(',');
-  const q = '[out:xml][timeout:90];(node[~"."~"."](' + bb + ');way(' + bb + ');rel[type~"^(multipolygon|building)$"](' + bb + '););->.a;.a out body;.a >->.c;(.c; - .a;);out skel qt;';
+  const q = '[out:xml][timeout:90];(node[~"."~"."](' + bb + ');way(' + bb + ');rel[type~"^(multipolygon|building)$"](' + bb + ');)->.a;.a out body;(.a;>;)->.c;(.c; - .a;);out skel qt;';
   const key = 'https://machi-mini.cache/overpass?b=' + bb;
   let last = null;
-  for (const ep of LIVE_OVERPASS){
+  for (const ep of [LIVE_OVERPASS[0], LIVE_OVERPASS[0], LIVE_OVERPASS[1]]){
+    if (last) await new Promise(r => setTimeout(r, 4000)); // busy server: wait a little before asking again
     try {
       const res = await liveCached(ep, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, key);
       if (!res.ok){ last = new Error('overpass ' + res.status); continue; }
