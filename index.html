@@ -71,6 +71,10 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 #placeSize{font:inherit;font-size:14px;min-height:36px;border-radius:10px;border:0;padding:0 6px}
 .placelist{display:flex;flex-direction:column;gap:6px} .placelist .place{text-align:left;padding:8px 14px;line-height:1.4;font-size:13px}
 .linkish{text-decoration:underline;font-size:12px;color:inherit}
+.vols{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px;font-weight:800}
+.vols input{width:100%;accent-color:#ffc21a;min-height:28px} .vols output{min-width:3ch;text-align:right;font-weight:500;opacity:.8}
+.volpop{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 64px);width:min(300px,calc(100vw - 32px));padding:14px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--panel-line);pointer-events:auto}
+.volpop[hidden]{display:none}
 #osmNext{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 70px);min-height:44px;padding:0 18px;font-size:15px;font-weight:800;color:#fff;background:rgba(40,120,70,.9)}
 #osmCredit{display:none;position:absolute;right:max(10px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 4px);font-size:10px;color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.7);pointer-events:none}
 body.osm #osmCredit{display:block}
@@ -149,6 +153,7 @@ body.touch .keys .touchonly{display:inline}
       <div id="placeList" class="placelist"></div>
       <p class="osmhelp">ばしょの なまえを いれて さがすと、ほんものの ちずから まちを つくるよ。<button class="linkish" id="osmBtn">.osm ファイルから よみこむ</button></p>
     </div>
+    <div class="vols"></div>
     <p class="keys">
       <span class="keyonly"><kbd>↑</kbd><kbd>W</kbd> アクセル　<kbd>↓</kbd><kbd>S</kbd> ブレーキ・バック　<kbd>←</kbd><kbd>→</kbd> ハンドル　<kbd>Space</kbd> クラクション　<kbd>C</kbd> カメラ　<kbd>R</kbd> みちにもどる　<kbd>B</kbd> BGM<br>ゲームパッド：スティックでハンドル、RT/A でアクセル、LT/B でブレーキ</span><br><span style="opacity:.6">3Dモデル：Kenney（kenney.nl・CC0）　ちず：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a>　たかさ・たてもの：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" style="color:inherit">国土地理院</a></span>
       <span class="touchonly">左の ◀ ▶ でハンドル、右の アクセル と ブレーキ ではしります。オートアクセルにすると、ハンドルだけであそべます。</span>
@@ -162,11 +167,13 @@ body.touch .keys .touchonly{display:inline}
     <button class="pill hb" id="camBtn">カメラ</button>
     <button class="pill hb" id="bgmBtn" aria-pressed="true">BGM</button>
     <button class="pill hb" id="sndBtn" aria-pressed="true">おと</button>
+    <button class="pill hb" id="volBtn" aria-expanded="false">おんりょう</button>
     <button class="pill hb" id="resetBtn">みちにもどる</button>
     <button class="pill hb" id="menuBtn">くるまをかえる</button>
   </div>
   <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b></div>
   <div id="toast" class="hide"></div>
+  <div id="volPop" class="volpop" hidden><div class="vols"></div></div>
   <button class="pill hb" id="osmNext" hidden>となりの まちを つなげる</button>
   <div id="osmCredit">© OpenStreetMap contributors ・ 国土地理院</div>
   <div id="speed"><b id="spd">0</b><small>km/h</small></div>
@@ -1654,12 +1661,14 @@ function hipRoof(acc, ob, y, rise, over, col){
    Place search: Nominatim (OpenStreetMap). Roads / buildings / landuse: Overpass API (© OpenStreetMap contributors, ODbL).
    Slopes: 国土地理院 標高タイル (DEM5A, falls back to DEM10B). Extra building outlines: 国土地理院 ベクトルタイル (optimal_bvmap).
    Everything fetched is kept in the browser's Cache Storage, so a town you have visited loads again without asking the servers. */
-const LIVE = { lastGeo: 0, busy: false };
+const LIVE = { lastGeo: 0, gen: 0, ctl: null };
 const LIVE_CACHE = 'machi-mini-data-v1';
 const LIVE_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 async function liveCached(url, opts, key){
   key = key || url;
   let c = null; try { c = await caches.open(LIVE_CACHE); const hit = await c.match(key); if (hit) return hit; } catch (e){ c = null; }
+  // never wait for ever: tiles give up after 20 s, the map query after 2 min
+  opts = Object.assign({}, opts); if (!opts.signal && typeof AbortSignal !== 'undefined' && AbortSignal.timeout) opts.signal = AbortSignal.timeout(opts.method === 'POST' ? 120000 : 20000);
   const res = await fetch(url, opts);
   if (res.ok && c){ try { await c.put(key, res.clone()); } catch (e){} }
   return res;
@@ -1683,22 +1692,23 @@ async function liveGeocode(q){
   return out;
 }
 // Overpass: the same kind of data as an openstreetmap.org export, for a box [south, west, north, east]
-async function liveOverpass(b){
+async function liveOverpass(b, signal){
   const bb = b.map(v => v.toFixed(5)).join(',');
   const q = '[out:xml][timeout:90];(node[~"."~"."](' + bb + ');way(' + bb + ');rel[type~"^(multipolygon|building)$"](' + bb + ');)->.a;.a out body;(.a;>;)->.c;(.c; - .a;);out skel qt;';
   const key = 'https://machi-mini.cache/overpass?b=' + bb;
   let last = null;
   for (const ep of [LIVE_OVERPASS[0], LIVE_OVERPASS[0], LIVE_OVERPASS[1]]){
-    if (last) await new Promise(r => setTimeout(r, 4000)); // busy server: wait a little before asking again
+    if (last) await new Promise(r => setTimeout(r, 4000));
+    if (signal && signal.aborted) throw new DOMException('cancel', 'AbortError'); // busy server: wait a little before asking again
     try {
-      const res = await liveCached(ep, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, key);
+      const res = await liveCached(ep, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, signal}, key);
       if (!res.ok){ last = new Error('overpass ' + res.status); continue; }
       let t = await res.text();
       if (!/<osm[\s>]/.test(t) || /<remark>\s*runtime error/.test(t)){ last = new Error('overpass-error'); try { (await caches.open(LIVE_CACHE)).delete(key); } catch (e){} continue; }
       // give the parser the box we asked for, like an export file has
       t = t.replace(/<osm[^>]*>/, m => m + '<bounds minlat="' + b[0] + '" minlon="' + b[1] + '" maxlat="' + b[2] + '" maxlon="' + b[3] + '"/>');
       return t;
-    } catch (e){ last = e; }
+    } catch (e){ if (signal && signal.aborted) throw e; last = e; }
   }
   throw last || new Error('overpass');
 }
@@ -1706,8 +1716,8 @@ function liveBox(lat, lon, size){
   const kx = 111320*Math.cos(lat*Math.PI/180), kz = 110574, h = size/2;
   return [lat - h/kz, lon - h/kx, lat + h/kz, lon + h/kx];
 }
-async function liveTown(lat, lon, size, into){
-  const text = await liveOverpass(liveBox(lat, lon, size));
+async function liveTown(lat, lon, size, into, signal){
+  const text = await liveOverpass(liveBox(lat, lon, size), signal);
   const D = osmParse(text, into);
   if (!into) D.live = {size};
   return D;
@@ -1863,41 +1873,73 @@ async function liveSearch(){
       bt.title = r.name; bt.onclick = () => liveGo(r.lat, r.lon); list.appendChild(bt); }
   } catch (e){ list.innerHTML = '<p class="osmhelp">いま さがせないみたい。すこし まってから もういちど ためしてね</p>'; }
 }
-async function liveGo(lat, lon){
-  if (LIVE.busy) return; LIVE.busy = true; initAudio();
+/* while a town is being made: a spinner with what is happening now, and a button to stop */
+const liveBox_ = (() => {
+  const st = document.createElement('style');
+  st.textContent = '#liveLoad{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(10,14,20,.45);pointer-events:auto}'
+    + '#liveLoad[hidden]{display:none}'
+    + '#liveLoad .card{display:flex;flex-direction:column;align-items:center;gap:14px;padding:22px 26px;border-radius:22px;background:var(--panel,#2b3038);color:#fff;min-width:240px;max-width:86vw;text-align:center;font-weight:800}'
+    + '#liveLoad .spin{width:54px;height:54px;border-radius:50%;border:6px solid rgba(255,255,255,.18);border-top-color:#ffc21a;animation:livespin .9s linear infinite}'
+    + '#liveLoad .sub{font-size:12px;font-weight:500;opacity:.75}'
+    + '@keyframes livespin{to{transform:rotate(360deg)}}';
+  document.head.appendChild(st);
+  const el = document.createElement('div'); el.id = 'liveLoad'; el.hidden = true; el.setAttribute('role', 'status');
+  el.innerHTML = '<div class="card"><div class="spin"></div><div id="liveMsg"></div><div class="sub" id="liveSub"></div><button class="ghost" id="liveStop">やめる</button></div>';
+  document.body.appendChild(el);
+  el.querySelector('#liveStop').onclick = () => { LIVE.gen++; if (LIVE.ctl) LIVE.ctl.abort(); LIVE.ctl = null; el.hidden = true; toast('やめたよ', 1800); };
+  return el;
+})();
+let liveT0 = 0, liveTick = 0;
+function liveStage(msg){ $('#liveMsg').textContent = msg; }
+function liveShow(msg){
+  liveStage(msg); liveBox_.hidden = false; liveT0 = Date.now(); clearInterval(liveTick);
+  const sub = $('#liveSub'); sub.textContent = '';
+  liveTick = setInterval(() => { const t = Math.round((Date.now() - liveT0)/1000); sub.textContent = t + ' びょう' + (t > 25 ? '　ちずの サーバーが こんでいるみたい。もうすこし まってね' : ''); }, 1000);
+}
+function liveHide(){ liveBox_.hidden = true; clearInterval(liveTick); }
+// one job at a time: a new one replaces the old one instead of being ignored
+async function liveRun(msg, job, failMsg){
+  const my = ++LIVE.gen; if (LIVE.ctl) LIVE.ctl.abort(); const ctl = LIVE.ctl = new AbortController();
+  const stop = setTimeout(() => ctl.abort(), 180000);
+  liveShow(msg);
+  try { try { initAudio(); } catch (e){} await job(ctl.signal, () => my !== LIVE.gen); }
+  catch (e){ console.warn('live', e); if (my === LIVE.gen) toast(failMsg, 5000); }
+  finally { clearTimeout(stop); if (my === LIVE.gen){ liveHide(); LIVE.ctl = null; } }
+}
+function liveGo(lat, lon){
   const size = +$('#placeSize').value || 1500;
-  toast('ほんものの ちずを とりよせちゅう…<br>（すこし じかんが かかるよ）', 60000);
-  try {
+  return liveRun('ほんものの ちずを とりよせちゅう…', async (signal, gone) => {
     OSM.cropped = 0;
-    const D = await liveTown(lat, lon, size, null);
+    const D = await liveTown(lat, lon, size, null, signal); if (gone()) return;
     if (!Object.values(D.ways).some(w => w.k === 'road')){ toast('この ばしょには どうろが ないみたい', 4000); return; }
-    await osmEnter(D, 'ほんものの ちずの まちが できたよ！'); osmDB.set(D);
-    $('#placeList').innerHTML = '';
-  } catch (e){ console.warn('live', e); toast('ちずを とりよせられなかったよ。すこし まってから もういちど ためしてね', 5000); }
-  finally { LIVE.busy = false; }
+    liveStage('さかみちと たてものを しらべちゅう…');
+    await osmEnter(D, 'ほんものの ちずの まちが できたよ！'); if (gone()) return;
+    osmDB.set(D); $('#placeList').innerHTML = '';
+  }, 'ちずを とりよせられなかったよ。すこし まってから もういちど ためしてね');
 }
 // at the edge of a live town: fetch the next square in that direction and join it on
-async function liveNext(){
-  const D = OSM.data; if (!D || LIVE.busy) return false;
+function liveNext(){
+  const D = OSM.data; if (!D) return;
   const size = (D.live && D.live.size) || 1500, [BX0, BZ0, BX1, BZ1] = D.bounds, m = 40;
   let cx = car.x, cz = car.z;
   if (car.x < BX0 + m) cx = BX0 - size/2 + 20; else if (car.x > BX1 - m) cx = BX1 + size/2 - 20;
   if (car.z < BZ0 + m) cz = BZ0 - size/2 + 20; else if (car.z > BZ1 - m) cz = BZ1 + size/2 - 20;
-  const kx = 111320*Math.cos(D.lat0*Math.PI/180), kz = 110574;
-  LIVE.busy = true; toast('となりの まちを とりよせちゅう…', 60000);
-  try {
-    const keep = {x: car.x, z: car.z, h: car.h};
-    const N = await liveTown(D.lat0 - cz/kz, D.lon0 + cx/kx, size, D);
+  const kx = 111320*Math.cos(D.lat0*Math.PI/180), kz = 110574, keep = {x: car.x, z: car.z, h: car.h};
+  return liveRun('となりの まちを とりよせちゅう…', async (signal, gone) => {
+    // a copy, so stopping half way leaves the town as it was
+    const N = await liveTown(D.lat0 - cz/kz, D.lon0 + cx/kx, size, JSON.parse(JSON.stringify(D)), signal); if (gone()) return;
+    liveStage('さかみちと たてものを しらべちゅう…');
     await osmEnter(N, 'となりの まちが つながったよ！'); osmDB.set(N);
     car.x = keep.x; car.z = keep.z; car.h = keep.h; placeCar();
-  } catch (e){ console.warn('live next', e); toast('となりの まちを とりよせられなかったよ', 4000); }
-  finally { LIVE.busy = false; }
-  return true;
+  }, 'となりの まちを とりよせられなかったよ');
 }
 function liveHere(){
   if (!navigator.geolocation){ toast('この きかいでは いまの ばしょが わからないよ', 3000); return; }
-  toast('いまの ばしょを しらべているよ…', 8000);
-  navigator.geolocation.getCurrentPosition(p => liveGo(p.coords.latitude, p.coords.longitude), () => toast('いまの ばしょが わからなかったよ', 3000), {timeout: 10000, maximumAge: 600000});
+  const my = ++LIVE.gen; if (LIVE.ctl) LIVE.ctl.abort(); LIVE.ctl = null;
+  liveShow('いまの ばしょを しらべているよ…');
+  navigator.geolocation.getCurrentPosition(p => { if (my === LIVE.gen) liveGo(p.coords.latitude, p.coords.longitude); },
+    e => { if (my !== LIVE.gen) return; liveHide(); toast(e.code === 1 ? 'ばしょを つかう きょかが ないよ（アドレスらんの ひだりの マークから「位置情報」を きょかしてね）' : 'いまの ばしょが わからなかったよ', 5000); },
+    {timeout: 15000, maximumAge: 600000});
 }
 // big areas (a whole forest or lake drawn as one shape) can reach far past the board: cut them to the board
 // before they are filled, or the ground under them gets millions of triangles
@@ -2418,6 +2460,7 @@ const osmDB = (() => { let p = null;
 async function osmEnter(D, msg){
   OSM.data = D; OSM.on = true;
   [OSM.elev, OSM.gsi] = await Promise.all([osmDemBuild(D), osmGsiBuild(D)]);
+  if (typeof liveStage === 'function' && !$('#liveLoad').hidden){ liveStage('まちを くみたてちゅう…'); await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); }
   buildOsmCity(S.seed); resetCar(true); placeCar(); respawnActors(); kbUpdate(true);
   document.body.classList.add('osm');
   if (msg) toast(msg + (OSM.elev ? '<br>さかみちも ほんものの たかさだよ' : '') + (OSM.gsi && OSM.gsi.length ? '<br>こくどちりいんの ちずから たてものを ' + OSM.gsi.length + ' こ たしたよ' : ''), 4200);
@@ -3709,6 +3752,7 @@ function readPad(){
 
 /* ---------------- audio ---------------- */
 const audio = { ctx:null, eng:null };
+const VOL = { bgm: store.get('volBgm', 0.35), sfx: store.get('volSfx', 0.5) };
 /* ---------------- Kenney sound effects (CC0) — decoded on first user gesture, synth fallback ---------------- */
 const SFX = { raw:null, buf:{}, decoding:false };
 fetch('sfx.json').then(r => r.ok ? r.json() : null).then(j => { SFX.raw = j; sfxDecode(); }).catch(() => {});
@@ -3755,7 +3799,9 @@ function initAudio(){
   if (audio.ctx) { if (audio.ctx.state === 'suspended') audio.ctx.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   const ctx = new AC(); audio.ctx = ctx;
-  const master = ctx.createGain(); master.gain.value = S.muted ? 0 : 1; master.connect(ctx.destination); audio.master = master;
+  const root = ctx.createGain(); root.gain.value = S.muted ? 0 : 1; root.connect(ctx.destination); audio.root = root;
+  const master = ctx.createGain(); master.gain.value = VOL.sfx; master.connect(root); audio.master = master;
+  audio.music = ctx.createGain(); audio.music.gain.value = VOL.bgm; audio.music.connect(root);
   const n = ctx.createBuffer(1, ctx.sampleRate*0.5, ctx.sampleRate); const d = n.getChannelData(0); for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 3);
   audio.noise = n;
   const wn = ctx.createBuffer(1, ctx.sampleRate*0.5, ctx.sampleRate); const w = wn.getChannelData(0); for (let i=0;i<w.length;i++) w[i] = Math.random()*2-1;
@@ -3848,7 +3894,7 @@ function bgmStep(s, t){
 }
 function startBgm(){
   const ctx = audio.ctx; if (!ctx || bgm.timer) return;
-  bgm.out = ctx.createGain(); bgm.out.gain.value = S.bgm ? 0.5 : 0; bgm.out.connect(audio.master);
+  bgm.out = ctx.createGain(); bgm.out.gain.value = S.bgm ? 0.5 : 0; bgm.out.connect(audio.music);
   bgm.next = ctx.currentTime + 0.15;
   bgm.timer = setInterval(() => {
     if (ctx.currentTime > bgm.next + 0.3) bgm.next = ctx.currentTime + 0.05;
@@ -3883,7 +3929,7 @@ function toggleSiren(){
   toast(S.sirenOn ? 'サイレン オン' : 'サイレン オフ', 1200);
 }
 function stopSiren(){ if (S.sirenOn) toggleSiren(); }
-function toggleMute(){ S.muted = !S.muted; store.set('muted', S.muted); if (audio.master) audio.master.gain.value = S.muted ? 0 : 1; $('#sndBtn').setAttribute('aria-pressed', String(!S.muted)); }
+function toggleMute(){ S.muted = !S.muted; store.set('muted', S.muted); if (audio.root) audio.root.gain.value = S.muted ? 0 : 1; $('#sndBtn').setAttribute('aria-pressed', String(!S.muted)); }
 
 /* ---------------- UI ---------------- */
 function meter(v){ const n = clamp(Math.round(v*5),1,5); return '<div class="meter">' + [0,1,2,3,4].map(i => '<i class="'+(i<n?'on':'')+'"></i>').join('') + '</div>'; }
@@ -3916,6 +3962,18 @@ $('#newCity').onclick = () => { if (OSM.on){ OSM.on = false; OSM.data = null; os
 $('#goBtn').onclick = startDrive;
 $('#camBtn').onclick = toggleCam;
 $('#sndBtn').onclick = () => { initAudio(); toggleMute(); };
+{ // two sliders (start screen and the pop-up while driving), kept in step
+  const set = (k, v) => { VOL[k] = v; store.set(k === 'bgm' ? 'volBgm' : 'volSfx', v);
+    const node = k === 'bgm' ? audio.music : audio.master; if (node && audio.ctx) node.gain.setTargetAtTime(v, audio.ctx.currentTime, 0.03);
+    document.querySelectorAll('.vols input[data-k="' + k + '"]').forEach(i => { if (+i.value !== Math.round(v*100)) i.value = Math.round(v*100); i.nextElementSibling.textContent = Math.round(v*100); }); };
+  for (const box of document.querySelectorAll('.vols')){
+    box.innerHTML = '<label>BGM</label><input type="range" min="0" max="100" data-k="bgm" aria-label="BGMの おおきさ"><output></output>'
+      + '<label>こうかおん</label><input type="range" min="0" max="100" data-k="sfx" aria-label="こうかおんの おおきさ"><output></output>';
+    box.querySelectorAll('input').forEach(i => { i.value = Math.round(VOL[i.dataset.k]*100); i.nextElementSibling.textContent = i.value;
+      i.oninput = () => { initAudio(); set(i.dataset.k, i.value/100); }; }); }
+  const pop = $('#volPop');
+  $('#volBtn').onclick = () => { pop.hidden = !pop.hidden; $('#volBtn').setAttribute('aria-expanded', String(!pop.hidden)); };
+}
 $('#bgmBtn').onclick = () => { initAudio(); toggleBgm(); };
 $('#resetBtn').onclick = () => resetCar(false);
 $('#menuBtn').onclick = toSelect;
