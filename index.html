@@ -4425,6 +4425,11 @@ for (let i=0;i<(isTouch ? 18 : 32);i++) peds.push(makePed());
 respawnActors();
   osmDB.get().then(D => { if (D && D.ways && D.bounds) osmEnter(D, 'まえに よみこんだ まちだよ'); });
   requestAnimationFrame(frame);
+  { let fc = 0, low = 0; const cnt = () => { fc++; requestAnimationFrame(cnt); }; requestAnimationFrame(cnt);
+    setInterval(() => { const fps = fc/4; fc = 0; if (document.hidden || S.mode !== 'drive'){ low = 0; return; } low = fps < 26 ? low + 1 : 0;
+      if (low < 2) return; low = 0;
+      if (renderer.shadowMap.enabled){ renderer.shadowMap.enabled = false; sun.castShadow = false; toast('うごきを かるくするため、かげを けしたよ', 2500); }
+      else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
 window.__post = POST; window.__machi = { AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
