@@ -2324,7 +2324,7 @@ function buildOsmCity(seed){
     for (let t=0;t<tries;t++){ const k = keys[(r()*keys.length)|0], bb = knBox(k), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2];
       const fit = Math.abs(Math.log((W/mw)/(Dd/md))); if (fit < bestFit){ bestFit = fit; key = k; } }
     return {key, fit: bestFit}; };
-  const kindCount = {}, houseLots = [];
+  const kindCount = {}, houseLots = [], markBlds = [];
   for (const w of ways){
     if (w.k !== 'bld') continue;
     let p = w.p; const A = polyArea(p); if (Math.abs(A) < 8) continue;
@@ -2342,6 +2342,7 @@ function buildOsmCity(seed){
       rot = ob.ang + bestK*Math.PI/2; if (bestK % 2){ [W, Dd] = [Dd, W]; } }
     const yb = mnE + (mxE - mnE)*0.3;
     if (kind === 'house' && area < 400) houseLots.push({ob, rot, W, Dd});
+    const mk = kind !== 'house' ? {kind, ob, rot, W, Dd, yb, top:0} : null; if (mk) markBlds.push(mk);
     // small houses: Kenney houses (uniform scale, best-fitting shape)
     if (kind === 'house' && area < 260 && aspect < 2.4 && !(w.h > 10) && subKeys.length && !holes.length){
       let key = null, s = 0, bestFit = 1e9;
@@ -2359,7 +2360,7 @@ function buildOsmCity(seed){
     if ((kind === 'shop' || kind === 'konbini') && area >= 50 && area < 900 && rectish && aspect < 3 && comKeys.length && !(w.h > 14)){
       const f = pickFit(comKeys, W, Dd, 6), hT = clamp(Math.sqrt(area)*0.54, 5.4, 13);
       const top = putModel(f.key, ob, W, Dd, rot, yb, hT, pick(r, ['#ffffff','#ffffff','#f4efe8','#eef2f6']));
-      addPoly(p, top); mpoly('#e3d6c6', p); blds.push({cx: ob.cx, cz: ob.cz, h: top, busy: 1}); continue;
+      addPoly(p, top); mpoly('#e3d6c6', p); if (mk) mk.top = top; blds.push({cx: ob.cx, cz: ob.cz, h: top, busy: 1}); continue;
     }
     if (kind === 'factory' && area >= 50 && area < 6000 && rectish && aspect < 3.2 && indKeys.length){
       const f = pickFit(indKeys, W, Dd, 8), hT = clamp(5 + Math.sqrt(area)*0.11, 6, 14);
@@ -2394,7 +2395,7 @@ function buildOsmCity(seed){
       hipRoof(hips, ob, top, rise, sacred ? Math.min(1.6, 0.6 + m0*0.06) : 0.45, lin(kind === 'temple' ? pick(r, ['#4a4f57','#55595f']) : kind === 'shrine' ? pick(r, ['#6e4a33','#5f8a78']) : pick(r, OSM_ROOFS)));
       roofTop = top + rise;
     } else fillPoly(roofs, p, h, lin(wk === 'houseWall' ? pick(r, OSM_ROOFS) : wk === 'factory' ? pick(r, ['#b6c4cf','#a7b4bd','#c4c8c9','#8fa6b8']) : wk === 'school' ? '#cfccc4' : '#c9c6bf'), 6, holes, top);
-    addPoly(p, roofTop, holes);
+    addPoly(p, roofTop, holes); if (mk){ mk.top = top; mk.yb = yb0; }
     mpoly(kind === 'school' ? '#e2d4b8' : kind === 'factory' ? '#c9ced2' : kind === 'temple' || kind === 'shrine' ? '#d8c3a8' : h > 24 ? '#c3c9d1' : '#d9d4ca', p);
     blds.push({cx: ob.cx, cz: ob.cz, h: roofTop, busy: kind === 'shop' || kind === 'konbini' || kind === 'station' ? 1 : 0});
   }
@@ -2572,7 +2573,7 @@ function buildOsmCity(seed){
     }
   }
   /* ---- a fuller town: pavements along roads, a garden plot with hedges and a parking space around each house, woods filled with trees ---- */
-  const denseMeshes = [];
+  const denseMeshes = []; let farmMask = null;
   try {
     const DR = mulberry32((S.seed ^ 0x2545f491) >>> 0), LITE = isTouch || SOFT_GL;
     // nearest road (distance to its centre line, and its width) using the road grid
@@ -2640,12 +2641,15 @@ function buildOsmCity(seed){
       const cv = document.createElement('canvas'); cv.width = mw; cv.height = mh; const g = cv.getContext('2d');
       const path = (p) => { g.beginPath(); for (let i=0;i<p.length;i+=2){ const X = (p[i] - BX0)/MP, Z = (p[i+1] - BZ0)/MP; i ? g.lineTo(X, Z) : g.moveTo(X, Z); } g.closePath(); };
       g.fillStyle = '#000'; g.fillRect(0, 0, mw, mh);
+      // blue: close to a building (town, not open country)
+      g.strokeStyle = '#0000ff'; g.fillStyle = '#0000ff'; g.lineJoin = 'round'; g.lineWidth = 36/MP; for (const w of ways) if (w.k === 'bld'){ path(w.p); g.fill(); g.stroke(); }
       for (const L of luPolys){ g.fillStyle = L.kind === 'forest' ? '#00ff00' : '#ff0000'; path(L.p); g.fill(); g.fillStyle = '#ff0000'; for (const hq of L.holes || []){ path(hq); g.fill(); } }
       g.fillStyle = '#ff0000'; g.strokeStyle = '#ff0000'; g.lineCap = g.lineJoin = 'round';
       for (const w of ways){ if (w.k === 'water' || w.k === 'pave' || w.k === 'bld'){ path(w.p); g.fill(); if (w.k === 'bld'){ g.lineWidth = 8/MP; g.stroke(); } } }
       for (const w of ways) if (w.k === 'river' || w.k === 'rail' || w.k === 'path'){ g.lineWidth = ((w.w || 2) + 3)/MP; g.beginPath(); for (let i=0;i<w.p.length;i+=2){ const X = (w.p[i]-BX0)/MP, Z = (w.p[i+1]-BZ0)/MP; i ? g.lineTo(X, Z) : g.moveTo(X, Z); } g.stroke(); }
       for (const rd of roads){ g.lineWidth = (rd.w + 5)/MP; g.beginPath(); for (let i=0;i<rd.p.length;i+=2){ const X = (rd.p[i]-BX0)/MP, Z = (rd.p[i+1]-BZ0)/MP; i ? g.lineTo(X, Z) : g.moveTo(X, Z); } g.stroke(); }
       const px = g.getImageData(0, 0, mw, mh).data;
+      farmMask = {px, mw, mh, MP};
       const slope = (x, z) => OSM.elev ? Math.hypot(osmElev(x + 4, z) - osmElev(x - 4, z), osmElev(x, z + 4) - osmElev(x, z - 4))/8 : 0;
       const woodAt = (x, z) => { const i = Math.floor((x - BX0)/MP), j = Math.floor((z - BZ0)/MP); if (i < 0 || j < 0 || i >= mw || j >= mh) return false;
         const k = (j*mw + i)*4; if (px[k] > 100) return false; if (px[k+1] > 100) return true; return slope(x, z) > 0.2; };
@@ -2679,6 +2683,191 @@ function buildOsmCity(seed){
       window.__dense = {lots: nLots, hedges: hedges.length, walls: bwalls.length, wood: round.length + cone.length, sp};
     }
   } catch (err){ console.warn('dense', err); }
+  /* ---- landmarks from the map: shop signs with the real names, torii at shrines, gates at temples, school grounds, station platforms ---- */
+  try {
+    const MPOS = [];
+    const MR = mulberry32((S.seed ^ 0x6a09e667) >>> 0);
+    const MAT = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.7});
+    const near = (x, z, list, maxD) => { let best = null, bd = maxD; for (const q of list){ const d = Math.hypot(q.ob.cx - x, q.ob.cz - z); if (d < bd){ bd = d; best = q; } } return best; };
+    const putMesh = (geo, x, y, z, rot, shadow) => { const m = new THREE.Mesh(geo, MAT); m.position.set(x, y, z); m.rotation.y = rot; m.castShadow = !!shadow && !isTouch && !SOFT_GL; m.receiveShadow = true; group.add(m); return m; };
+    const pois = (D.pois || []).filter(p => p.x > BX0 + 2 && p.x < BX1 - 2 && p.z > BZ0 + 2 && p.z < BZ1 - 2);
+
+    // 1) one texture atlas for all the name boards (one draw call for every sign)
+    const AW = 1024, CW = 256, CHh = 48, PER = AW/CW, MAXS = 168, atlas = document.createElement('canvas'); atlas.width = AW; atlas.height = 2048;
+    const ag = atlas.getContext('2d'), signs = new GeoAcc(), FONT = '"M PLUS Rounded 1c", system-ui, sans-serif';
+    let nSign = 0;
+    const STYLE = { shop:['#ffffff', '#2f6fd6', '#1d2230'], food:['#7a2a22', '#e9b44c', '#ffffff'], konbini:['#ffffff', '#38a05a', '#1d2230'], care:['#ffffff', '#3aa0a0', '#1d2230'],
+      bank:['#ffffff', '#1f4f8a', '#1d2230'], school:['#f4f1e8', '#5a6b3a', '#1d2230'], station:['#ffffff', '#1f62c2', '#1d2230'] };
+    const drawCell = (txt, st) => { if (nSign >= MAXS) return null; const i = nSign++, cx = (i % PER)*CW, cy = Math.floor(i/PER)*CHh, [bg, band, ink] = STYLE[st] || STYLE.shop;
+      ag.fillStyle = bg; ag.fillRect(cx, cy, CW, CHh); ag.fillStyle = band; ag.fillRect(cx, cy + CHh - 9, CW, 9); if (st === 'station') ag.fillRect(cx, cy, CW, 5);
+      let fs = 30; ag.font = '800 ' + fs + 'px ' + FONT; while (ag.measureText(txt).width > CW - 16 && fs > 12){ fs -= 2; ag.font = '800 ' + fs + 'px ' + FONT; }
+      ag.fillStyle = ink; ag.textAlign = 'center'; ag.textBaseline = 'middle'; ag.fillText(txt, cx + CW/2, cy + (CHh - 9)/2 + 2);
+      return [cx/AW, 1 - (cy + CHh)/atlas.height, (cx + CW)/AW, 1 - cy/atlas.height]; };
+    // a flat board facing (fx, fz), centred at x,y,z
+    const board = (uv, x, y, z, fx, fz, w, h) => { const sx = fz, sz = -fx, a = [x - sx*w/2, y - h/2, z - sz*w/2], b = [x + sx*w/2, y - h/2, z + sz*w/2], c = [x + sx*w/2, y + h/2, z + sz*w/2], d = [x - sx*w/2, y + h/2, z - sz*w/2], n = [fx, 0, fz], W1 = [1,1,1];
+      signs.face(a, b, c, [uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], W1, n); signs.face(a, c, d, [uv[0], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]], W1, n); };
+    const SHOPIC = {'🏪':'konbini', '🛒':'shop', '🛍':'shop', '🥐':'food', '🍴':'food', '☕':'food', '🍔':'food', '🏦':'bank', '💊':'care', '📚':'shop', '🧸':'shop', '⛽':'shop', '🏥':'care'};
+    const used = new Set();
+    for (const po of pois){ const st = SHOPIC[po.ic]; if (!st || !po.n) continue;
+      const b = near(po.x, po.z, markBlds.filter(q => !used.has(q)), 22); if (!b || !b.top) continue; used.add(b);
+      const fx = Math.sin(b.rot), fz = Math.cos(b.rot), w = clamp(b.W*0.85, 2.4, 11), h = Math.min(1.5, w*CHh/CW*1.25);
+      const uv = drawCell(po.n, st); if (!uv) break;
+      MPOS.push(['sign', b.ob.cx + fx*(b.Dd/2 + 0.14), b.ob.cz + fz*(b.Dd/2 + 0.14), b.rot + Math.PI]);
+      board(uv, b.ob.cx + fx*(b.Dd/2 + 0.14), Math.min(b.top - 0.6, b.yb + 3.4), b.ob.cz + fz*(b.Dd/2 + 0.14), fx, fz, w, h); }
+
+    // roads, for things that stand by the street
+    const roadPt = (x, z, maxD) => { let best = null, bd = maxD; const ci = Math.floor(x/SG), cj = Math.floor(z/SG), R = Math.ceil(maxD/SG);
+      for (let a = ci-R; a <= ci+R; a++) for (let b = cj-R; b <= cj+R; b++) for (const i of segG.get(sgk(a, b)) || []){
+        const ax = segs[i], az = segs[i+1], dx = segs[i+2]-ax, dz = segs[i+3]-az, L2 = dx*dx + dz*dz || 1, t = clamp(((x-ax)*dx + (z-az)*dz)/L2, 0, 1), qx = ax + dx*t, qz = az + dz*t, d = Math.hypot(qx - x, qz - z);
+        if (d < bd){ bd = d; best = {x:qx, z:qz, d, w:segW[i/2]}; } }
+      return best; };
+    const path = new GeoAcc(), GRAVEL = lin('#cfc8b6');
+    // something at the street end of a precinct: the point by the road, facing the building
+    const gateFor = (b, extra) => { const rp = roadPt(b.ob.cx, b.ob.cz, 70); if (!rp || rp.d < 6) return null;
+      const ux = (b.ob.cx - rp.x)/rp.d, uz = (b.ob.cz - rp.z)/rp.d, o = rp.w/2 + 1.6 + extra, gx = rp.x + ux*o, gz = rp.z + uz*o;
+      if (Math.hypot(b.ob.cx - gx, b.ob.cz - gz) < Math.max(b.W, b.Dd)/2 + 2) return null;
+      return {x:gx, z:gz, rot:Math.atan2(ux, uz), ux, uz}; };
+
+    // 2) torii in front of shrines, with a gravel approach
+    const RED = '#d2452c', BLK = '#2a2a2a';
+    const toriiGeo = (s) => mergeColored([gCy(0.17*s, 0.19*s, 3.9*s, 10, -1.55*s, 1.95*s, 0, RED), gCy(0.17*s, 0.19*s, 3.9*s, 10, 1.55*s, 1.95*s, 0, RED),
+      gBx(4.4*s, 0.26*s, 0.36*s, 0, 4.0*s, 0, BLK), gBx(4.0*s, 0.24*s, 0.3*s, 0, 3.72*s, 0, RED), gBx(3.6*s, 0.18*s, 0.2*s, 0, 3.2*s, 0, RED), gBx(0.18*s, 0.55*s, 0.16*s, 0, 3.45*s, 0, RED),
+      gBx(0.5*s, 0.2*s, 0.5*s, -1.55*s, 0.1*s, 0, BLK), gBx(0.5*s, 0.2*s, 0.5*s, 1.55*s, 0.1*s, 0, BLK)]);
+    const shrines = markBlds.filter(q => q.kind === 'shrine'), temples = markBlds.filter(q => q.kind === 'temple');
+    // a shrine on the map with no building drawn: use the point
+    for (const po of pois) if (po.ic === '⛩' && !near(po.x, po.z, shrines, 40)) shrines.push({kind:'shrine', ob:{cx:po.x, cz:po.z}, W:4, Dd:4, rot:0, yb:osmElev(po.x, po.z)});
+    let nT = 0;
+    for (const b of shrines){ if (nT >= 40) break; const g = gateFor(b, 0.6); if (!g || blockedAt(g.x, g.z, 1.2)) continue; nT++;
+      const s = b.W*b.Dd > 150 ? 1.25 : 1; putMesh(toriiGeo(s), g.x, osmElev(g.x, g.z), g.z, g.rot, true); MPOS.push(['torii', g.x, g.z, g.rot]);
+      for (const sd of [-1, 1]){ const px = g.x + g.uz*sd*1.55*s, pz = g.z - g.ux*sd*1.55*s; grid.add({t:1, x:px, z:pz, r:0.25*s, minx:px-0.3, maxx:px+0.3, minz:pz-0.3, maxz:pz+0.3, h:osmElev(px, pz) + 4}); }
+      const ex = b.ob.cx - g.ux*(b.Dd/2 + 0.5), ez = b.ob.cz - g.uz*(b.Dd/2 + 0.5); ribbon(path, [g.x - g.ux*1, g.z - g.uz*1, ex, ez], 2.2, -0.12, GRAVEL, 4, false); }
+    // temples: a roofed gate (山門)
+    const gateGeo = mergeColored([...[-1.6, 1.6].flatMap(x => [gBx(0.32, 3.4, 0.32, x, 1.7, -0.9, '#6b4a33'), gBx(0.32, 3.4, 0.32, x, 1.7, 0.9, '#6b4a33')]),
+      gBx(3.8, 0.3, 2.3, 0, 3.45, 0, '#6b4a33'), gBx(5.2, 0.5, 3.6, 0, 3.85, 0, '#4a4f57'), gBx(4.2, 0.55, 2.6, 0, 4.35, 0, '#4a4f57'), gBx(2.6, 0.35, 0.5, 0, 4.75, 0, '#3e434a')]);
+    let nG = 0;
+    for (const po of pois) if (po.ic === '🛕' && !near(po.x, po.z, temples, 40)) temples.push({kind:'temple', ob:{cx:po.x, cz:po.z}, W:6, Dd:6, rot:0, yb:osmElev(po.x, po.z)});
+    for (const b of temples){ if (nG >= 30) break; const g = gateFor(b, 2.2); if (!g || blockedAt(g.x, g.z, 2.2)) continue; nG++;
+      putMesh(gateGeo, g.x, osmElev(g.x, g.z), g.z, g.rot, true); MPOS.push(['gate', g.x, g.z, g.rot]);
+      for (const [a, c] of [[-1.6, -0.9], [1.6, -0.9], [-1.6, 0.9], [1.6, 0.9]]){ const px = g.x + g.uz*a + g.ux*c, pz = g.z - g.ux*a + g.uz*c; grid.add({t:1, x:px, z:pz, r:0.3, minx:px-0.3, maxx:px+0.3, minz:pz-0.3, maxz:pz+0.3, h:osmElev(px, pz) + 5}); }
+      const ex = b.ob.cx - g.ux*(b.Dd/2 + 0.5), ez = b.ob.cz - g.uz*(b.Dd/2 + 0.5); ribbon(path, [g.x + g.ux*1.4, g.z + g.uz*1.4, ex, ez], 2.4, -0.12, GRAVEL, 4, false); }
+
+    // 3) schools: a sandy ground in the grounds, goals at its ends, and the school's name by the gate
+    const sand = new GeoAcc(), SAND = lin('#d9c49a'), goals = [];
+    const goalGeo = mergeColored([gCy(0.06, 0.06, 2.2, 6, -3.6, 1.1, 0, '#ffffff'), gCy(0.06, 0.06, 2.2, 6, 3.6, 1.1, 0, '#ffffff'), gBx(7.3, 0.12, 0.12, 0, 2.2, 0, '#ffffff'), gBx(7.2, 2.1, 0.04, 0, 1.1, -1.4, '#e8edf2')]);
+    for (const s of sites){ if (s.s !== 'school') continue; const A = Math.abs(polyArea(s.p)); if (A < 1500) continue;
+      fillPoly(sand, s.p, -0.04, SAND, 8);
+      const ob = polyOBB(s.p); if (!ob) continue; const long = Math.max(ob.w, ob.d) === ob.w, ax = long ? Math.cos(ob.ang) : Math.sin(ob.ang), az = long ? -Math.sin(ob.ang) : Math.cos(ob.ang), half = Math.max(ob.w, ob.d)*0.32;
+      for (const sd of [-1, 1]){ const gx = ob.cx + ax*sd*half, gz = ob.cz + az*sd*half; if (blockedAt(gx, gz, 4) || !pointInPoly(gx, gz, s.p)) continue;
+        putMesh(goalGeo, gx, osmElev(gx, gz), gz, Math.atan2(-ax*sd, -az*sd), true); } }
+    for (const po of pois){ if (po.ic !== '🏫' || !po.n) continue; const b = near(po.x, po.z, markBlds.filter(q => q.kind === 'school'), 120) || {ob:{cx:po.x, cz:po.z}, W:10, Dd:10};
+      const g = gateFor(b, 0.4); if (!g || blockedAt(g.x, g.z, 0.6)) continue; const uv = drawCell(po.n, 'school'); if (!uv) break;
+      MPOS.push(['school', g.x, g.z, g.rot]); const y = osmElev(g.x, g.z); putMesh(mergeColored([gBx(0.12, 1.9, 0.12, -1.4, 0.95, 0, '#8a8f96'), gBx(0.12, 1.9, 0.12, 1.4, 0.95, 0, '#8a8f96'), gBx(3.0, 0.75, 0.08, 0, 1.6, -0.05, '#e8e4da')]), g.x, y, g.z, g.rot + Math.PI, false);
+      board(uv, g.x - g.ux*0.1, y + 1.6, g.z - g.uz*0.1, -g.ux, -g.uz, 2.9, 0.62); }
+
+    // 4) stations: platforms along the line, a roof over the middle, and the station name board
+    const plats = [], roofs2 = [], STAT = pois.filter(p => p.ic === '🚉');
+    const onRail = (x, z, pad) => { for (const rp of railPieces){ const p = rp.p; for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, L2 = dx*dx + dz*dz || 1, t = clamp(((x-ax)*dx + (z-az)*dz)/L2, 0, 1);
+      if (Math.hypot(ax + dx*t - x, az + dz*t - z) < pad) return true; } } return false; };
+    let nSt = 0;
+    for (const st of STAT){ if (nSt >= 6) break;
+      let best = null, bd = 140; for (const rp of railPieces){ if (rp.bd) continue; const p = rp.p; for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, L = Math.hypot(dx, dz); if (L < 1) continue;
+        const t = clamp(((st.x-ax)*dx + (st.z-az)*dz)/(L*L), 0, 1), d = Math.hypot(ax + dx*t - st.x, az + dz*t - st.z); if (d < bd){ bd = d; best = {x:ax + dx*t, z:az + dz*t, ux:dx/L, uz:dz/L}; } } }
+      if (!best) continue; nSt++;
+      const PL = 70, made = [];
+      for (const sd of [-1, 1]){ const off = 3.6, nx = -best.uz*sd, nz = best.ux*sd, cx = best.x + nx*off, cz = best.z + nz*off;
+        if (onRail(cx, cz, 2.6) || made.some(m => Math.hypot(m[0] - cx, m[1] - cz) < 3)) continue; made.push([cx, cz]);
+        const segOK = [];
+        for (let k = -PL/2; k < PL/2; k += 5){ const x0 = cx + best.ux*k, z0 = cz + best.uz*k, x1 = x0 + best.ux*5, z1 = z0 + best.uz*5;
+          { const rq = roadPt((x0 + x1)/2, (z0 + z1)/2, 12); if (rq && rq.d < rq.w/2 + 2.5) continue; }
+          if (onRail((x0 + x1)/2, (z0 + z1)/2, 2.4) || blockedAt((x0 + x1)/2, (z0 + z1)/2, 0.5)) continue;
+          const y = Math.max(osmElev(x0, z0), osmElev(x1, z1)); segOK.push([(x0+x1)/2, (z0+z1)/2, Math.abs(k + 2.5)]); plats.push([(x0+x1)/2, y, (z0+z1)/2, Math.atan2(best.ux, best.uz), 0, 5.02, 1, 1]);
+          const hw = 1.5, q = [x0 + nx*hw, z0 + nz*hw, x1 + nx*hw, z1 + nz*hw, x1 - nx*hw, z1 - nz*hw, x0 - nx*hw, z0 - nz*hw]; addPoly(q, y + 1.05);
+          if (Math.abs(k + 2.5) < 22) roofs2.push([(x0+x1)/2, y, (z0+z1)/2, Math.atan2(best.ux, best.uz), 0, 5.02, 1, 1]); }
+        if (!segOK.length) continue; segOK.sort((p, q) => p[2] - q[2]); const [bx0, bz0] = segOK[0];
+        MPOS.push(['plat', bx0, bz0, Math.atan2(nx, nz)]);
+        if (st.n){ const uv = drawCell(st.n, 'station'); if (uv){ const y = osmElev(bx0, bz0) + 1.05; putMesh(mergeColored([gBx(0.1, 2.3, 0.1, -1.1, 1.15, 0, '#7d848c'), gBx(0.1, 2.3, 0.1, 1.1, 1.15, 0, '#7d848c'), gBx(2.5, 0.72, 0.06, 0, 2.0, -0.04, '#ffffff')]), bx0, y, bz0, Math.atan2(nx, nz), false);
+          board(uv, bx0 + nx*0.02, y + 2.0, bz0 + nz*0.02, nx, nz, 2.4, 0.6); board(uv, bx0 - nx*0.08, y + 2.0, bz0 - nz*0.08, -nx, -nz, 2.4, 0.6); } } } }
+    const o3 = new THREE.Object3D();
+    const inst = (geo, list) => { if (!list.length) return; const im = new THREE.InstancedMesh(geo, MAT, list.length); im.castShadow = !isTouch && !SOFT_GL; im.receiveShadow = true;
+      list.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(0, q[3], 0); o3.scale.set(1, 1, q[5]/5); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); }); group.add(im); };
+    inst(mergeColored([gBx(3.0, 1.05, 5, 0, 0.525, 0, '#c9c6bf'), gBx(3.05, 0.06, 5, 0, 1.07, 0, '#e4e1da'), gBx(0.32, 0.02, 5, 1.2, 1.1, 0, '#f2d04b')]), plats);
+    inst(mergeColored([gBx(0.12, 2.9, 0.12, 0, 2.5, 0, '#8a9097'), gBx(2.6, 0.12, 5.02, 0, 3.98, 0, '#9aa2a9'), gBx(2.4, 0.06, 4.9, 0, 3.9, 0, '#e8e8e4')]), roofs2);
+
+    // the atlas and the shared meshes
+    if (nSign){ const tex = new THREE.CanvasTexture(atlas); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+      const sm = new THREE.MeshStandardMaterial({map:tex, roughness:0.6, emissive:'#ffffff', emissiveMap:tex, emissiveIntensity:0.18, side:THREE.DoubleSide});
+      for (const m of accChunks(signs, sm)) group.add(m); }
+    for (const m of accChunks(path, OSM_MAT.walk)) group.add(m);
+    for (const m of accChunks(sand, OSM_MAT.yard)) group.add(m);
+    window.__marks = {pos: MPOS, signs: nSign, torii: nT, gates: nG, stations: nSt, plats: plats.length};
+  } catch (err){ console.warn('marks', err); }
+  /* ---- farmland: rows of rice in the paddies, greenhouses and sheds on the fields, and open flat country (not drawn on the map) laid out as paddies ---- */
+  try {
+    const FR = mulberry32((S.seed ^ 0x3c6ef372) >>> 0), LITE = isTouch || SOFT_GL;
+    const ROWMAX = LITE ? 9000 : 28000, rows = [], houses = [], sheds = [];
+    const pAcc = new GeoAcc(), fAcc = new GeoAcc(), W1 = [1,1,1];
+    // the usual direction of the roads: farm plots line up with it
+    let ang = 0; { const hist = new Float32Array(18); for (let i=0;i<segs.length;i+=4){ const dx = segs[i+2]-segs[i], dz = segs[i+3]-segs[i+1], L = Math.hypot(dx, dz); if (L < 2) continue;
+      let a = Math.atan2(dx, dz); a = ((a % (Math.PI/2)) + Math.PI/2) % (Math.PI/2); hist[Math.min(17, Math.floor(a/(Math.PI/2)*18))] += L; }
+      let bi = 0; for (let i=1;i<18;i++) if (hist[i] > hist[bi]) bi = i; ang = (bi + 0.5)/18*Math.PI/2; }
+    const ux = Math.sin(ang), uz = Math.cos(ang), vx = uz, vz = -ux;
+    const uvAl = (su, sv) => (x, z) => [(x*ux + z*uz)/su, (x*vx + z*vz)/sv];
+    // a straight row from A to B following the ground
+    const row = (ax, az, bx, bz, col) => { if (rows.length >= ROWMAX) return; const y0 = osmElev(ax, az), y1 = osmElev(bx, bz), L = Math.hypot(bx-ax, bz-az); if (L < 1) return;
+      rows.push([(ax+bx)/2, (y0+y1)/2 + 0.03, (az+bz)/2, Math.atan2(bx-ax, bz-az), -Math.atan2(y1-y0, L), L, col]); };
+    const RICE = ['#7db446','#86bb4c','#74aa41','#8cc152'];
+    // rice rows inside a polygon (map paddies): lines across its box, cut where they leave it
+    const rowsInPoly = (p, holes) => { const ob = polyOBB(p); if (!ob) return; const long = ob.w >= ob.d, ax = long ? Math.cos(ob.ang) : Math.sin(ob.ang), az = long ? -Math.sin(ob.ang) : Math.cos(ob.ang), bx = az, bz = -ax;
+      const LL = Math.max(ob.w, ob.d)/2, SS = Math.min(ob.w, ob.d)/2, col = pick(FR, RICE), ins = (x, z) => pointInPoly(x, z, p) && !(holes || []).some(h => pointInPoly(x, z, h));
+      for (let s = -SS + 0.8; s < SS - 0.6 && rows.length < ROWMAX; s += 1.1){ let st = null;
+        for (let t = -LL; t <= LL + 0.01; t += 2){ const x = ob.cx + ax*t + bx*s, z = ob.cz + az*t + bz*s, ok = ins(x, z) && ins(x + bx*0.6, z + bz*0.6) && ins(x - bx*0.6, z - bz*0.6);
+          if (ok && !st) st = [x, z]; if ((!ok || t + 2 > LL + 0.01) && st){ const ex = ok ? x : x - ax*2, ez = ok ? z : z - az*2; row(st[0] + ax*0.6, st[1] + az*0.6, ex - ax*0.6, ez - az*0.6, col); st = null; } } } };
+    const GH = [];
+    const greenhouses = (cx, cz, a, b, ax, az, bx, bz) => { const n = Math.max(1, Math.min(4, Math.floor((2*b)/7))); const len = Math.max(8, 2*a - 3);
+      for (let k=0;k<n;k++){ const s = -b + 3.5 + k*7; if (s > b - 3) break; GH.push([cx + bx*s, osmElev(cx + bx*s, cz + bz*s), cz + bz*s, Math.atan2(ax, az), 0, len]);
+        const hw = 2.8, hl = len/2, x0 = cx + bx*s, z0 = cz + bz*s; addPoly([x0 - ax*hl - bx*hw, z0 - az*hl - bz*hw, x0 + ax*hl - bx*hw, z0 + az*hl - bz*hw, x0 + ax*hl + bx*hw, z0 + az*hl + bz*hw, x0 - ax*hl + bx*hw, z0 - az*hl + bz*hw], osmElev(x0, z0) + 2.8); } };
+    // map paddies and fields
+    for (const L of luPolys){
+      if (L.kind === 'paddy') rowsInPoly(L.p, L.holes);
+      else if (L.kind === 'field' && FR() < 0.3){ const ob = polyOBB(L.p); if (!ob || ob.w*ob.d < 250 || ob.w*ob.d > 20000) continue; const long = ob.w >= ob.d, ax = long ? Math.cos(ob.ang) : Math.sin(ob.ang), az = long ? -Math.sin(ob.ang) : Math.cos(ob.ang);
+        if (!pointInPoly(ob.cx, ob.cz, L.p)) continue; greenhouses(ob.cx, ob.cz, Math.min(Math.max(ob.w, ob.d)/2, 18), Math.min(ob.w, ob.d)/2, ax, az, az, -ax); } }
+    // open flat country that the map leaves blank: lay it out as paddies (and a few fields)
+    let nPlot = 0;
+    if (farmMask){ const {px, mw, mh, MP} = farmMask;
+      const free = (x, z) => { const i = Math.floor((x - BX0)/MP), j = Math.floor((z - BZ0)/MP); if (i < 1 || j < 1 || i >= mw - 1 || j >= mh - 1) return false; const k = (j*mw + i)*4; return px[k] < 100 && px[k+1] < 100 && px[k+2] < 100; };
+      const flat = (x, z) => !OSM.elev || Math.hypot(osmElev(x + 5, z) - osmElev(x - 5, z), osmElev(x, z + 5) - osmElev(x, z - 5))/10 < 0.06;
+      const PU = 36, PV = 18, GAPu = 1.4, GAPv = 1.2;
+      const cx0 = (BX0 + BX1)/2, cz0 = (BZ0 + BZ1)/2, R = Math.hypot(BX1 - BX0, BZ1 - BZ0)/2 + PU;
+      for (let a = -R; a < R; a += PU) for (let b = -R; b < R; b += PV){
+        const cx = cx0 + ux*(a + PU/2) + vx*(b + PV/2), cz = cz0 + uz*(a + PU/2) + vz*(b + PV/2), hu = PU/2 - GAPu/2, hv = PV/2 - GAPv/2;
+        let ok = true; for (const [s, t] of [[0,0],[-1,-1],[1,-1],[1,1],[-1,1],[0,-1],[0,1],[-1,0],[1,0],[-0.5,0],[0.5,0]]){ const x = cx + ux*hu*s + vx*hv*t, z = cz + uz*hu*s + vz*hv*t; if (!free(x, z)){ ok = false; break; } }
+        if (!ok || !flat(cx, cz)) continue;
+        const ring = [cx - ux*hu - vx*hv, cz - uz*hu - vz*hv, cx + ux*hu - vx*hv, cz + uz*hu - vz*hv, cx + ux*hu + vx*hv, cz + uz*hu + vz*hv, cx - ux*hu + vx*hv, cz - uz*hu + vz*hv];
+        nPlot++; const roll = FR();
+        if (roll < 0.86){ const LK = LU_LOOK.paddy; fillPoly(pAcc, ring, 0.012, W1, uvAl(LK.su, LK.sv)); mpoly(LK.map, ring);
+          const col = pick(FR, RICE); for (let t = -hv + 0.7; t < hv - 0.5; t += 1.1) row(cx - ux*(hu - 0.6) + vx*t, cz - uz*(hu - 0.6) + vz*t, cx + ux*(hu - 0.6) + vx*t, cz + uz*(hu - 0.6) + vz*t, col); }
+        else { const LK = LU_LOOK.field || LU_LOOK.grass; fillPoly(fAcc, ring, 0.015, W1, uvAl(LK.su, LK.sv)); mpoly(LK.map, ring);
+          if (roll < 0.95) greenhouses(cx, cz, hu, hv, ux, uz, vx, vz);
+          else { const sx = cx + ux*(hu - 3) + vx*(hv - 3), sz = cz + uz*(hu - 3) + vz*(hv - 3); sheds.push([sx, osmElev(sx, sz), sz, ang + (FR() < 0.5 ? 0 : Math.PI/2), 0, 1, pick(FR, ['#c06a3a','#6f8fa8','#a8a49a','#8a5a3a'])]);
+            addPoly([sx - 2, sz - 2, sx + 2, sz - 2, sx + 2, sz + 2, sx - 2, sz + 2], osmElev(sx, sz) + 2.8); } } } }
+    for (const m of accChunks(pAcc, luMat('paddy'))){ m.userData.lu = 1; group.add(m); }
+    for (const m of accChunks(fAcc, luMat(LU_LOOK.field ? 'field' : 'grass'))){ m.userData.lu = 1; group.add(m); }
+    // instanced pieces, in map chunks
+    const o3 = new THREE.Object3D(), tc = new THREE.Color(); o3.rotation.order = 'YXZ';
+    const inst = (geo, list, mat, shadow, scl) => { if (!list.length) return; const CHs = 220, by = new Map();
+      for (const q of list){ const k = Math.floor(q[0]/CHs) + ',' + Math.floor(q[2]/CHs); let a = by.get(k); if (!a){ a = []; by.set(k, a); } a.push(q); }
+      for (const [k, qs] of by){ const im = new THREE.InstancedMesh(geo, mat, qs.length); im.frustumCulled = false; im.receiveShadow = true; im.castShadow = !!shadow && !LITE;
+        qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(q[4] || 0, q[3], 0); scl(o3.scale, q); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); tc.set(q[6] || '#ffffff'); im.setColorAt(n, tc); });
+        const [kx, kz] = k.split(',').map(Number); im.userData.sphere = new THREE.Sphere(new THREE.Vector3((kx+0.5)*CHs, 4, (kz+0.5)*CHs), CHs*0.72 + 20);
+        denseMeshes.push(im); group.add(im); } };
+    const plain = new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.85});
+    inst(new THREE.BoxGeometry(0.34, 0.3, 1).translate(0, 0.15, 0), rows, plain, false, (s, q) => s.set(1, 1, q[5]));
+    const gh = new THREE.CylinderGeometry(2.8, 2.8, 1, 14, 1, false); gh.rotateX(Math.PI/2);
+    inst(gh, GH, new THREE.MeshStandardMaterial({color:'#eef4f3', roughness:0.25, metalness:0.05, transparent:true, opacity:0.78}), true, (s, q) => s.set(1, 0.95, q[5]));
+    const shedMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.8});
+    inst(mergeColored([gBx(3.6, 2.4, 3.8, 0, 1.2, 0, '#d8d2c4'), gBx(4.1, 0.16, 4.3, 0, 2.55, 0, '#ffffff'), gBx(1.4, 1.9, 0.05, 0.6, 0.95, 1.92, '#5a5550')]), sheds, shedMat, true, (s) => s.set(1, 1, 1));
+    window.__farm = {row0: rows.length ? [rows[(rows.length/2)|0][0], rows[(rows.length/2)|0][2]] : null, rows: rows.length, plots: nPlot, greenhouses: GH.length, sheds: sheds.length, ang};
+  } catch (err){ console.warn('farm', err); }
   // instanced props, split into map chunks so off-screen ones are skipped
   const inst = {}, chunks = [], CH = 220, tintC = new THREE.Color();
   chunks.push(...streetMeshes, ...denseMeshes);
