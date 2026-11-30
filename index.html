@@ -2838,18 +2838,22 @@ function buildOsmCity(seed){
       const flat = (x, z) => !OSM.elev || Math.hypot(osmElev(x + 5, z) - osmElev(x - 5, z), osmElev(x, z + 5) - osmElev(x, z - 5))/10 < 0.06;
       const PU = 36, PV = 18, GAPu = 1.4, GAPv = 1.2;
       const cx0 = (BX0 + BX1)/2, cz0 = (BZ0 + BZ1)/2, R = Math.hypot(BX1 - BX0, BZ1 - BZ0)/2 + PU;
-      for (let a = -R; a < R; a += PU) for (let b = -R; b < R; b += PV){
-        const cx = cx0 + ux*(a + PU/2) + vx*(b + PV/2), cz = cz0 + uz*(a + PU/2) + vz*(b + PV/2), hu = PU/2 - GAPu/2, hv = PV/2 - GAPv/2;
-        let ok = true; for (const [s, t] of [[0,0],[-1,-1],[1,-1],[1,1],[-1,1],[0,-1],[0,1],[-1,0],[1,0],[-0.5,0],[0.5,0]]){ const x = cx + ux*hu*s + vx*hv*t, z = cz + uz*hu*s + vz*hv*t; if (!free(x, z)){ ok = false; break; } }
-        if (!ok || !flat(cx, cz)) continue;
+      // one plot from a0 to a0+len along the rows; true when it fits
+      const tryPlot = (a0, len, b) => {
+        const cx = cx0 + ux*(a0 + len/2) + vx*(b + PV/2), cz = cz0 + uz*(a0 + len/2) + vz*(b + PV/2), hu = len/2 - GAPu/2, hv = PV/2 - GAPv/2;
+        for (const [s, t] of [[0,0],[-1,-1],[1,-1],[1,1],[-1,1],[0,-1],[0,1],[-1,0],[1,0],[-0.5,0],[0.5,0],[-0.5,-1],[0.5,-1],[-0.5,1],[0.5,1]]){ const x = cx + ux*hu*s + vx*hv*t, z = cz + uz*hu*s + vz*hv*t; if (!free(x, z)) return false; }
+        if (!flat(cx, cz)) return false;
         const ring = [cx - ux*hu - vx*hv, cz - uz*hu - vz*hv, cx + ux*hu - vx*hv, cz + uz*hu - vz*hv, cx + ux*hu + vx*hv, cz + uz*hu + vz*hv, cx - ux*hu + vx*hv, cz - uz*hu + vz*hv];
         nPlot++; const roll = FR();
         if (roll < 0.86){ const LK = LU_LOOK.paddy; fillPoly(pAcc, ring, 0.012, PADDY_TINT, uvAl(LK.su, LK.sv)); mpoly(LK.map, ring);
           const col = pick(FR, RICE); for (let t = -hv + 0.7; t < hv - 0.5; t += 1.1) row(cx - ux*(hu - 0.6) + vx*t, cz - uz*(hu - 0.6) + vz*t, cx + ux*(hu - 0.6) + vx*t, cz + uz*(hu - 0.6) + vz*t, col); }
         else { const LK = LU_LOOK.field || LU_LOOK.grass; fillPoly(fAcc, ring, 0.015, W1, uvAl(LK.su, LK.sv)); mpoly(LK.map, ring);
-          if (roll < 0.95) greenhouses(cx, cz, hu, hv, ux, uz, vx, vz);
+          if (roll < 0.95 && len >= PU) greenhouses(cx, cz, hu, hv, ux, uz, vx, vz);
           else { const sx = cx + ux*(hu - 3) + vx*(hv - 3), sz = cz + uz*(hu - 3) + vz*(hv - 3); sheds.push([sx, osmElev(sx, sz), sz, ang + (FR() < 0.5 ? 0 : Math.PI/2), 0, 1, pick(FR, ['#c06a3a','#6f8fa8','#a8a49a','#8a5a3a'])]);
-            addPoly([sx - 2, sz - 2, sx + 2, sz - 2, sx + 2, sz + 2, sx - 2, sz + 2], osmElev(sx, sz) + 2.8); } } } }
+            addPoly([sx - 2, sz - 2, sx + 2, sz - 2, sx + 2, sz + 2, sx - 2, sz + 2], osmElev(sx, sz) + 2.8); } }
+        return true; };
+      for (let a = -R; a < R; a += PU) for (let b = -R; b < R; b += PV)
+        if (!tryPlot(a, PU, b)){ for (let q = 0; q < 3; q++) tryPlot(a + q*PU/3, PU/3, b); } }
     for (const m of accChunks(pAcc, luMat('paddy'))){ m.userData.lu = 1; group.add(m); }
     for (const m of accChunks(fAcc, luMat(LU_LOOK.field ? 'field' : 'grass'))){ m.userData.lu = 1; group.add(m); }
     // instanced pieces, in map chunks
