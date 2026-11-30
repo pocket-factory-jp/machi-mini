@@ -2642,7 +2642,7 @@ function buildOsmCity(seed){
       const path = (p) => { g.beginPath(); for (let i=0;i<p.length;i+=2){ const X = (p[i] - BX0)/MP, Z = (p[i+1] - BZ0)/MP; i ? g.lineTo(X, Z) : g.moveTo(X, Z); } g.closePath(); };
       g.fillStyle = '#000'; g.fillRect(0, 0, mw, mh);
       // blue: close to a building (town, not open country)
-      g.strokeStyle = '#0000ff'; g.fillStyle = '#0000ff'; g.lineJoin = 'round'; g.lineWidth = 36/MP; for (const w of ways) if (w.k === 'bld'){ path(w.p); g.fill(); g.stroke(); }
+      g.strokeStyle = '#0000ff'; g.fillStyle = '#0000ff'; g.lineJoin = 'round'; g.lineWidth = 18/MP; for (const w of ways) if (w.k === 'bld'){ path(w.p); g.fill(); g.stroke(); }
       for (const L of luPolys){ g.fillStyle = L.kind === 'forest' ? '#00ff00' : '#ff0000'; path(L.p); g.fill(); g.fillStyle = '#ff0000'; for (const hq of L.holes || []){ path(hq); g.fill(); } }
       g.fillStyle = '#ff0000'; g.strokeStyle = '#ff0000'; g.lineCap = g.lineJoin = 'round';
       for (const w of ways){ if (w.k === 'water' || w.k === 'pave' || w.k === 'bld'){ path(w.p); g.fill(); if (w.k === 'bld'){ g.lineWidth = 8/MP; g.stroke(); } } }
