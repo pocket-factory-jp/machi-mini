@@ -1387,7 +1387,7 @@ function osmNpcSpawn(n, near){
     if (d < (near ? 30 : 60) || d > (near ? 200 : 250)) continue;
     const e = osmNext(a, null, true); if (!e || e.t === 'service') continue;
     if (npcs.some(m => m !== n && m.alive && Math.hypot(m.x - a.x, m.z - a.z) < 16)) continue;
-    Object.assign(n, {oa:a, oe:e, os:0, onext:null, alive:true, v:7, wait:0, ghost:0});
+    Object.assign(n, {oa:a, oe:e, os:0, onext:null, alive:true, v:7, wait:0, ghost:0, sigPass:null, sigHold:false, sigQ:false});
     const dx = (e.n.x - a.x)/e.L, dz = (e.n.z - a.z)/e.L, off = osmLaneOff(e.w);
     n.x = a.x + dz*off; n.z = a.z - dx*off; n.h = Math.atan2(dx, dz);
     n.o.root.visible = n.o.blob.visible = true;
@@ -1404,15 +1404,18 @@ function osmNpcUpdate(n, dt){
   let tv = n.spec.id === 'bus' ? 8 : e.w >= 10 ? 13 : e.w >= 7 ? 10 : 6.5;
   const rem = e.L - n.os, nx2 = (n.onext.n.x - e.n.x)/n.onext.L, nz2 = (n.onext.n.z - e.n.z)/n.onext.L, cTurn = dx*nx2 + dz*nz2;
   if (cTurn < 0.85 && rem < 24) tv = Math.min(tv, 3.5 + rem*0.35 + Math.max(0, cTurn)*4);
-  let blocked = false;
+  tv = lifeCarLimit(n, e, rem, tv);
+  let blocked = false, sigQ = false;
   const fx = Math.sin(n.h), fz = Math.cos(n.h);
   const chk = (ox, oz, len) => { const rx = ox - n.x, rz = oz - n.z, f = rx*fx + rz*fz, lat = Math.abs(rx*fz - rz*fx);
     if (f > 0 && f < 18 && lat < 2.2){ const lim = Math.max(0, (f - 3 - (n.spec.L + len)/2)*1.4); if (lim < tv){ tv = lim; blocked = true; } } };
   chk(car.x, car.z, CARS[S.carIdx].L);
-  if (n.ghost <= 0) for (const m of npcs) if (m !== n && m.alive) chk(m.x, m.z, m.spec.L);
+  if (n.ghost <= 0) for (const m of npcs) if (m !== n && m.alive){ const was = tv; chk(m.x, m.z, m.spec.L); if (tv < was && (m.sigHold || m.sigQ)) sigQ = true; }
+  for (const pd of peds) if (pd.alive && pd.onRoad){ const was = tv; chk(pd.x, pd.z, 0.8); if (tv < was) sigQ = true; }
+  n.sigQ = sigQ;
   if (city.trains) for (const tr of city.trains) for (const c of tr.cars) chk(c.x, c.z, 20);
   n.ghost -= dt;
-  if (blocked && n.v < 0.4){ n.wait += dt; if (n.wait > 3){ n.ghost = 2.5; n.wait = 0; } } else n.wait = 0;
+  if (blocked && n.v < 0.4 && !sigQ && !n.sigHold){ n.wait += dt; if (n.wait > 3){ n.ghost = 2.5; n.wait = 0; } } else n.wait = 0;
   n.v += clamp(tv - n.v, -16*dt, 4.5*dt);
   n.os += Math.max(0, n.v)*dt;
   for (let g=0; g<4 && n.os >= e.L; g++){ n.os -= e.L; a = e.n; e = n.onext; n.oa = a; n.oe = e; n.onext = null; dx = (e.n.x - a.x)/e.L; dz = (e.n.z - a.z)/e.L; }
@@ -1429,23 +1432,43 @@ function osmNpcUpdate(n, dt){
 function osmPedSpawn(pd){
   const G = city.graph; if (!G || !G.pedNodes.length) return false;
   for (let t=0;t<50;t++){
-    const a = G.pedNodes[(Math.random()*G.pedNodes.length)|0], d = Math.hypot(a.x - car.x, a.z - car.z);
+    const a = lifePedStart(G), d = Math.hypot(a.x - car.x, a.z - car.z);
     if (d < 20 || d > 150) continue;
     const e = osmNext(a, null, false); if (!e) continue;
-    Object.assign(pd, {oa:a, oe:e, os:Math.random()*e.L, side: Math.random() < 0.5 ? 1 : -1, dir:1, sp:1.1 + Math.random()*0.6, alive:true, hop:0});
-    pd.p = null; pd.g.visible = true; osmPedPos(pd);
+    Object.assign(pd, {oa:a, oe:e, os:Math.random()*e.L, side: Math.random() < 0.5 ? 1 : -1, dir:1, sp:1.1 + Math.random()*0.6, alive:true, hop:0, xing:null, xs:-1, wait:false, onRoad:false});
+    pd.p = null; pd.g.visible = true; lifePedEdge(pd); osmPedPos(pd, 1);
     return true;
   }
   return false;
 }
-function osmPedPos(pd){
-  const a = pd.oa, e = pd.oe, dx = (e.n.x - a.x)/e.L, dz = (e.n.z - a.z)/e.L, off = e.t === 'path' ? 0 : (e.w/2 + 0.9)*pd.side;
-  pd.x = a.x + dx*pd.os + dz*off; pd.z = a.z + dz*pd.os - dx*off; pd.hd = Math.atan2(dx, dz);
+function osmPedPos(pd, k){
+  const a = pd.oa, e = pd.oe, dx = (e.n.x - a.x)/e.L, dz = (e.n.z - a.z)/e.L, kerb = e.w/2 + 0.9;
+  let off = e.t === 'path' ? 0 : kerb*pd.side, hd = Math.atan2(dx, dz);
+  if (pd.xing != null){ off = kerb*pd.side*(1 - 2*clamp(pd.xing/(2*kerb), 0, 1)); hd = Math.atan2(-dz*pd.side, dx*pd.side); }   // walking across the road
+  const tx = a.x + dx*pd.os + dz*off, tz = a.z + dz*pd.os - dx*off;
+  if (k >= 1){ pd.x = tx; pd.z = tz; pd.hd = hd; return; }
+  pd.x += (tx - pd.x)*k; pd.z += (tz - pd.z)*k; pd.hd += angDiff(pd.hd, hd)*Math.min(1, k*1.5);
 }
 function osmPedAdvance(pd, dist){
+  const e = pd.oe, at = e.n, k = Math.min(1, dist*5);
+  pd.wait = false;
+  // crossing the road on a zebra crossing
+  if (pd.xing != null){ pd.xing += dist; if (pd.xing >= 2*(e.w/2 + 0.9)){ pd.xing = null; pd.side = -pd.side; } pd.onRoad = pd.xing != null; osmPedPos(pd, k); return; }
+  if (pd.xs >= 0 && pd.os < pd.xs && pd.os + dist >= pd.xs){
+    const c = pd.xq.sig; if (c && lifePed(c, lifeAxis(c, -pd.xq.uz, pd.xq.ux)) !== 'g'){ pd.wait = true; pd.onRoad = false; osmPedPos(pd, k); return; }
+    pd.os = pd.xs; pd.xs = -1; pd.xing = 0; pd.onRoad = true; osmPedPos(pd, k); return; }
+  // waiting at the lights before walking across the side road
+  if (at.sig && e.t !== 'path'){ const g = at.gap, rem = e.L - pd.os;
+    if (rem >= g - 0.3 && rem - dist < g){
+      if (!pd.nx) pd.nx = osmNext(at, pd.oa, false);
+      const f = pd.nx, dx = (at.x - pd.oa.x)/e.L, dz = (at.z - pd.oa.z)/e.L;
+      const straight = f && ((f.n.x - at.x)*dx + (f.n.z - at.z)*dz)/f.L > 0.5;
+      if (straight && lifePed(at.sig, lifeAxis(at.sig, dx, dz)) !== 'g'){ pd.os = e.L - g; pd.wait = true; pd.onRoad = false; osmPedPos(pd, k); return; } } }
   pd.os += dist;
-  for (let g=0; g<4 && pd.os >= pd.oe.L; g++){ pd.os -= pd.oe.L; const at = pd.oe.n, from = pd.oa, nx = osmNext(at, from, false); if (!nx){ pd.os = 0; break; } pd.oa = at; pd.oe = nx; }
-  osmPedPos(pd);
+  for (let g=0; g<4 && pd.os >= pd.oe.L; g++){ pd.os -= pd.oe.L; const at2 = pd.oe.n, from = pd.oa, nx = pd.nx || osmNext(at2, from, false); pd.nx = null; if (!nx){ pd.os = 0; break; } pd.oa = at2; pd.oe = nx; lifePedEdge(pd); }
+  const E = pd.oe, rem = E.L - pd.os;
+  pd.onRoad = E.t !== 'path' && ((E.n.gap && rem < E.n.gap - 0.3) || (pd.oa.gap && pd.os < pd.oa.gap - 0.3));
+  osmPedPos(pd, k);
 }
 
 /* ---- trains on the railway lines ---- */
@@ -2029,6 +2052,116 @@ function aerialStrength(v){
   const m = AERIAL.mesh; if (m){ m.material.opacity = v; if (m.material.transparent !== v < 1){ m.material.transparent = v < 1; m.material.needsUpdate = true; } }
 }
 
+/* ---------------- a living town: traffic lights that change, cars that stop on red, people who wait and cross ----------------
+   Signals come from the map (highway=traffic_signals, crossing=traffic_signals). Signal nodes close together make one
+   controller. Axis 0 is the road the first signal sits on, axis 1 the roads across it; they take turns. */
+const LIFE_G = 10, LIFE_Y = 2.5, LIFE_R = 1.5, LIFE_T = 2*(LIFE_G + LIFE_Y + LIFE_R);
+function lifeState(c, ax){ // 'g' | 'y' | 'r' for traffic along axis `ax`
+  let t = (clock + c.off) % LIFE_T; if (ax) t = (t + LIFE_T/2) % LIFE_T;
+  return t < LIFE_G ? 'g' : t < LIFE_G + LIFE_Y ? 'y' : 'r';
+}
+function lifePed(c, ax){ // people walking along axis `ax`: 'g' | 'f' (flashing, don't start) | 'r'
+  let t = (clock + c.off) % LIFE_T; if (ax) t = (t + LIFE_T/2) % LIFE_T;
+  return t < LIFE_G - 3.5 ? 'g' : t < LIFE_G ? 'f' : 'r';
+}
+const lifeAxis = (c, dx, dz) => Math.abs(dx*c.ux + dz*c.uz) > 0.707 ? 0 : 1;
+
+function lifeBuild(graph, sigPts, xPts, sigProps, blds, pois, group){
+  const L = {ctl: [], xings: [], heads: null, busyW: null};
+  // 1) controllers from signal nodes close together
+  const left = sigPts.slice();
+  while (left.length){ const s = left.shift(), mem = [s];
+    for (let k=0;k<mem.length;k++) for (let i=left.length-1;i>=0;i--) if (Math.hypot(left[i].x - mem[k].x, left[i].z - mem[k].z) < 30) mem.push(left.splice(i, 1)[0]);
+    const cx = mem.reduce((a, q) => a + q.x, 0)/mem.length, cz = mem.reduce((a, q) => a + q.z, 0)/mem.length;
+    L.ctl.push({x:cx, z:cz, ux:s.ux, uz:s.uz, pts:mem, off: Math.random()*LIFE_T, id:L.ctl.length}); }
+  // 2) which graph nodes each controller holds, and how far before them to stop
+  const nodes = [...new Set(graph.carNodes.concat(graph.pedNodes))];
+  for (const n of nodes){ const cw = n.e.filter(e => e.car || e.ped).reduce((a, e) => Math.max(a, e.w || 0), 0);
+    if (n.e.length >= 3) n.gap = cw/2 + 1.6; }
+  for (const c of L.ctl){
+    for (const n of nodes){ const dc = Math.hypot(n.x - c.x, n.z - c.z); if (dc > 45) continue;
+      const nearPt = c.pts.some(q => Math.hypot(q.x - n.x, q.z - n.z) < 7);
+      if (nearPt || (dc < 20 && n.e.length >= 3)){ n.sig = c; if (!n.gap) n.gap = nearPt && n.e.length < 3 ? 2.4 : 2; } } }
+  // 3) zebra crossings between junctions (people cross there, cars give way)
+  for (const q of xPts){ const c = L.ctl.find(c => Math.hypot(c.x - q.x, c.z - q.z) < 25); L.xings.push(Object.assign({}, q, {sig: q.sig ? c || null : null})); }
+  L.xg = new Map(); const XC = 40;
+  for (const q of L.xings){ const k = Math.floor(q.x/XC) + ',' + Math.floor(q.z/XC); let a = L.xg.get(k); if (!a){ a = []; L.xg.set(k, a); } a.push(q); }
+  L.xNear = (x, z) => { const i0 = Math.floor(x/XC), j0 = Math.floor(z/XC), out = [];
+    for (let i=i0-1;i<=i0+1;i++) for (let j=j0-1;j<=j0+1;j++) for (const q of L.xg.get(i + ',' + j) || []) out.push(q); return out; };
+  // OSM crossings are nodes on the road: remember them on the graph
+  for (const n of nodes) if (n.e.length === 2) for (const q of L.xNear(n.x, n.z)) if (Math.hypot(q.x - n.x, q.z - n.z) < 1.5){ n.xq = q; break; }
+  // 4) busy places: stations and shops draw more people
+  const busy = [];
+  for (const p of pois || []) if (p.ic === '🚉') busy.push([p.x, p.z, 150, 6]); else if (/🏪|🛒|🛍|🍴|☕|🍔|🥐|🏦|💊/.test(p.ic)) busy.push([p.x, p.z, 50, 1]);
+  for (const b of blds || []) if (b.busy) busy.push([b.cx, b.cz, 35, 0.5]);
+  const pn = graph.pedNodes, BG = new Map(), BC = 60;
+  for (const b of busy){ const k = Math.floor(b[0]/BC) + ',' + Math.floor(b[1]/BC); let a = BG.get(k); if (!a){ a = []; BG.set(k, a); } a.push(b); }
+  let acc = 0; L.busyCum = new Float32Array(pn.length);
+  pn.forEach((n, i) => { let w = 1; const i0 = Math.floor(n.x/BC), j0 = Math.floor(n.z/BC);
+    for (let a=i0-3;a<=i0+3;a++) for (let b=j0-3;b<=j0+3;b++) for (const q of BG.get(a + ',' + b) || []){ const d = Math.hypot(q[0] - n.x, q[1] - n.z); if (d < q[2]) w += q[3]*(1 - d/q[2]); }
+    n.busy = Math.min(w, 8); acc += n.busy; L.busyCum[i] = acc; });
+  L.busyTot = acc;
+  // 5) lamps that light up on the signal heads (the heads themselves are the breakable props)
+  if (sigProps && sigProps.length && L.ctl.length){
+    const N = sigProps.length, disc = new THREE.CircleGeometry(0.15, 14), sq = new THREE.PlaneGeometry(0.2, 0.2);
+    const mk = (geo, col) => { const m = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({color:col}), N); m.frustumCulled = false; m.count = N; group.add(m); return m; };
+    const H = L.heads = {list: [], G: mk(disc, '#5dffb0'), Y: mk(disc, '#ffd84a'), R: mk(disc, '#ff4a3a'), C: mk(disc, '#2c332f'), PR: mk(sq, '#ff5a48'), PG: mk(sq, '#7dffc0'), PC: mk(sq, '#333')};
+    sigProps.forEach((q, i) => { let best = null, bd = 60; for (const c of L.ctl){ const d = Math.hypot(c.x - q[0], c.z - q[1]); if (d < bd){ bd = d; best = c; } }
+      H.list.push({i, q, c: best, ax: best ? lifeAxis(best, Math.sin(q[2]), Math.cos(q[2])) : 0, key: ''}); });
+  }
+  return L;
+}
+const _lo = new THREE.Object3D(), _lz = new THREE.Matrix4().makeScale(0, 0, 0);
+function lifeHeadsUpdate(){
+  const L = city.life, H = L && L.heads; if (!H) return;
+  let dirty = false;
+  const e = city.inst && city.inst.signal;
+  const put = (m, i, on, q, lx, ly, lz) => { if (!on){ m.setMatrixAt(i, _lz); return; }
+    _lo.position.set(q[0], q[5] || 0, q[1]); _lo.rotation.set(0, q[2], 0); _lo.scale.setScalar(q[3] || 1); _lo.updateMatrix();
+    const v = new THREE.Vector3(lx, ly, lz).applyMatrix4(_lo.matrix); _lo.position.copy(v); _lo.updateMatrix(); m.setMatrixAt(i, _lo.matrix); };
+  for (const h of H.list){
+    let st = 'off', ps = 'off';
+    const im = e && e.meshes[e.where[h.i*2]], dead = im && im.instanceMatrix.array[e.where[h.i*2+1]*16 + 15] === 0;
+    if (h.c && !dead){ st = lifeState(h.c, h.ax); ps = lifePed(h.c, h.ax); if (ps === 'f') ps = (clock*3 | 0) % 2 ? 'g' : 'o'; }
+    const key = st + ps; if (key === h.key) continue; h.key = key; dirty = true;
+    const q = h.q, i = h.i;
+    put(H.G, i, st === 'g', q, -0.42, 5.0, 3.32); put(H.Y, i, st === 'y', q, 0, 5.0, 3.32); put(H.R, i, st === 'r', q, 0.42, 5.0, 3.32);
+    put(H.C, i, st === 'y' || st === 'r', q, -0.42, 5.0, 3.315);
+    put(H.PR, i, ps === 'r', q, 0, 2.78, 0.31); put(H.PG, i, ps === 'g', q, 0, 2.45, 0.31); put(H.PC, i, ps === 'r' || ps === 'o', q, 0, 2.45, 0.305);
+  }
+  if (dirty) for (const k of ['G','Y','R','C','PR','PG','PC']) H[k].instanceMatrix.needsUpdate = true;
+}
+// cars: how fast they may go with the lights ahead
+function lifeCarLimit(n, e, rem, tv){
+  n.sigHold = false;
+  if (n.sigPass && Math.hypot(n.x - n.sigPass.x, n.z - n.sigPass.z) > 55) n.sigPass = null;
+  const ck = (node, dist, dx, dz) => { const c = node.sig; if (!c || n.sigPass === c) return;
+    const stop = dist - (node.gap + n.spec.L/2), st = lifeState(c, lifeAxis(c, dx, dz));
+    if (stop < -0.5 || (st === 'g' && stop < 6)){ n.sigPass = c; return; }   // already at the line, or about to cross on green
+    if (st === 'g') return;
+    if (st === 'y' && n.v*n.v/12 > stop){ n.sigPass = c; return; }            // too late to stop on amber
+    const lim = Math.max(0, stop*1.1); if (lim < tv){ tv = lim; if (stop < 4) n.sigHold = true; } };
+  ck(e.n, rem, (e.n.x - n.oa.x)/e.L, (e.n.z - n.oa.z)/e.L);
+  const f = n.onext; if (f && rem + f.L < 45) ck(f.n, rem + f.L, (f.n.x - e.n.x)/f.L, (f.n.z - e.n.z)/f.L);
+  return tv;
+}
+// people: pick a start node, more often near stations and shops
+function lifePedStart(G){
+  const L = city.life;
+  if (L && L.busyTot && Math.random() < 0.6){ const r = Math.random()*L.busyTot, c = L.busyCum; let lo = 0, hi = c.length - 1;
+    while (lo < hi){ const m = (lo + hi) >> 1; if (c[m] < r) lo = m + 1; else hi = m; } return G.pedNodes[lo]; }
+  return G.pedNodes[(Math.random()*G.pedNodes.length)|0];
+}
+// when a person starts a new stretch: is there a zebra crossing on it they will use?
+function lifePedEdge(pd){
+  pd.xs = -1; const L = city.life; if (!L || !L.xings.length) return;
+  const a = pd.oa, e = pd.oe; if (e.t === 'path' || e.w < 4.5) return;
+  if (e.n.xq){ if (Math.random() < 0.55){ pd.xs = Math.max(0, e.L - 0.05); pd.xq = e.n.xq; } return; }
+  const dx = (e.n.x - a.x)/e.L, dz = (e.n.z - a.z)/e.L;
+  for (const q of L.xNear((a.x + e.n.x)/2, (a.z + e.n.z)/2)){ const rx = q.x - a.x, rz = q.z - a.z, t = rx*dx + rz*dz;
+    if (t > 1.5 && t < e.L - 1.5 && Math.abs(rx*dz - rz*dx) < 3 && Math.random() < 0.55){ pd.xs = t; pd.xq = q; return; } }
+}
+
 function buildOsmCity(seed){
   if (city){ scene.remove(city.group); city.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const D = OSM.data, r = mulberry32(seed);
@@ -2215,7 +2348,7 @@ function buildOsmCity(seed){
     if ((kind === 'shop' || kind === 'konbini') && area >= 50 && area < 900 && rectish && aspect < 3 && comKeys.length && !(w.h > 14)){
       const f = pickFit(comKeys, W, Dd, 6), hT = clamp(Math.sqrt(area)*0.45, 4.5, 11);
       const top = putModel(f.key, ob, W, Dd, rot, yb, hT, pick(r, ['#ffffff','#ffffff','#f4efe8','#eef2f6']));
-      addPoly(p, top); mpoly('#e3d6c6', p); blds.push({cx: ob.cx, cz: ob.cz, h: top}); continue;
+      addPoly(p, top); mpoly('#e3d6c6', p); blds.push({cx: ob.cx, cz: ob.cz, h: top, busy: 1}); continue;
     }
     if (kind === 'factory' && area >= 50 && area < 6000 && rectish && aspect < 3.2 && indKeys.length){
       const f = pickFit(indKeys, W, Dd, 8), hT = clamp(5 + Math.sqrt(area)*0.11, 6, 14);
@@ -2252,7 +2385,7 @@ function buildOsmCity(seed){
     } else fillPoly(roofs, p, h, lin(wk === 'houseWall' ? pick(r, OSM_ROOFS) : wk === 'factory' ? pick(r, ['#b6c4cf','#a7b4bd','#c4c8c9','#8fa6b8']) : wk === 'school' ? '#cfccc4' : '#c9c6bf'), 6, holes, top);
     addPoly(p, roofTop, holes);
     mpoly(kind === 'school' ? '#e2d4b8' : kind === 'factory' ? '#c9ced2' : kind === 'temple' || kind === 'shrine' ? '#d8c3a8' : h > 24 ? '#c3c9d1' : '#d9d4ca', p);
-    blds.push({cx: ob.cx, cz: ob.cz, h: roofTop});
+    blds.push({cx: ob.cx, cz: ob.cz, h: roofTop, busy: kind === 'shop' || kind === 'konbini' || kind === 'station' ? 1 : 0});
   }
   OSM.kinds = kindCount;
   for (const k in walls) for (const m of accChunks(walls[k], M[k], true)) group.add(m);
@@ -2293,17 +2426,19 @@ function buildOsmCity(seed){
   for (let i=0;i<bushSpots.length && tkinds.length;i+=2){ const x = bushSpots[i], z = bushSpots[i+1]; if (blockedAt(x, z, 0.3)) continue; addProp(pick(r, tkinds), x, z, r()*6.28, 0.32 + r()*0.2); }
   for (let i=0;i<orchardSpots.length && tkinds.length;i+=2){ const x = orchardSpots[i], z = orchardSpots[i+1]; if (blockedAt(x, z, 0.3)) continue; addProp(tkinds[0], x, z, r()*6.28, 0.42 + r()*0.08, '#d8f0b8'); }
   // points from the map
-  const signals = [], counts = {};
+  const signals = [], counts = {}, sigAll = [], xingAll = [];
   for (const pt of D.pts || []){
     if (pt.x < BX0 || pt.x > BX1 || pt.z < BZ0 || pt.z > BZ1) continue;
     counts[pt.k] = (counts[pt.k] || 0) + 1;
     if (pt.k === 'cross' || pt.k === 'xsig'){
       const rd = roadAt(pt.x, pt.z, 3.5);
+      if (rd) xingAll.push({x:rd.qx, z:rd.qz, ux:rd.ux, uz:rd.uz, w:rd.w, sig: pt.k === 'xsig'});
       if (rd){ const nx = -rd.uz, nz = rd.ux;
         for (let k = -rd.w/2 + 0.7; k <= rd.w/2 - 0.6; k += 1.15) ribbon(lines, [rd.qx + nx*k - rd.ux*1.9, rd.qz + nz*k - rd.uz*1.9, rd.qx + nx*k + rd.ux*1.9, rd.qz + nz*k + rd.uz*1.9], 0.55, 0.04, wcol, 4, false); }
       if (pt.k === 'cross') continue;
     }
     if (pt.k === 'signal' || pt.k === 'xsig'){
+      { const r0 = roadAt(pt.x, pt.z, 8); if (r0) sigAll.push({x:pt.x, z:pt.z, ux:r0.ux, uz:r0.uz}); }
       if (signals.some(q => Math.hypot(q[0] - pt.x, q[1] - pt.z) < 14)) continue; signals.push([pt.x, pt.z]);
       const rd = roadAt(pt.x, pt.z, 8); if (!rd) continue; const nx = -rd.uz, nz = rd.ux, o = rd.w/2 + 1.0;
       for (const sd of [-1, 1]){ const x = rd.qx + nx*sd*o - rd.ux*sd*3, z = rd.qz + nz*sd*o - rd.uz*sd*3;
@@ -2602,6 +2737,7 @@ function buildOsmCity(seed){
   city = {group, grid, ramps, av:LYAV, map, mapScale: ms, mox, moz, broken:[], inst, chunks, kb, TB, gaps, giants, osm:true, roads, blds, labels, waterPolys, waterLines, bridges, graph, trains:null};
   if (AERIAL.on) setTimeout(aerialBuild, 0);
   city.trains = osmTrainsBuild(graph.railLines, group);
+  try { city.life = lifeBuild(graph, sigAll, xingAll, props.signal || [], blds, D.pois, group); } catch (err){ console.warn('life', err); city.life = null; }
   lootBuild(seed);
 }
 // nearest point on a drivable OSM road, with the road's direction closest to `h`
@@ -3777,8 +3913,8 @@ function pedUpdate(pd, dt){
   let yOff = 0;
   if (pd.hop > 0){ pd.hop -= dt*1.8; const k = Math.max(0, pd.hop); yOff = Math.sin(k*Math.PI)*0.7; pd.arms.forEach(a => a.rotation.x = Math.PI*0.9); pd.legs.forEach(l => l.rotation.x = 0); }
   else {
-    if (LY.osm) osmPedAdvance(pd, pd.sp*dt); else pd.t += pd.dir*pd.sp*dt; pd.phase += pd.sp*dt*5.5;
-    const sw = Math.sin(pd.phase)*0.55;
+    if (LY.osm) osmPedAdvance(pd, pd.sp*dt); else pd.t += pd.dir*pd.sp*dt; pd.phase += pd.wait ? 0 : pd.sp*dt*5.5;
+    const sw = pd.wait ? 0 : Math.sin(pd.phase)*0.55;
     pd.legs[0].rotation.x = sw; pd.legs[1].rotation.x = -sw; pd.arms[0].rotation.x = -sw*0.8; pd.arms[1].rotation.x = sw*0.8;
   }
   if (!LY.osm) pedPos(pd);
@@ -3794,6 +3930,7 @@ function updateWorld(dt){
   for (const n of npcs) npcUpdate(n, dt);
   for (const p of peds) pedUpdate(p, dt);
   osmTrainsUpdate(dt);
+  if (city && city.life) lifeHeadsUpdate();
   updateFx(dt);
   if ((clock*2|0) !== ((clock-dt)*2|0)) regrowBroken();
 }
@@ -4428,7 +4565,7 @@ resetCar(true);
 spawnCar();
 renderSelect();
 for (let i=0;i<(isTouch ? 10 : 16);i++) npcs.push(makeNpc());
-for (let i=0;i<(isTouch ? 18 : 32);i++) peds.push(makePed());
+for (let i=0;i<(isTouch ? 22 : 40);i++) peds.push(makePed());
 respawnActors();
   osmDB.get().then(D => { if (D && D.ways && D.bounds) osmEnter(D, 'まえに よみこんだ まちだよ'); });
   requestAnimationFrame(frame);
@@ -4439,6 +4576,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
