@@ -1317,7 +1317,7 @@ const LU_LOOK = {
   scrub:{su:12, sv:12, map:'#6d8a45'}, forest:{su:12, sv:12, map:'#4f7a38'}, cemetery:{su:6, sv:6, map:'#b9b5ac'},
   sand:{su:8, sv:8, map:'#dccb9f'}, orchard:{su:10, sv:10, map:'#93b860', tex:'grass'}, lot:{su:8, sv:8, map:'#cdc9c1'}
 };
-const LU_MATS = {};
+const LU_MATS = {}, PADDY_TINT = lin('#9fc27c');
 function luMat(kind){ const L = LU_LOOK[kind] || LU_LOOK.grass;
   return LU_MATS[kind] || (LU_MATS[kind] = new THREE.MeshStandardMaterial({map: luTex(L.tex || kind), vertexColors:true, roughness: L.rough || 0.92,
     polygonOffset:true, polygonOffsetFactor:-0.6, polygonOffsetUnits:-0.6})); }
@@ -2244,7 +2244,7 @@ function buildOsmCity(seed){
       luPolys.push({kind, p:w.p, holes:w.holes});
       const LK = LU_LOOK[kind] || LU_LOOK.grass, ux = ob ? Math.sin(ob.ang) : 1, uz = ob ? Math.cos(ob.ang) : 0;
       const acc = luAcc[kind] || (luAcc[kind] = new GeoAcc());
-      fillPoly(acc, w.p, kind === 'paddy' ? 0.012 : 0.015, [1,1,1], (x, z) => [(x*ux + z*uz)/LK.su, (-x*uz + z*ux)/LK.sv], w.holes); mpoly(LK.map, w.p);
+      fillPoly(acc, w.p, kind === 'paddy' ? 0.012 : 0.015, kind === 'paddy' ? PADDY_TINT : [1,1,1], (x, z) => [(x*ux + z*uz)/LK.su, (-x*uz + z*ux)/LK.sv], w.holes); mpoly(LK.map, w.p);
       let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9; for (let i=0;i<w.p.length;i+=2){ minx = Math.min(minx, w.p[i]); maxx = Math.max(maxx, w.p[i]); minz = Math.min(minz, w.p[i+1]); maxz = Math.max(maxz, w.p[i+1]); }
       const inside = (x, z) => x > BX0+2 && x < BX1-2 && z > BZ0+2 && z < BZ1-2 && pointInPoly(x, z, w.p) && !(w.holes || []).some(hq => pointInPoly(x, z, hq));
       if (kind === 'forest' || kind === 'park' || kind === 'grass' || kind === 'golf'){
@@ -2815,7 +2815,7 @@ function buildOsmCity(seed){
     // a straight row from A to B following the ground
     const row = (ax, az, bx, bz, col) => { if (rows.length >= ROWMAX) return; const y0 = osmElev(ax, az), y1 = osmElev(bx, bz), L = Math.hypot(bx-ax, bz-az); if (L < 1) return;
       rows.push([(ax+bx)/2, (y0+y1)/2 + 0.03, (az+bz)/2, Math.atan2(bx-ax, bz-az), -Math.atan2(y1-y0, L), L, col]); };
-    const RICE = ['#7db446','#86bb4c','#74aa41','#8cc152'];
+    const RICE = ['#5f9a2f','#69a435','#58922b','#70a83a'];
     // rice rows inside a polygon (map paddies): lines across its box, cut where they leave it
     const rowsInPoly = (p, holes) => { const ob = polyOBB(p); if (!ob) return; const long = ob.w >= ob.d, ax = long ? Math.cos(ob.ang) : Math.sin(ob.ang), az = long ? -Math.sin(ob.ang) : Math.cos(ob.ang), bx = az, bz = -ax;
       const LL = Math.max(ob.w, ob.d)/2, SS = Math.min(ob.w, ob.d)/2, col = pick(FR, RICE), ins = (x, z) => pointInPoly(x, z, p) && !(holes || []).some(h => pointInPoly(x, z, h));
@@ -2844,7 +2844,7 @@ function buildOsmCity(seed){
         if (!ok || !flat(cx, cz)) continue;
         const ring = [cx - ux*hu - vx*hv, cz - uz*hu - vz*hv, cx + ux*hu - vx*hv, cz + uz*hu - vz*hv, cx + ux*hu + vx*hv, cz + uz*hu + vz*hv, cx - ux*hu + vx*hv, cz - uz*hu + vz*hv];
         nPlot++; const roll = FR();
-        if (roll < 0.86){ const LK = LU_LOOK.paddy; fillPoly(pAcc, ring, 0.012, W1, uvAl(LK.su, LK.sv)); mpoly(LK.map, ring);
+        if (roll < 0.86){ const LK = LU_LOOK.paddy; fillPoly(pAcc, ring, 0.012, PADDY_TINT, uvAl(LK.su, LK.sv)); mpoly(LK.map, ring);
           const col = pick(FR, RICE); for (let t = -hv + 0.7; t < hv - 0.5; t += 1.1) row(cx - ux*(hu - 0.6) + vx*t, cz - uz*(hu - 0.6) + vz*t, cx + ux*(hu - 0.6) + vx*t, cz + uz*(hu - 0.6) + vz*t, col); }
         else { const LK = LU_LOOK.field || LU_LOOK.grass; fillPoly(fAcc, ring, 0.015, W1, uvAl(LK.su, LK.sv)); mpoly(LK.map, ring);
           if (roll < 0.95) greenhouses(cx, cz, hu, hv, ux, uz, vx, vz);
