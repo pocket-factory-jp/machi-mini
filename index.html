@@ -312,7 +312,8 @@ const POST = (() => {
       v.set(car.x, car.y + 0.6, car.z).project(camera);
       const f = clamp(v.y*0.5 + 0.5, 0.15, 0.85);
       mat.uniforms.focus.value = lerp(mat.uniforms.focus.value, f, 0.2);
-      mat.uniforms.band.value = S.mode === 'select' ? 0.16 : 0.1;
+      mat.uniforms.band.value = S.mode === 'select' ? 0.16 : S.camMode === 3 ? 0.32 : 0.1;
+      mat.uniforms.amt.value = S.mode !== 'select' && S.camMode === 3 ? 3.0 : (isTouch ? 6.0 : 9.0);
       renderer.setRenderTarget(rt); renderer.render(scene, camera);
       renderer.setRenderTarget(null); renderer.render(ps, ocam);
     }
@@ -3823,7 +3824,7 @@ function hitActors(){
 /* ---------------- state ---------------- */
 const S = {
   mode:'select', carIdx: clamp(store.get('car',0),0,CARS.length-1), colorIdx: {}, auto: !!store.get('auto', false),
-  camMode: 0, muted: !!store.get('muted', false), bgm: store.get('bgm', true) !== false, seed: (Math.random()*1e9)|0, sirenOn:false
+  camMode: clamp(+store.get('cam', 0) || 0, 0, 3), muted: !!store.get('muted', false), bgm: store.get('bgm', true) !== false, seed: (Math.random()*1e9)|0, sirenOn:false
 };
 S.colorIdx = store.get('colors', {}) || {};
 const car = { x:0, z:0, y:0, vy:0, h:Math.PI, v:0, steer:0, air:false, gvy:0, yaw:0, pitch:0, roll:0, susp:0, suspV:0, spin:0, shake:0 };
@@ -4160,7 +4161,7 @@ function toSelect(){
   if (S.mode === 'select') return;
   S.mode = 'select'; stopSiren(); hornRelease(); $('#hud').hidden = true; $('#select').hidden = false; car.v = 0; renderSelect();
 }
-function toggleCam(){ S.camMode = (S.camMode + 1) % 3; toast(['ななめうえから','たかいところから','ちかくから'][S.camMode], 900); }
+function toggleCam(){ S.camMode = (S.camMode + 1) % 4; store.set('cam', S.camMode); camState.init = false; toast(['ななめうえから','たかいところから','ちかくから','ひくい めせん'][S.camMode], 900); }
 function respawnActors(){
   for (const n of npcs){ n.alive = false; n.o.root.visible = n.o.blob.visible = false; npcSpawn(n, true) || (n.timer = 1); }
   for (const p of peds){ p.alive = false; p.g.visible = false; pedSpawn(p) || (p.timer = 1); }
@@ -4319,7 +4320,7 @@ function updateCamera(dt){
     camera.fov = 34; camera.updateProjectionMatrix(); camState.init = false; return;
   }
   if (camera.view && camera.view.enabled) camera.clearViewOffset();
-  const modes = [{d:30, h:24, la:0.4, fov:30}, {d:52, h:50, la:0.2, fov:28}, {d:15, h:8, la:0.8, fov:38}];
+  const modes = [{d:30, h:24, la:0.4, fov:30}, {d:52, h:50, la:0.2, fov:28}, {d:15, h:8, la:0.8, fov:38}, {d:6.5, h:1.9, la:1.3, fov:58}];
   const m = modes[S.camMode];
   if (!camState.init){ camState.h = car.h; }
   camState.h += angDiff(camState.h, car.h) * Math.min(1, dt*2.6);
@@ -4328,13 +4329,14 @@ function updateCamera(dt){
   let tx = car.x - fx*d, tz = car.z - fz*d, ty = car.y*0.6 + Math.max(car.y, groundHeight(tx,tz))*0.4 + hh;
   for (let k=1;k<=8;k++){ const t = k/8; const px = car.x + (tx-car.x)*t, pz = car.z + (tz-car.z)*t, py = car.y + 1.5 + (ty-car.y-1.5)*t;
     const bh = cameraBlocked(px,pz,py);
+    if (bh && S.camMode === 3){ const t2 = Math.max(0.35, (k-1)/8); tx = car.x + (tx-car.x)*t2; tz = car.z + (tz-car.z)*t2; ty = car.y + 1.5 + (ty - car.y - 1.5)*t2; break; }
     if (bh && LY.osm){ tx = car.x + (tx-car.x)*0.32; tz = car.z + (tz-car.z)*0.32; ty = Math.max(ty, car.y + bh + 12); break; }
     if (bh){ const t2 = Math.max(0.25, (k-1)/8); tx = car.x + (tx-car.x)*t2; tz = car.z + (tz-car.z)*t2; ty = car.y + 1.5 + (ty - car.y - 1.5)*t2 + 1; break; } }
   const target = new THREE.Vector3(tx, ty, tz);
   if (!camState.init){ camState.pos.copy(target); camState.look.set(car.x, car.y+m.la*scale, car.z); camState.init = true; }
   camState.pos.lerp(target, 1 - Math.exp(-dt*7));
   // look ahead of the car so it sits low on screen and the road in front stays visible; swing back while reversing
-  const aheadT = [7, 17, 3.5][S.camMode]*scale*(camera.aspect < 1 ? 0.75 : 1)*(car.v < -1.5 ? -0.6 : 1);
+  const aheadT = [7, 17, 3.5, 14][S.camMode]*scale*(camera.aspect < 1 ? 0.75 : 1)*(car.v < -1.5 ? -0.6 : 1);
   camState.ahead = camState.ahead == null ? aheadT : lerp(camState.ahead, aheadT, Math.min(1, dt*1.8));
   const look = new THREE.Vector3(car.x + Math.sin(car.h)*camState.ahead, car.y + m.la*scale, car.z + Math.cos(car.h)*camState.ahead);
   camState.look.lerp(look, 1 - Math.exp(-dt*10));
