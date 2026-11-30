@@ -2200,7 +2200,7 @@ function buildOsmCity(seed){
   // ground board
   const G = new GeoAcc(), gcol = lin('#e2ddd2'), E0 = BX0 - PROM, E1 = BX1 + PROM, F0 = BZ0 - PROM, F1 = BZ1 + PROM, EL = OSM.elev;
   if (true){ // the ground follows the real heights (or a flat grid), with patches of grass and earth
-    const gA = lin('#d4ccb5'), gB = lin('#aebf7e'), gC = lin('#c9b28c');
+    const gA = lin('#cfc6aa'), gB = lin('#a2b672'), gC = lin('#c4ad86');
     const gNoise = (x, z) => { const n = Math.sin(x*0.055 + Math.sin(z*0.041)*1.7) + Math.sin(z*0.067 - x*0.021 + 1.3) + 0.6*Math.sin((x + z)*0.13); const t = clamp(0.5 + n*0.28, 0, 1), u = clamp(0.5 + Math.sin(x*0.12 + z*0.07)*0.5, 0, 1)*0.25;
       return [lerp(lerp(gA[0], gB[0], t), gC[0], u), lerp(lerp(gA[1], gB[1], t), gC[1], u), lerp(lerp(gA[2], gB[2], t), gC[2], u)]; };
     for (const m of terrainMeshes(EL || (() => { const nx = Math.ceil((E1 - E0)/8) + 1, nz = Math.ceil((F1 - F0)/8) + 1; return {nx, nz, E0, F0, cx:(E1 - E0)/(nx - 1), cz:(F1 - F0)/(nz - 1), h:new Float32Array(nx*nz)}; })(), gNoise, OSM_MAT.ground)) group.add(m);
