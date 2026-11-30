@@ -2649,6 +2649,11 @@ function buildOsmCity(seed){
       const slope = (x, z) => OSM.elev ? Math.hypot(osmElev(x + 4, z) - osmElev(x - 4, z), osmElev(x, z + 4) - osmElev(x, z - 4))/8 : 0;
       const woodAt = (x, z) => { const i = Math.floor((x - BX0)/MP), j = Math.floor((z - BZ0)/MP); if (i < 0 || j < 0 || i >= mw || j >= mh) return false;
         const k = (j*mw + i)*4; if (px[k] > 100) return false; if (px[k+1] > 100) return true; return slope(x, z) > 0.2; };
+      // the ground under the woods: dark leaf litter instead of bare earth
+      { const fl = [lin('#5f7a3a'), lin('#6c8443'), lin('#56703a')];
+        for (const gm of group.children){ if (!gm.isMesh || gm.material !== OSM_MAT.ground) continue; const P = gm.geometry.attributes.position, C = gm.geometry.attributes.color; if (!C) continue;
+          for (let i=0;i<P.count;i++){ const x = P.getX(i), z = P.getZ(i); if (!woodAt(x, z)) continue; const c = fl[(Math.abs(Math.floor(x*0.37 + z*0.71)) % 3)]; C.setXYZ(i, c[0], c[1], c[2]); }
+          C.needsUpdate = true; } }
       // how much wood there is, so the spacing keeps the count within budget
       let cnt = 0; for (let z = BZ0 + 6; z < BZ1 - 6; z += 6) for (let x = BX0 + 6; x < BX1 - 6; x += 6) if (woodAt(x, z)) cnt++;
       const CAP = LITE ? 8000 : 22000, area = cnt*36, sp = Math.max(4.6, Math.sqrt(area/CAP));
