@@ -344,6 +344,9 @@ TEX.asphalt = canvasTex(512, (g,s)=>{ g.fillStyle='#45484c'; g.fillRect(0,0,s,s)
   speckle(g,s,14000,['#2f3134','#55585c','#606367','#3a3c40'],0.8,1,2.6);
   for (let i=0;i<10;i++){ g.globalAlpha=0.06; g.fillStyle=Math.random()<0.5?'#222':'#777'; g.beginPath(); g.arc(Math.random()*s,Math.random()*s,20+Math.random()*60,0,7); g.fill(); }
   g.globalAlpha=1; }, 'asphalt');
+TEX.natural = canvasTex(512, (g,s)=>{ g.fillStyle='#e6dfcd'; g.fillRect(0,0,s,s);
+  speckle(g,s,12000,['#dcd3bd','#e4dcc8','#d2cdb0','#cfd5ab','#d9ddb6','#c9c1a8'],0.7,1,3);
+  for (let i=0;i<40;i++){ g.globalAlpha=0.12; g.fillStyle=Math.random()<0.6?'#b8c487':'#c9b896'; g.beginPath(); g.arc(Math.random()*s,Math.random()*s,8+Math.random()*30,0,7); g.fill(); } g.globalAlpha=1; }, 'natural');
 TEX.sidewalk = canvasTex(256, (g,s)=>{ g.fillStyle='#c4c0b8'; g.fillRect(0,0,s,s); speckle(g,s,3000,['#aaa69e','#d6d2ca','#b7b3ab'],0.7,1,2);
   g.fillStyle='#98948c'; for (let i=0;i<=4;i++){ g.fillRect(i*s/4-1,0,2,s); g.fillRect(0,i*s/4-1,s,2);} }, 'sidewalk');
 TEX.grass = canvasTex(512, (g,s)=>{ g.fillStyle='#6b9a45'; g.fillRect(0,0,s,s);
@@ -1138,7 +1141,9 @@ GeoAcc.prototype.mesh = function(mat, shadow){
   g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.castShadow = !!shadow; return m;
 };
 const OSM_MAT = {
-  ground: new THREE.MeshStandardMaterial({map:TEX.sidewalk, vertexColors:true, roughness:0.95}),
+  ground: new THREE.MeshStandardMaterial({map:TEX.natural, vertexColors:true, roughness:0.95}),
+  walk: new THREE.MeshStandardMaterial({map:TEX.sidewalk, vertexColors:true, roughness:0.9, polygonOffset:true, polygonOffsetFactor:-0.65, polygonOffsetUnits:-0.65}),
+  yard: new THREE.MeshStandardMaterial({map:TEX.natural, vertexColors:true, roughness:0.92, polygonOffset:true, polygonOffsetFactor:-0.55, polygonOffsetUnits:-0.55}),
   road: new THREE.MeshStandardMaterial({map:TEX.asphalt, vertexColors:true, roughness:0.9, polygonOffset:true, polygonOffsetFactor:-1, polygonOffsetUnits:-1}),
   line: new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.7, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3}),
   flat: new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.85, polygonOffset:true, polygonOffsetFactor:-0.5, polygonOffsetUnits:-0.5}),
@@ -1259,7 +1264,7 @@ function terrainMeshes(EL, col, mat){
     const i1 = Math.min(nx-1, i0+B), j1 = Math.min(nz-1, j0+B), w = i1-i0+1, d = j1-j0+1;
     const pos = new Float32Array(w*d*3), nor = new Float32Array(w*d*3), uv = new Float32Array(w*d*2), cl = new Float32Array(w*d*3), idx = [];
     for (let j=j0;j<=j1;j++) for (let i=i0;i<=i1;i++){ const k = (j-j0)*w + (i-i0), x = EL.E0 + i*EL.cx, z = EL.F0 + j*EL.cz;
-      pos[k*3] = x; pos[k*3+1] = H(i, j); pos[k*3+2] = z; uv[k*2] = x/6; uv[k*2+1] = z/6; cl[k*3] = col[0]; cl[k*3+1] = col[1]; cl[k*3+2] = col[2];
+      pos[k*3] = x; pos[k*3+1] = H(i, j); pos[k*3+2] = z; uv[k*2] = x/6; uv[k*2+1] = z/6; { const cc = typeof col === 'function' ? col(x, z) : col; cl[k*3] = cc[0]; cl[k*3+1] = cc[1]; cl[k*3+2] = cc[2]; }
       const gx = (H(i+1, j) - H(i-1, j))/(2*EL.cx), gz = (H(i, j+1) - H(i, j-1))/(2*EL.cz), l = Math.hypot(gx, 1, gz); nor[k*3] = -gx/l; nor[k*3+1] = 1/l; nor[k*3+2] = -gz/l;
       if (i < i1 && j < j1) idx.push(k, k+w+1, k+1, k, k+w, k+w+1); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -2194,14 +2199,17 @@ function buildOsmCity(seed){
   if (OSM.elev) for (const rd of roads) if (rd.br) rd.bd = mkBridge(rd.p, rd.w);
   // ground board
   const G = new GeoAcc(), gcol = lin('#e2ddd2'), E0 = BX0 - PROM, E1 = BX1 + PROM, F0 = BZ0 - PROM, F1 = BZ1 + PROM, EL = OSM.elev;
-  if (EL){ // the ground follows the real heights
-    for (const m of terrainMeshes(EL, gcol, OSM_MAT.ground)) group.add(m);
+  if (true){ // the ground follows the real heights (or a flat grid), with patches of grass and earth
+    const gA = lin('#d4ccb5'), gB = lin('#aebf7e'), gC = lin('#c9b28c');
+    const gNoise = (x, z) => { const n = Math.sin(x*0.055 + Math.sin(z*0.041)*1.7) + Math.sin(z*0.067 - x*0.021 + 1.3) + 0.6*Math.sin((x + z)*0.13); const t = clamp(0.5 + n*0.28, 0, 1), u = clamp(0.5 + Math.sin(x*0.12 + z*0.07)*0.5, 0, 1)*0.25;
+      return [lerp(lerp(gA[0], gB[0], t), gC[0], u), lerp(lerp(gA[1], gB[1], t), gC[1], u), lerp(lerp(gA[2], gB[2], t), gC[2], u)]; };
+    for (const m of terrainMeshes(EL || (() => { const nx = Math.ceil((E1 - E0)/8) + 1, nz = Math.ceil((F1 - F0)/8) + 1; return {nx, nz, E0, F0, cx:(E1 - E0)/(nx - 1), cz:(F1 - F0)/(nz - 1), h:new Float32Array(nx*nz)}; })(), gNoise, OSM_MAT.ground)) group.add(m);
   } else {
   G.face([E0,0,F0],[E1,0,F0],[E1,0,F1],[E0/6,F0/6],[E1/6,F0/6],[E1/6,F1/6],gcol,[0,1,0]); G.face([E0,0,F0],[E1,0,F1],[E0,0,F1],[E0/6,F0/6],[E1/6,F1/6],[E0/6,F1/6],gcol,[0,1,0]);
   group.add(G.mesh(OSM_MAT.ground)); }
   const SKH = -TABLE_Y; const skirt = new THREE.Mesh(new THREE.BoxGeometry(E1-E0+1.4, SKH - 0.05, F1-F0+1.4), M.board); skirt.position.set((E0+E1)/2, TABLE_Y + (SKH-0.05)/2, (F0+F1)/2); group.add(skirt);
   // flat areas: grass, water (triangulated), rivers and rails as ribbons
-  const flat = new GeoAcc(), water = new GeoAcc(), treeSpots = [], waterPolys = [], waterLines = [], luAcc = {}, bushSpots = [], orchardSpots = [], graves = [], railPieces = [], pathPieces = [];
+  const luPolys = [], flat = new GeoAcc(), water = new GeoAcc(), treeSpots = [], waterPolys = [], waterLines = [], luAcc = {}, bushSpots = [], orchardSpots = [], graves = [], railPieces = [], pathPieces = [];
   const fillPoly = (acc, p, y, col, uvs, holes, absY) => {
     if (Math.abs(polyArea(p)) < 4) return;
     const V = q => { const a = []; for (let i=0;i<q.length;i+=2) a.push(new THREE.Vector2(q[i], q[i+1])); return a; };
@@ -2233,6 +2241,7 @@ function buildOsmCity(seed){
       if (kind === 'farm'){ // most flat farmland in Japan is rice; sloped plots are fields
         let e0 = 1e9, e1 = -1e9; for (let i=0;i<w.p.length;i+=2){ const e = osmElev(w.p[i], w.p[i+1]); e0 = Math.min(e0, e); e1 = Math.max(e1, e); }
         const flatish = !OSM.elev || (e1 - e0)/Math.sqrt(A + 1) < 0.06; kind = flatish && r() < 0.8 ? 'paddy' : 'field'; }
+      luPolys.push({kind, p:w.p, holes:w.holes});
       const LK = LU_LOOK[kind] || LU_LOOK.grass, ux = ob ? Math.sin(ob.ang) : 1, uz = ob ? Math.cos(ob.ang) : 0;
       const acc = luAcc[kind] || (luAcc[kind] = new GeoAcc());
       fillPoly(acc, w.p, kind === 'paddy' ? 0.012 : 0.015, [1,1,1], (x, z) => [(x*ux + z*uz)/LK.su, (-x*uz + z*ux)/LK.sv], w.holes); mpoly(LK.map, w.p);
@@ -2315,7 +2324,7 @@ function buildOsmCity(seed){
     for (let t=0;t<tries;t++){ const k = keys[(r()*keys.length)|0], bb = knBox(k), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2];
       const fit = Math.abs(Math.log((W/mw)/(Dd/md))); if (fit < bestFit){ bestFit = fit; key = k; } }
     return {key, fit: bestFit}; };
-  const kindCount = {};
+  const kindCount = {}, houseLots = [];
   for (const w of ways){
     if (w.k !== 'bld') continue;
     let p = w.p; const A = polyArea(p); if (Math.abs(A) < 8) continue;
@@ -2332,11 +2341,13 @@ function buildOsmCity(seed){
     if (dir != null){ let bestK = 0, bestD = 9; for (let k=0;k<4;k++){ const d = Math.abs(angDiff(dir, ob.ang + k*Math.PI/2)); if (d < bestD){ bestD = d; bestK = k; } }
       rot = ob.ang + bestK*Math.PI/2; if (bestK % 2){ [W, Dd] = [Dd, W]; } }
     const yb = mnE + (mxE - mnE)*0.3;
+    if (kind === 'house' && area < 400) houseLots.push({ob, rot, W, Dd});
     // small houses: Kenney houses (uniform scale, best-fitting shape)
     if (kind === 'house' && area < 260 && aspect < 2.4 && !(w.h > 10) && subKeys.length && !holes.length){
       let key = null, s = 0, bestFit = 1e9;
       for (let t=0;t<8;t++){ const k = subKeys[(r()*subKeys.length)|0], bb = knBox(k), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2];
         const sk = Math.min(W/mw, Dd/md), fit = Math.abs(W/mw - Dd/md)/sk; if (fit < bestFit){ bestFit = fit; key = k; s = sk; } }
+      s *= 1.1;
       const T = KB.types[key] || (KB.types[key] = {key, list:[]}), bb = knBox(key);
       const bcx = (bb[0][0]+bb[1][0])/2, bcz = (bb[0][2]+bb[1][2])/2, c = Math.cos(rot), sn = Math.sin(rot);
       const inst = {x: ob.cx - (bcx*c + bcz*sn)*s, z: ob.cz - (-bcx*sn + bcz*c)*s, rot, s, y:yb, tint: pick(r, ['#ffffff','#ffffff','#f6efe6','#eef3f6','#f8eef0']), T, near:false};
@@ -2346,7 +2357,7 @@ function buildOsmCity(seed){
     }
     // shops and small works: Kenney commercial / industrial models stretched onto the real footprint
     if ((kind === 'shop' || kind === 'konbini') && area >= 50 && area < 900 && rectish && aspect < 3 && comKeys.length && !(w.h > 14)){
-      const f = pickFit(comKeys, W, Dd, 6), hT = clamp(Math.sqrt(area)*0.45, 4.5, 11);
+      const f = pickFit(comKeys, W, Dd, 6), hT = clamp(Math.sqrt(area)*0.54, 5.4, 13);
       const top = putModel(f.key, ob, W, Dd, rot, yb, hT, pick(r, ['#ffffff','#ffffff','#f4efe8','#eef2f6']));
       addPoly(p, top); mpoly('#e3d6c6', p); blds.push({cx: ob.cx, cz: ob.cz, h: top, busy: 1}); continue;
     }
@@ -2367,7 +2378,7 @@ function buildOsmCity(seed){
     const acc = walls[wk];
     const wc = lin(wk === 'school' ? pick(r, ['#ffffff','#f6f1e6','#eef2ee']) : wk === 'factory' ? pick(r, ['#ffffff','#e6ecf0','#f1efe8','#dfe7ee','#d4dde4']) : wk === 'temple' ? '#ffffff' : pick(r, OSM_WALLS));
     const fh = wk === 'houseWall' ? 3 : wk === 'school' ? 3.6 : wk === 'factory' ? h : wk === 'temple' ? h : 3.2, tile = wk === 'houseWall' ? 2 : wk === 'factory' ? 4 : wk === 'temple' ? 1.5 : 4;
-    const yb0 = mnE - (mxE > mnE ? 0.4 : 0), top = Math.max((mnE + mxE)/2 + h, mxE + 2.4);
+    const yb0 = mnE - (mxE > mnE ? 0.4 : 0), top = Math.max((mnE + mxE)/2 + (h < 30 ? h*1.2 : h), mxE + 2.4);
     for (const ring of [p, ...holes]){ let along = 0;
       for (let i=0;i<ring.length;i+=2){ const j = (i+2) % ring.length, ax = ring[i], az = ring[i+1], bx = ring[j], bz = ring[j+1], l = Math.hypot(bx-ax, bz-az); if (l < 0.05) continue;
         const nrm = [(bz-az)/l, 0, -(bx-ax)/l];
@@ -2422,7 +2433,7 @@ function buildOsmCity(seed){
     return {x, z, rot: Math.atan2(rd.qx - x, rd.qz - z), rd}; };
   // trees
   const treeAll = D.trees.concat(treeSpots), tkinds = (TREE_VAR.broad && TREE_VAR.broad.length ? TREE_VAR.broad : ['broad']).filter(k => PD[k]);
-  for (let i=0;i<treeAll.length && tkinds.length;i+=2){ const x = treeAll[i], z = treeAll[i+1]; if (blockedAt(x, z, 0.4)) continue; addProp(pick(r, tkinds), x, z, r()*6.28, 0.8 + r()*0.45); }
+  for (let i=0;i<treeAll.length && tkinds.length;i+=2){ const x = treeAll[i], z = treeAll[i+1]; if (blockedAt(x, z, 0.4)) continue; addProp(pick(r, tkinds), x, z, r()*6.28, (0.8 + r()*0.45)*1.3); }
   for (let i=0;i<bushSpots.length && tkinds.length;i+=2){ const x = bushSpots[i], z = bushSpots[i+1]; if (blockedAt(x, z, 0.3)) continue; addProp(pick(r, tkinds), x, z, r()*6.28, 0.32 + r()*0.2); }
   for (let i=0;i<orchardSpots.length && tkinds.length;i+=2){ const x = orchardSpots[i], z = orchardSpots[i+1]; if (blockedAt(x, z, 0.3)) continue; addProp(tkinds[0], x, z, r()*6.28, 0.42 + r()*0.08, '#d8f0b8'); }
   // points from the map
@@ -2560,9 +2571,112 @@ function buildOsmCity(seed){
         group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({color:'#34373b', transparent:true, opacity:0.8}))); }
     }
   }
+  /* ---- a fuller town: pavements along roads, a garden plot with hedges and a parking space around each house, woods filled with trees ---- */
+  const denseMeshes = [];
+  try {
+    const DR = mulberry32((S.seed ^ 0x2545f491) >>> 0), LITE = isTouch || SOFT_GL;
+    // nearest road (distance to its centre line, and its width) using the road grid
+    const roadNear = (x, z) => { let best = 1e9, bw = 0; const ci = Math.floor(x/SG), cj = Math.floor(z/SG);
+      for (let a = ci-1; a <= ci+1; a++) for (let b = cj-1; b <= cj+1; b++) for (const i of segG.get(sgk(a, b)) || []){
+        const ax = segs[i], az = segs[i+1], dx = segs[i+2]-ax, dz = segs[i+3]-az, L2 = dx*dx + dz*dz || 1;
+        const t = clamp(((x-ax)*dx + (z-az)*dz)/L2, 0, 1), d = Math.hypot(ax + dx*t - x, az + dz*t - z);
+        if (d - segW[i/2]/2 < best - bw/2){ best = d; bw = segW[i/2]; } }
+      return {d: best, w: bw}; };
+    const clearOfRoad = (x, z, pad) => { const q = roadNear(x, z); return q.d > q.w/2 + pad; };
+
+    // pavements: a paved strip on both sides of the ordinary roads (the bare ground between is now earth and grass)
+    const walk = new GeoAcc(), wkc = lin('#e4e1da');
+    for (const rd of roads){ if (rd.bd || rd.w < 4.5 || rd.t === 'service' || rd.t === 'track' || /^(motorway|trunk)/.test(rd.t)) continue;
+      ribbon(walk, rd.p, rd.w + (rd.w >= 9 ? 4.4 : 2.6), -0.13, wkc, 4, true); }
+    for (const m of accChunks(walk, OSM_MAT.walk)) group.add(m);
+
+    // instanced pieces (no collisions), in map chunks like the other props
+    const o3 = new THREE.Object3D(), tc = new THREE.Color(); o3.rotation.order = 'YXZ';
+    const makeInst = (geo, list, mat, shadow) => { if (!list.length) return; const CHs = 220, by = new Map();
+      for (const q of list){ const k = Math.floor(q[0]/CHs) + ',' + Math.floor(q[2]/CHs); let a = by.get(k); if (!a){ a = []; by.set(k, a); } a.push(q); }
+      for (const [k, qs] of by){ const im = new THREE.InstancedMesh(geo, mat, qs.length); im.frustumCulled = false; im.receiveShadow = true; im.castShadow = !!shadow && !LITE;
+        qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(q[4] || 0, q[3], 0); o3.scale.set(q[6] || 1, q[7] || 1, q[5] || 1); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); tc.set(q[8] || '#ffffff'); im.setColorAt(n, tc); });
+        const [kx, kz] = k.split(',').map(Number); im.userData.sphere = new THREE.Sphere(new THREE.Vector3((kx+0.5)*CHs, 6, (kz+0.5)*CHs), CHs*0.72 + 14);
+        denseMeshes.push(im); group.add(im); } };
+    // a straight piece from (x0,z0) to (x1,z1) following the ground
+    const piece = (x0, z0, x1, z1, col) => { const y0 = osmElev(x0, z0), y1 = osmElev(x1, z1), L = Math.hypot(x1-x0, z1-z0);
+      return [(x0+x1)/2, (y0+y1)/2, (z0+z1)/2, Math.atan2(x1-x0, z1-z0), -Math.atan2(y1-y0, L), L, 1, 1, col]; };
+
+    // gardens round the houses
+    const yard = new GeoAcc(), hedges = [], bwalls = [], YMAX = LITE ? 2500 : 6000;
+    const YARD = ['#86a857','#92b262','#7c9e4f','#a9a28c','#b5b1a6','#8fae5c'].map(c => lin(c)), PAD = lin('#bdbab3');
+    let nLots = 0;
+    for (const h of houseLots){ if (nLots >= YMAX) break; const {ob, rot} = h, W = h.W, Dd = h.Dd;
+      if (ob.cx < BX0 + 4 || ob.cx > BX1 - 4 || ob.cz < BZ0 + 4 || ob.cz > BZ1 - 4) continue;
+      const fx = Math.sin(rot), fz = Math.cos(rot), sx = Math.cos(rot), sz = -Math.sin(rot);   // front (towards the street) and side axes
+      const P = (a, b) => [ob.cx + sx*a + fx*b, ob.cz + sz*a + fz*b];
+      // how far the plot may reach on each side before it meets a road (and its pavement)
+      const reach = (a, b, da, db, want) => { for (let m = want; m >= 0.4; m -= 0.6){ const q = P(a + da*m, b + db*m); if (clearOfRoad(q[0], q[1], 1.6)) return m; } return 0; };
+      const mF = reach(0, Dd/2, 0, 1, 6), mB = reach(0, -Dd/2, 0, -1, 2.2), mL = reach(-W/2, 0, -1, 0, 1.8), mR = reach(W/2, 0, 1, 0, 1.8);
+      const a0 = -W/2 - mL, a1 = W/2 + mR, b0 = -Dd/2 - mB, b1 = Dd/2 + mF;
+      if (a1 - a0 < 3 || b1 - b0 < 3) continue;
+      nLots++;
+      const ring = [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)].flat();
+      fillPoly(yard, ring, -0.05, YARD[(DR()*YARD.length)|0], 4);
+      // a concrete parking space in front, sometimes with the family car
+      if (mF >= 3.2){ const pw = Math.min(3, W*0.6), side = DR() < 0.5 ? -1 : 1, ca = side*(W/2 - pw/2 - 0.2);
+        fillPoly(yard, [P(ca - pw/2, Dd/2 + 0.2), P(ca + pw/2, Dd/2 + 0.2), P(ca + pw/2, b1 - 0.1), P(ca - pw/2, b1 - 0.1)].flat(), -0.03, PAD, 3);
+        if (mF >= 4.4 && DR() < 0.42){ const q = P(ca, (Dd/2 + b1)/2); const keys = ['parked','parkedB','parkedC','parkedD'].filter(k => PD[k]);
+          if (keys.length && !blockedAt(q[0], q[1], 0.9)) addProp(keys[(DR()*keys.length)|0], q[0], q[1], rot + (DR() < 0.5 ? 0 : Math.PI), 1); } }
+      // hedges or block walls on the sides and at the back, where nothing is in the way
+      const hedge = DR() < 0.55, list = hedge ? hedges : bwalls, col = hedge ? pick(DR, ['#5f8a3c','#6a9443','#557f37','#739c4a']) : pick(DR, ['#c2bdb2','#b8b3a8','#cbc6bb']);
+      const edges = [[a0, b0, a1, b0], [a0, b0, a0, b1 - (mF > 1.5 ? 1.2 : 0)], [a1, b0, a1, b1 - (mF > 1.5 ? 1.2 : 0)]];
+      for (const [ea, eb, fa, fb] of edges){ const A = P(ea, eb), B = P(fa, fb), L = Math.hypot(B[0]-A[0], B[1]-A[1]); if (L < 1.2) continue;
+        let ok = true; for (const t of [0.15, 0.5, 0.85]){ const x = lerp(A[0], B[0], t), z = lerp(A[1], B[1], t); if (blockedAt(x, z, 0.15) || !clearOfRoad(x, z, 0.8)){ ok = false; break; } }
+        if (ok) list.push(piece(A[0], A[1], B[0], B[1], col)); }
+    }
+    const ym = accChunks(yard, OSM_MAT.yard); for (const m of ym){ m.userData.lu = 1; group.add(m); }
+    makeInst(mergeColored([gBx(0.5, 0.95, 1, 0, 0.48, 0, '#ffffff'), gBx(0.42, 0.2, 0.96, 0, 1.0, 0, '#e6efdc')]), hedges, PROP_MAT, true);
+    makeInst(mergeColored([gBx(0.15, 1.15, 1, 0, 0.575, 0, '#ffffff'), gBx(0.2, 0.07, 1.01, 0, 1.18, 0, '#e2ded6')]), bwalls, PROP_MAT, true);
+
+    // woods: where the map says forest, and on steep untouched slopes, fill with trees
+    const MP = 3, mw = Math.ceil((BX1 - BX0)/MP), mh = Math.ceil((BZ1 - BZ0)/MP);
+    if (mw > 4 && mh > 4 && mw*mh < 4e6){
+      const cv = document.createElement('canvas'); cv.width = mw; cv.height = mh; const g = cv.getContext('2d');
+      const path = (p) => { g.beginPath(); for (let i=0;i<p.length;i+=2){ const X = (p[i] - BX0)/MP, Z = (p[i+1] - BZ0)/MP; i ? g.lineTo(X, Z) : g.moveTo(X, Z); } g.closePath(); };
+      g.fillStyle = '#000'; g.fillRect(0, 0, mw, mh);
+      for (const L of luPolys){ g.fillStyle = L.kind === 'forest' ? '#00ff00' : '#ff0000'; path(L.p); g.fill(); g.fillStyle = '#ff0000'; for (const hq of L.holes || []){ path(hq); g.fill(); } }
+      g.fillStyle = '#ff0000'; g.strokeStyle = '#ff0000'; g.lineCap = g.lineJoin = 'round';
+      for (const w of ways){ if (w.k === 'water' || w.k === 'pave' || w.k === 'bld'){ path(w.p); g.fill(); if (w.k === 'bld'){ g.lineWidth = 8/MP; g.stroke(); } } }
+      for (const w of ways) if (w.k === 'river' || w.k === 'rail' || w.k === 'path'){ g.lineWidth = ((w.w || 2) + 3)/MP; g.beginPath(); for (let i=0;i<w.p.length;i+=2){ const X = (w.p[i]-BX0)/MP, Z = (w.p[i+1]-BZ0)/MP; i ? g.lineTo(X, Z) : g.moveTo(X, Z); } g.stroke(); }
+      for (const rd of roads){ g.lineWidth = (rd.w + 5)/MP; g.beginPath(); for (let i=0;i<rd.p.length;i+=2){ const X = (rd.p[i]-BX0)/MP, Z = (rd.p[i+1]-BZ0)/MP; i ? g.lineTo(X, Z) : g.moveTo(X, Z); } g.stroke(); }
+      const px = g.getImageData(0, 0, mw, mh).data;
+      const slope = (x, z) => OSM.elev ? Math.hypot(osmElev(x + 4, z) - osmElev(x - 4, z), osmElev(x, z + 4) - osmElev(x, z - 4))/8 : 0;
+      const woodAt = (x, z) => { const i = Math.floor((x - BX0)/MP), j = Math.floor((z - BZ0)/MP); if (i < 0 || j < 0 || i >= mw || j >= mh) return false;
+        const k = (j*mw + i)*4; if (px[k] > 100) return false; if (px[k+1] > 100) return true; return slope(x, z) > 0.2; };
+      // how much wood there is, so the spacing keeps the count within budget
+      let cnt = 0; for (let z = BZ0 + 6; z < BZ1 - 6; z += 6) for (let x = BX0 + 6; x < BX1 - 6; x += 6) if (woodAt(x, z)) cnt++;
+      const CAP = LITE ? 8000 : 22000, area = cnt*36, sp = Math.max(4.6, Math.sqrt(area/CAP));
+      const round = [], cone = [], GREENS = ['#4f7d33','#5a8a3a','#46742f','#62913f','#557f36','#3f6a2c','#6b9844'], CEDAR = ['#3c5f2c','#365726','#44682f'];
+      for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){
+        const qx = x + (DR() - 0.5)*sp*0.8, qz = z + (DR() - 0.5)*sp*0.8; if (!woodAt(qx, qz)) continue;
+        const y = osmElev(qx, qz), s = (0.8 + DR()*0.5)*(sp/5.5)**0.5*1.15;
+        if (DR() < 0.35){ cone.push([qx, y, qz, DR()*6.28, 0, s, s, s*(1 + DR()*0.3), pick(DR, CEDAR)]); }
+        else round.push([qx, y, qz, DR()*6.28, 0, s, s, s*(0.85 + DR()*0.3), pick(DR, GREENS)]);
+        grid.add({t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8}); }
+      const woodMat = new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.9, flatShading:true});
+      const blob = new THREE.IcosahedronGeometry(2.6, 0); blob.scale(1, 0.95, 1); blob.translate(0, 3.6, 0);
+      const trunk = new THREE.CylinderGeometry(0.22, 0.3, 1.6, 5); trunk.translate(0, 0.8, 0);
+      const cn = new THREE.ConeGeometry(1.9, 7, 6); cn.translate(0, 4.6, 0);
+      const toCol = (geo, c) => { const n = geo.attributes.position.count, a = new Float32Array(n*3), cc = lin(c); for (let i=0;i<n;i++){ a[i*3] = cc[0]; a[i*3+1] = cc[1]; a[i*3+2] = cc[2]; } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo.index ? geo.toNonIndexed() : geo; };
+      const mergeG = (parts) => { const gs = parts.map(([geo, c]) => { const q = toCol(geo.index ? geo.toNonIndexed() : geo, c); q.deleteAttribute('uv'); return q; });
+        let n = 0; for (const q of gs) n += q.attributes.position.count; const P = new Float32Array(n*3), N = new Float32Array(n*3), C = new Float32Array(n*3); let o = 0;
+        for (const q of gs){ q.computeVertexNormals(); P.set(q.attributes.position.array, o*3); N.set(q.attributes.normal.array, o*3); C.set(q.attributes.color.array, o*3); o += q.attributes.position.count; }
+        const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(P, 3)); m.setAttribute('normal', new THREE.BufferAttribute(N, 3)); m.setAttribute('color', new THREE.BufferAttribute(C, 3)); return m; };
+      woodMat.vertexColors = true;
+      makeInst(mergeG([[blob, "#ffffff"], [trunk, "#8a6a4a"]]), round, woodMat, false);
+      makeInst(mergeG([[cn, "#ffffff"], [trunk.clone(), "#7a5a3c"]]), cone, woodMat, false);
+      window.__dense = {lots: nLots, hedges: hedges.length, walls: bwalls.length, wood: round.length + cone.length, sp};
+    }
+  } catch (err){ console.warn('dense', err); }
   // instanced props, split into map chunks so off-screen ones are skipped
   const inst = {}, chunks = [], CH = 220, tintC = new THREE.Color();
-  chunks.push(...streetMeshes);
+  chunks.push(...streetMeshes, ...denseMeshes);
   for (const key in props){
     const d = PD[key], list = props[key]; if (!list.length) continue;
     const byChunk = new Map(), few = list.length < 160;
