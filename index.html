@@ -2291,7 +2291,7 @@ function addrTick(){
 
 /* ---- things you can knock over: cones, rubbish bins, cardboard boxes and bicycles ---- */
 const TOY_KIND = {
-  cone: {r:0.26, lie:0.22, roll:true, push:1.25, slow:0.995, cols:['#ffffff']},
+  cone: {r:0.26, lie:0.22, roll:true, push:0.9, slow:0.995, cols:['#ffffff']},
   bin:  {r:0.32, lie:0.3, roll:true, push:1.1, slow:0.97, cols:['#3f8a52','#2f6fd6','#8a8f96','#3f8a52']},
   box:  {r:0.34, lie:0.24, roll:false, push:1.35, slow:0.99, cols:['#ffffff','#f0e6d8','#e4d2b8']},
   bike: {r:0.55, lie:0.12, roll:false, push:0.85, slow:0.94, cols:['#d33a2f','#2f6fd6','#ececec','#2a2a2a','#2fa86b','#f2b632']}
@@ -2345,7 +2345,7 @@ function toysUpdate(dt){
         t.x += nx*(rr - d + 0.02); t.z += nz*(rr - d + 0.02);
         if (vn > 0.3){
           const k = K.push*(0.9 + Math.random()*0.3)*(av > 12 ? 12/av*0.5 + 0.5 : 1);
-          t.vx = vx*k*0.75 + nx*vn*k*0.6 + (Math.random() - 0.5)*1.5; t.vz = vz*k*0.75 + nz*vn*k*0.6 + (Math.random() - 0.5)*1.5;
+          t.vx = vx*k*0.55 + nx*vn*k*0.45 + (Math.random() - 0.5)*1.2; t.vz = vz*k*0.55 + nz*vn*k*0.45 + (Math.random() - 0.5)*1.2;
           t.vy = Math.min(4.5, 0.6 + av*(t.k === 'box' ? 0.2 : 0.1));
           if (t.fall < 0.2){ t.fd = Math.atan2(t.vx, t.vz) + (Math.random() - 0.5)*0.8; t.fallV = 2 + av*0.25; }
           car.v *= K.slow;
@@ -2365,7 +2365,7 @@ function toysUpdate(dt){
     t.x = nx; t.z = nz; t.y += t.vy*dt;
     const onG = t.y <= g;
     if (onG){ t.y = g; t.vy = t.vy < -2.5 ? -t.vy*0.3 : 0;
-      const lying = t.fall > 1.3, fr = lying ? (K.roll ? 1.3 : 3.5) : 4, f = Math.exp(-dt*fr); t.vx *= f; t.vz *= f; }
+      const lying = t.fall > 1.3, fr = lying ? (K.roll ? 2 : 3.5) : 4, f = Math.exp(-dt*fr); t.vx *= f; t.vz *= f; }
     // tipping over
     if (t.fallV || (t.fall > 0 && t.fall < Math.PI/2)){ t.fallV += 14*Math.sin(Math.max(0.05, t.fall))*dt; t.fall += t.fallV*dt;
       if (t.fall >= Math.PI/2){ t.fall = Math.PI/2; t.fallV = Math.abs(t.fallV) > 1.5 ? -t.fallV*0.25 : 0; if (onG && t.fallV === 0 && Math.random() < 0.3) bump(1.5); } if (t.fall < 0){ t.fall = 0; t.fallV = 0; } }
@@ -3216,7 +3216,7 @@ function buildOsmCity(seed){
     for (const rd of roads){ if (rd.bd || rd.t === 'track' || rd.t === 'path' || /^(motorway|trunk)/.test(rd.t)) continue;
       for (let i = 0; i < rd.p.length - 2; i += 2){ const ax = rd.p[i], az = rd.p[i+1], dx = rd.p[i+2] - ax, dz = rd.p[i+3] - az, L = Math.hypot(dx, dz); if (L < 1) continue;
         const ux = dx/L, uz = dz/L, nx = -uz, nz = ux; acc += L; accB += L;
-        if (acc > 650 && rd.w >= 5 && L > 14){ acc = 0; const sd = TR() < 0.5 ? -1 : 1, t0 = L*0.3 + TR()*L*0.3, n = 3 + (TR()*3|0);
+        if (acc > 1100 && rd.w >= 5 && L > 14){ acc = 0; const sd = TR() < 0.5 ? -1 : 1, t0 = L*0.3 + TR()*L*0.3, n = 3 + (TR()*3|0);
           for (let k = 0; k < n; k++){ const t = Math.min(L - 1, t0 + k*2.2), o = rd.w/2 - 0.6 - (k === 0 || k === n - 1 ? 0 : 0.5); add('cone', ax + ux*t + nx*sd*o, az + uz*t + nz*sd*o, TR()*6); } }
         if (accB > 420 && L > 8){ accB = 0; const sd = TR() < 0.5 ? -1 : 1, t = L*(0.3 + TR()*0.4), o = rd.w/2 + 0.75;
           for (let k = 0; k < 1 + (TR() < 0.4); k++) add('bin', ax + ux*(t + k*0.7) + nx*sd*o, az + uz*(t + k*0.7) + nz*sd*o, 0); } } }
