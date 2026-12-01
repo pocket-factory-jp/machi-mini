@@ -121,6 +121,14 @@ body.touch #speed{bottom:calc(env(safe-area-inset-bottom,0px) + 150px)}
   .topbtns{max-width:calc(100vw - 170px)} .hb{min-height:38px;padding:0 11px;font-size:12.5px}
 }
 #pad{display:none}
+#walkHint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);padding:8px 16px;font-size:15px;font-weight:700;color:#fff;white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#walkHint[hidden]{display:none}
+#walkHint kbd{display:inline-block;padding:0 6px;border-radius:5px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);font:inherit;font-size:13px}
+body.touch #walkHint{bottom:calc(env(safe-area-inset-bottom,0px) + 158px)}
+#tWalk{right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 156px);width:96px;height:56px;border-radius:18px;background:rgba(47,111,214,.7);font-size:16px}
+body.walking #tGas{background:rgba(255,190,40,.65)}
+@media (max-width:520px){ #tWalk{bottom:calc(env(safe-area-inset-bottom,0px) + 214px);width:80px;height:52px} body.touch #walkHint{bottom:calc(env(safe-area-inset-bottom,0px) + 280px)} }
+body.touch #walkBtn{display:none}
 body.touch #pad{display:block}
 .keys .touchonly{display:none}
 body.touch .keys .keyonly{display:none}
@@ -157,8 +165,8 @@ body.touch .keys .touchonly{display:inline}
     </div>
     <div class="vols"></div>
     <p class="keys">
-      <span class="keyonly"><kbd>↑</kbd><kbd>W</kbd> アクセル　<kbd>↓</kbd><kbd>S</kbd> ブレーキ・バック　<kbd>←</kbd><kbd>→</kbd> ハンドル　<kbd>Space</kbd> クラクション　<kbd>C</kbd> カメラ　<kbd>R</kbd> みちにもどる　<kbd>B</kbd> BGM<br>ゲームパッド：スティックでハンドル、RT/A でアクセル、LT/B でブレーキ</span><br><span style="opacity:.6">3Dモデル：Kenney（kenney.nl・CC0）　ちず：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a>　たかさ・たてもの：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" style="color:inherit">国土地理院</a></span>
-      <span class="touchonly">左の ◀ ▶ でハンドル、右の アクセル と ブレーキ ではしります。オートアクセルにすると、ハンドルだけであそべます。</span>
+      <span class="keyonly"><kbd>↑</kbd><kbd>W</kbd> アクセル　<kbd>↓</kbd><kbd>S</kbd> ブレーキ・バック　<kbd>←</kbd><kbd>→</kbd> ハンドル　<kbd>Space</kbd> クラクション　<kbd>C</kbd> カメラ　<kbd>R</kbd> みちにもどる　<kbd>B</kbd> BGM　<kbd>E</kbd> くるまを おりる・のる（あるく ときは <kbd>Shift</kbd> で はしる）<br>ゲームパッド：スティックでハンドル、RT/A でアクセル、LT/B でブレーキ、Y で おりる・のる、LB で カメラ</span><br><span style="opacity:.6">3Dモデル：Kenney（kenney.nl・CC0）　ちず：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a>　たかさ・たてもの：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" style="color:inherit">国土地理院</a></span>
+      <span class="touchonly">左の ◀ ▶ でハンドル、右の アクセル と ブレーキ ではしります。オートアクセルにすると、ハンドルだけであそべます。「おりる」で くるまから おりて あるけます。</span>
     </p>
   </div>
 </section>
@@ -171,11 +179,13 @@ body.touch .keys .touchonly{display:inline}
     <button class="pill hb" id="bgmBtn" aria-pressed="true">BGM</button>
     <button class="pill hb" id="sndBtn" aria-pressed="true">おと</button>
     <button class="pill hb" id="volBtn" aria-expanded="false">おんりょう</button>
+    <button class="pill hb" id="walkBtn">くるまを おりる</button>
     <button class="pill hb" id="resetBtn">みちにもどる</button>
     <button class="pill hb" id="menuBtn">くるまをかえる</button>
   </div>
   <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b></div>
   <div id="toast" class="hide"></div>
+  <div id="walkHint" class="pill" hidden></div>
   <div id="volPop" class="volpop" hidden><div class="vols"></div></div>
   <button class="pill hb" id="osmNext" hidden>となりの まちを つなげる</button>
   <div id="osmCredit">© OpenStreetMap contributors ・ 国土地理院</div>
@@ -184,6 +194,7 @@ body.touch .keys .touchonly{display:inline}
     <div class="tb" id="tLeft" data-k="left" aria-label="ひだり"><svg viewBox="0 0 10 10"><path d="M7 1 L2 5 L7 9 Z" fill="#fff"/></svg></div>
     <div class="tb" id="tRight" data-k="right" aria-label="みぎ"><svg viewBox="0 0 10 10"><path d="M3 1 L8 5 L3 9 Z" fill="#fff"/></svg></div>
     <div class="tb" id="tHorn" data-k="horn">プップー</div>
+    <div class="tb" id="tWalk">おりる</div>
     <div class="tb" id="tBrake" data-k="brake">ブレーキ</div>
     <div class="tb" id="tGas" data-k="gas">アクセル</div>
   </div>
@@ -912,12 +923,12 @@ const _ld = new THREE.Object3D();
 function lootUpdate(dt){
   if (!LOOT.coinMesh) return;
   LOOT.t += dt; const t = LOOT.t, now = performance.now()/1000, driving = S.mode === 'drive';
-  const cr = CARS[S.carIdx].W/2 + 1.1, cy = car.y + 0.7;
+  const cr = curSp().W/2 + 1.1, cy = car.y + 0.7;
   LOOT.coins.forEach((c, i) => {
     if (!c.alive && now > c.at){ c.alive = true; }
     if (c.alive && driving && Math.abs(c.x - car.x) < cr && Math.abs(c.z - car.z) < cr + 0.8 && Math.abs(c.y - cy) < 2.2){
       const dx = c.x - car.x, dz = c.z - car.z, fx = Math.sin(car.h), fz = Math.cos(car.h), al = dx*fx + dz*fz, ac = dx*fz - dz*fx;
-      if (Math.abs(al) < CARS[S.carIdx].L/2 + 0.9 && Math.abs(ac) < cr){ c.alive = false; c.at = now + COIN_RESPAWN; gotCoin(c); }
+      if (Math.abs(al) < curSp().L/2 + 0.9 && Math.abs(ac) < cr){ c.alive = false; c.at = now + COIN_RESPAWN; gotCoin(c); }
     }
     _ld.position.set(c.x, c.y + Math.sin(t*2.2 + i*0.7)*0.22, c.z); _ld.rotation.set(0, t*3 + i*0.4, 0); _ld.scale.setScalar(c.alive ? 1 : 0); _ld.updateMatrix();
     LOOT.coinMesh.setMatrixAt(i, _ld.matrix);
@@ -1417,7 +1428,8 @@ function osmNpcUpdate(n, dt){
   const fx = Math.sin(n.h), fz = Math.cos(n.h);
   const chk = (ox, oz, len) => { const rx = ox - n.x, rz = oz - n.z, f = rx*fx + rz*fz, lat = Math.abs(rx*fz - rz*fx);
     if (f > 0 && f < 18 && lat < 2.2){ const lim = Math.max(0, (f - 3 - (n.spec.L + len)/2)*1.4); if (lim < tv){ tv = lim; blocked = true; } } };
-  chk(car.x, car.z, CARS[S.carIdx].L);
+  chk(car.x, car.z, curSp().L);
+  if (WALK.on && WALK.park) chk(WALK.park.x, WALK.park.z, CARS[S.carIdx].L);
   if (n.ghost <= 0) for (const m of npcs) if (m !== n && m.alive){ const was = tv; chk(m.x, m.z, m.spec.L); if (tv < was && (m.sigHold || m.sigQ)) sigQ = true; }
   for (const pd of peds) if (pd.alive && pd.onRoad){ const was = tv; chk(pd.x, pd.z, 0.8); if (tv < was) sigQ = true; }
   n.sigQ = sigQ;
@@ -1557,8 +1569,8 @@ function osmTrainsUpdate(dt){
     // the player's car gets pushed off the track
     if (near && S.mode === 'drive' && car.y < 6) for (const c of tr.cars){
       const rx = car.x - c.x, rz = car.z - c.z, fx = Math.sin(c.h), fz = Math.cos(c.h), along = rx*fx + rz*fz, side = rx*fz - rz*fx;
-      if (Math.abs(along) < 10.4 && Math.abs(side) < 1.45 + CARS[S.carIdx].W/2){
-        const sd = side >= 0 ? 1 : -1, push = 1.45 + CARS[S.carIdx].W/2 + 0.1 - Math.abs(side);
+      if (Math.abs(along) < 10.4 && Math.abs(side) < 1.45 + curSp().W/2){
+        const sd = side >= 0 ? 1 : -1, push = 1.45 + curSp().W/2 + 0.1 - Math.abs(side);
         car.x += fz*sd*push; car.z += -fx*sd*push;
         if (tr.v > 2 && tr.horn <= 0){ bump(8 + tr.v); car.shake = 0.4; tr.horn = 2; }
       } }
@@ -2395,7 +2407,7 @@ function surfAt(x, z){ const s = PLAY.surf; if (!s) return 0; const i = Math.flo
 function splashSound(v){ if (!audio.ctx) return; noiseHit(audio.white, 'bandpass', 1500, clamp(v, 0.08, 0.4), 0.45); noiseHit(audio.noise, 'lowpass', 700, clamp(v*0.6, 0.05, 0.3), 0.25); }
 function surfFx(dt){
   if (car.fly || car.air || !PLAY.surf) { PLAY.inPuddle = false; return; }
-  const av = Math.abs(car.v); const sp = CARS[S.carIdx], fx = Math.sin(car.h), fz = Math.cos(car.h), rx = fz, rz = -fx;
+  const av = Math.abs(car.v); const sp = curSp(), fx = Math.sin(car.h), fz = Math.cos(car.h), rx = fz, rz = -fx;
   const bx = car.x - fx*sp.L*0.35, bz = car.z - fz*sp.L*0.35;
   const s = Math.max(surfAt(bx + rx*sp.W*0.4, bz + rz*sp.W*0.4), surfAt(bx - rx*sp.W*0.4, bz - rz*sp.W*0.4));
   const wet = s === 4 || s === 3;
@@ -2480,6 +2492,308 @@ function wildUpdate(dt){
 function playUpdate(dt){
   if (!city || !PLAY.group || PLAY.group !== city.group || S.mode !== 'drive') return;
   toysUpdate(dt); surfFx(dt); wildUpdate(dt);
+}
+
+/* ---------------- walk: get out of the car and look round the town on foot (shrines, temples, shops, parks) ---------------- */
+const WALK_SPEC = {id:'walk', name:'あるく', W:0.62, L:0.62, max:8.5, turn:3, wheel:{r:0.3}};
+const WALK = {on:false, park:null, obj:null, v:0, phase:0, act:null, gasT:0, near:null, nearT:0, hint:'', fx:[], tip:false};
+const WALK_CAMS = [{d:11, h:8.5, la:1.1, fov:40}, {d:22, h:20, la:0.9, fov:34}, {d:6.5, h:3.6, la:1.3, fov:48}, {d:3.6, h:1.9, la:1.6, fov:60}];
+function curSp(){ return WALK.on ? WALK_SPEC : CARS[S.carIdx]; }
+
+/* ---- the figure: big head, round body, a cap and a little backpack ---- */
+function buildWalker(){
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.position.y = 0.86;
+  const M = c => new THREE.MeshStandardMaterial({color:c, roughness:0.38, metalness:0.02});
+  const skin = M('#f3cfa9'), shirt = M('#ffcf33'), pants = M('#2f6fd6'), shoe = M('#e8453c'), cap = M('#e8453c'), hair = M('#3b2a1f'), black = M('#1b1b1b'), white = M('#ffffff'), pack = M('#2fa86b'), cheek = M('#f39a9a');
+  const mesh = (g, m, x, y, z, par) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; (par || body).add(o); return o; };
+  // legs hang from the hips (pivots on the root, so a bow keeps the feet down)
+  const legs = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s*0.13, 0.86, 0); root.add(p);
+    const lg = new THREE.CylinderGeometry(0.1, 0.09, 0.66, 10); lg.translate(0, -0.33, 0); mesh(lg, pants, 0, 0, 0, p);
+    const sh = new THREE.BoxGeometry(0.2, 0.14, 0.32); mesh(sh, shoe, 0, -0.74, 0.05, p); return p; });
+  mesh(new THREE.CylinderGeometry(0.25, 0.27, 0.2, 14), pants, 0, 0.02, 0);
+  mesh(new THREE.CylinderGeometry(0.24, 0.27, 0.5, 14), shirt, 0, 0.36, 0);
+  mesh(new THREE.SphereGeometry(0.24, 14, 8, 0, Math.PI*2, 0, Math.PI/2), shirt, 0, 0.6, 0).scale.set(1, 0.45, 1);
+  { const bp = mesh(new THREE.BoxGeometry(0.36, 0.42, 0.18), pack, 0, 0.38, -0.3); bp.rotation.x = 0.05; mesh(new THREE.BoxGeometry(0.26, 0.14, 0.04), pack, 0, 0.26, -0.4); }
+  const arms = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s*0.32, 0.6, 0); body.add(p);
+    const ag = new THREE.CylinderGeometry(0.075, 0.07, 0.46, 10); ag.translate(0, -0.23, 0); mesh(ag, shirt, 0, 0, 0, p);
+    mesh(new THREE.SphereGeometry(0.085, 10, 8), skin, 0, -0.5, 0, p); return p; });
+  const head = new THREE.Group(); head.position.y = 1.02; body.add(head);
+  mesh(new THREE.SphereGeometry(0.34, 20, 16), skin, 0, 0, 0, head);
+  mesh(new THREE.SphereGeometry(0.355, 20, 12, 0, Math.PI*2, 0, Math.PI*0.42), hair, 0, 0.0, -0.02, head);
+  mesh(new THREE.SphereGeometry(0.36, 20, 10, 0, Math.PI*2, 0, Math.PI*0.3), cap, 0, 0.03, 0, head);
+  { const br = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.035, 16, 1, false, -Math.PI/2, Math.PI), cap, 0, 0.13, 0.22, head); br.scale.set(1.15, 1, 1); }
+  for (const s of [-1, 1]){ mesh(new THREE.SphereGeometry(0.045, 8, 8), black, s*0.12, 0.02, 0.3, head).scale.set(1, 1.35, 0.6);
+    mesh(new THREE.SphereGeometry(0.015, 6, 6), white, s*0.12 + 0.012, 0.045, 0.325, head);
+    mesh(new THREE.SphereGeometry(0.05, 8, 6), cheek, s*0.2, -0.08, 0.26, head).scale.set(1, 0.6, 0.4); }
+  { const mo = new THREE.TorusGeometry(0.05, 0.012, 6, 12, Math.PI); mo.rotateZ(Math.PI); mesh(mo, black, 0, -0.1, 0.32, head); }
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), new THREE.MeshBasicMaterial({map:TEX.blob, transparent:true, depthWrite:false, fog:true}));
+  blob.rotation.x = -Math.PI/2; blob.renderOrder = 1;
+  root.scale.setScalar(1.08); root.visible = false; blob.visible = false; scene.add(root); scene.add(blob);
+  return {root, body, legs, arms, head, blob};
+}
+
+/* ---- sounds ---- */
+function stepSound(s){ if (!audio.ctx) return; const wet = s === 3 || s === 4;
+  if (wet) noiseHit(audio.white, 'bandpass', 1200 + Math.random()*400, 0.05, 0.12); else noiseHit(audio.noise, 'lowpass', s === 2 ? 900 : s === 1 ? 600 : 380 + Math.random()*120, s === 2 ? 0.05 : 0.07, 0.07); }
+function doorSound(){ if (!audio.ctx) return; noiseHit(audio.noise, 'lowpass', 300, 0.3, 0.12); tone(140, 'square', 0.04, 0.08, 90); }
+function suzuSound(){ if (!audio.ctx) return; for (let i = 0; i < 9; i++) setTimeout(() => { tone(2600 + Math.random()*1400, 'triangle', 0.045, 0.22); tone(3900 + Math.random()*900, 'sine', 0.03, 0.18); }, i*70 + Math.random()*40); }
+function clapSound(){ if (!audio.ctx) return; noiseHit(audio.white, 'bandpass', 1500, 0.55, 0.09); noiseHit(audio.noise, 'lowpass', 800, 0.3, 0.06); }
+function gongSound(){ const ctx = audio.ctx; if (!ctx) return; const t = ctx.currentTime;
+  for (const [f, v, d] of [[98, 0.32, 5], [98*2.01, 0.12, 3.6], [98*2.76, 0.08, 2.6], [98*4.07, 0.05, 1.8], [98*5.4, 0.03, 1.1]]){
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = f; const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 1.3; const lg = ctx.createGain(); lg.gain.value = v*0.35; lfo.connect(lg); lg.connect(g.gain);
+    o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + d + 0.1); lfo.start(t); lfo.stop(t + d + 0.1); }
+  noiseHit(audio.noise, 'lowpass', 220, 0.4, 0.3); }
+function chimeSound(){ if (!audio.ctx) return; [[1319, 0], [1047, 260]].forEach(([f, d]) => setTimeout(() => { tone(f, 'sine', 0.12, 0.7); tone(f*2, 'sine', 0.03, 0.4); }, d)); }
+function say(text){ try { if (S.muted || !window.speechSynthesis || VOL.sfx < 0.05) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.05; u.pitch = 1.5; u.volume = Math.min(1, VOL.sfx*1.6);
+  speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e){} }
+
+/* ---- a word or a thing over the head (canvas sprite) ---- */
+function walkSprite(text, opt){ opt = opt || {};
+  const c = document.createElement('canvas'), g = c.getContext('2d'), big = !!opt.emoji, FONT = '"M PLUS Rounded 1c", system-ui, sans-serif';
+  g.font = (big ? '96px ' : '800 44px ') + (big ? '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif' : FONT);
+  const w = big ? 128 : Math.ceil(g.measureText(text).width) + 48, h = big ? 128 : 84; c.width = w; c.height = h;
+  g.font = (big ? '96px ' : '800 44px ') + (big ? '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif' : FONT); g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (!big){ g.fillStyle = opt.bg || '#ffffff'; g.strokeStyle = opt.line || '#1b1b1b'; g.lineWidth = 5; const r = 30; g.beginPath(); g.moveTo(r, 4); g.arcTo(w - 4, 4, w - 4, h - 4, r); g.arcTo(w - 4, h - 4, 4, h - 4, r); g.arcTo(4, h - 4, 4, 4, r); g.arcTo(4, 4, w - 4, 4, r); g.closePath(); g.fill(); g.stroke(); g.fillStyle = opt.ink || '#1b1b1b'; }
+  g.fillText(text, w/2, h/2 + (big ? 6 : 3));
+  const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, depthTest:false, transparent:true})); sp.renderOrder = 20;
+  const hh = big ? (opt.size || 0.9) : (opt.size || 0.62); sp.scale.set(hh*w/h, hh, 1); scene.add(sp);
+  const f = {sp, t:0, life:opt.life || 2.2, y:opt.y || 3.1, rise:opt.rise == null ? 0.25 : opt.rise}; WALK.fx.push(f); return f;
+}
+function walkFxUpdate(dt){
+  for (let i = WALK.fx.length - 1; i >= 0; i--){ const f = WALK.fx[i]; f.t += dt;
+    const k = f.t/f.life, pop = Math.min(1, f.t*6), x = f.x != null ? f.x : car.x, z = f.z != null ? f.z : car.z, y0 = f.x != null ? f.gy : car.y;
+    f.sp.position.set(x, y0 + f.y + f.rise*f.t, z); f.sp.material.opacity = k > 0.8 ? (1 - k)/0.2 : 1; f.sp.scale.multiplyScalar(1); f.sp.material.rotation = 0;
+    if (pop < 1) f.sp.material.opacity *= pop;
+    if (f.t >= f.life){ scene.remove(f.sp); f.sp.material.map.dispose(); f.sp.material.dispose(); WALK.fx.splice(i, 1); } }
+}
+
+/* ---- stamps: the first visit to each place gives coins ---- */
+const WSTAMP = store.get('walk.stamps', {}) || {}, WITEMS = new Set(store.get('walk.items', []) || []);
+function stampKey(s){ const D = OSM.data; return s.type + ':' + (D && D.lat0 != null ? (D.lat0 - s.z/110574).toFixed(4) + ',' + (D.lon0 + s.x/(111320*Math.cos(D.lat0*Math.PI/180))).toFixed(4) : Math.round(s.x) + ',' + Math.round(s.z)); }
+function stampGive(s, coins){ const k = stampKey(s); if (WSTAMP[k]) return '';
+  WSTAMP[k] = 1; store.set('walk.stamps', WSTAMP); lootAdd(coins); lootPop(); sfx('star', 0.6) || popSound();
+  const n = Object.keys(WSTAMP).filter(q => q.startsWith(s.type + ':')).length;
+  return '<br><b>はじめて きたよ！ コイン +' + coins + '</b>（' + {shrine:'じんじゃ', temple:'おてら', shop:'おみせ', park:'こうえん'}[s.type] + ' ' + n + 'こめ）'; }
+
+/* ---- getting out and back in ---- */
+function walkCanStand(x, z, y){
+  if (Math.abs(groundHeight(x, z) - y) > 0.7) return false;
+  const r = {x:0, z:0, nx:0, nz:0, hit:false}; const oy = car.y; car.y = y; collideCircle(x, z, 0.34, r); car.y = oy; if (r.hit) return false;
+  const T = city.TB; return x > T.x0 + 2 && x < T.x1 - 2 && z > T.z0 + 2 && z < T.z1 - 2;
+}
+function walkOut(){
+  if (S.mode !== 'drive' || WALK.on) return;
+  if (car.fly || car.air){ toast('そらの うえでは おりられないよ', 1600); return; }
+  if (Math.abs(car.v) > 3){ toast('とまってから おりてね', 1400); return; }
+  const sp = CARS[S.carIdx], fx = Math.sin(car.h), fz = Math.cos(car.h), rx = -fz, rz = fx, off = sp.W/2 + (sp.plane ? 0.9 : 0.6);
+  const cand = [[rx*off, rz*off], [-rx*off, -rz*off], [-fx*(sp.L/2 + 0.8), -fz*(sp.L/2 + 0.8)], [fx*(sp.L/2 + 0.8), fz*(sp.L/2 + 0.8)], [rx*(off + 1), rz*(off + 1)], [-rx*(off + 1), -rz*(off + 1)]];
+  let pos = null; for (const [dx, dz] of cand){ if (walkCanStand(car.x + dx, car.z + dz, car.y)){ pos = [car.x + dx, car.z + dz]; break; } }
+  if (!pos){ toast('ここでは おりられないよ', 1400); return; }
+  stopSiren(); hornRelease(); initAudio();
+  car.v = 0; car.charge = 0; car.boost = 0; applyPose(0);
+  WALK.park = {x:car.x, z:car.z, h:car.h, y:car.y};
+  if (!WALK.obj) WALK.obj = buildWalker();
+  WALK.on = true; WALK.v = 0; WALK.act = null; WALK.gasT = 0; WALK.near = null; WALK.hint = null;
+  car.x = pos[0]; car.z = pos[1]; car.y = groundHeight(car.x, car.z); car.vy = 0;
+  WALK.obj.root.visible = WALK.obj.blob.visible = true; walkPose(0);
+  doorSound(); burst(car.x, car.y + 0.4, car.z, 8, ['#ffffff', '#e9e4d8'], {speed:1.5, up:1.2, size:0.2, life:0.6});
+  walkUi();
+  if (!WALK.tip){ WALK.tip = true;
+    toast(isTouch ? 'あるいて いけるよ！<br>「あるく」を おしつづけると はしるよ' : 'あるいて いけるよ！ ↑ あるく　Shift はしる　Space あいさつ<br>じんじゃ・おてら・おみせ・こうえんでは Space で とくべつな ことが できるよ　E くるまに のる', 6500); }
+}
+function walkIn(force){
+  if (!WALK.on) return;
+  const P = WALK.park, sp = CARS[S.carIdx];
+  if (!force){ const fx = Math.sin(P.h), fz = Math.cos(P.h), rx = car.x - P.x, rz = car.z - P.z, al = clamp(rx*fx + rz*fz, -sp.L/2, sp.L/2), d = Math.hypot(rx - fx*al, rz - fz*al);
+    if (d > sp.W/2 + (sp.plane ? 3.6 : 2.4)){ toast('くるまの ちかくで おしてね（ちずの <b style="color:#4fc3ff">■</b> が くるま）', 2000); return; } }
+  WALK.on = false; WALK.act = null; WALK.v = 0; walkActClear();
+  car.x = P.x; car.z = P.z; car.h = P.h; car.y = P.y; car.v = 0; car.vy = 0; car.air = false; car.pitch = car.roll = 0;
+  if (WALK.obj){ WALK.obj.root.visible = WALK.obj.blob.visible = false; }
+  for (const f of WALK.fx){ scene.remove(f.sp); } WALK.fx.length = 0;
+  if (!force){ doorSound(); setTimeout(() => tone(110, 'sawtooth', 0.04, 0.25, 160), 120); }
+  walkUi();
+}
+function walkEnd(){ if (WALK.on) walkIn(true); }
+function walkToggle(){ if (S.mode !== 'drive') return; if (WALK.on) walkIn(false); else walkOut(); }
+function walkUi(){
+  const b = document.getElementById('walkBtn'), t = document.getElementById('tWalk'), h = document.getElementById('tHorn'), br = document.getElementById('tBrake'), g = document.getElementById('tGas');
+  if (b) b.textContent = WALK.on ? 'くるまに のる' : 'くるまを おりる';
+  if (t) t.textContent = WALK.on ? 'のる' : 'おりる';
+  if (g) g.textContent = WALK.on ? 'あるく' : 'アクセル';
+  if (br) br.textContent = WALK.on ? 'うしろ' : 'ブレーキ';
+  if (h && !WALK.on) h.textContent = 'プップー';
+  const sp = document.getElementById('speed'); if (sp) sp.style.visibility = WALK.on ? 'hidden' : '';
+  document.body.classList.toggle('walking', WALK.on);
+  walkHint(null);
+}
+
+/* ---- moving on foot ---- */
+const _wr = {x:0, z:0, nx:0, nz:0, hit:false};
+function walkPush(ox, oz, r){ const dx = car.x - ox, dz = car.z - oz, d = Math.hypot(dx, dz); if (d >= r) return false; const k = (r - d)/(d || 1e-3); car.x += (d > 1e-3 ? dx : 1)*k; car.z += (d > 1e-3 ? dz : 0)*k; return true; }
+function walkStep(dt, input){
+  const W = WALK;
+  if (W.act){ W.v = 0; walkActUpdate(dt); }
+  else {
+    W.gasT = input.gas > 0 ? W.gasT + dt : 0;
+    const run = input.run || W.gasT > 1.6;
+    const vT = input.gas > 0 ? (run ? 8.5 : 5)*Math.max(0.45, input.gas) : input.brake > 0 ? -2.2 : 0;
+    W.v += clamp(vT - W.v, -dt*26, dt*(W.v < 0 || vT < W.v ? 26 : 14));
+    car.h += input.steer*(input.analog ? 3.4 : 3.0)*(W.v > 6 ? 0.8 : 1)*dt;
+  }
+  const fx = Math.sin(car.h), fz = Math.cos(car.h);
+  let nx = car.x + fx*W.v*dt, nz = car.z + fz*W.v*dt;
+  const ok = (x, z) => groundHeight(x, z) - car.y < 0.7;
+  if (!ok(nx, nz)){ if (ok(nx, car.z)) nz = car.z; else if (ok(car.x, nz)) nx = car.x; else { nx = car.x; nz = car.z; } }
+  car.x = nx; car.z = nz;
+  // houses, walls, trees and poles
+  for (let it = 0; it < 2; it++){ _wr.x = _wr.z = _wr.nx = _wr.nz = 0; _wr.hit = false; collideCircle(car.x, car.z, 0.32, _wr); if (!_wr.hit) break; car.x += _wr.x; car.z += _wr.z; }
+  // the parked car, other cars and people
+  { const P = W.park, sp = CARS[S.carIdx], pfx = Math.sin(P.h), pfz = Math.cos(P.h), rad = sp.W/2 + 0.05, n = Math.max(2, Math.ceil(sp.L/sp.W));
+    if (Math.hypot(car.x - P.x, car.z - P.z) < sp.L/2 + 2) for (let i = 0; i < n; i++){ const off = -sp.L/2 + rad + (sp.L - 2*rad)*(i/(n - 1)); walkPush(P.x + pfx*off, P.z + pfz*off, rad + 0.32); } }
+  for (const m of npcs){ if (!m.alive || Math.hypot(m.x - car.x, m.z - car.z) > m.spec.L/2 + 2) continue; const mfx = Math.sin(m.h), mfz = Math.cos(m.h), r2 = m.spec.W/2, k = Math.max(2, Math.ceil(m.spec.L/m.spec.W));
+    for (let i = 0; i < k; i++){ const off = -m.spec.L/2 + r2 + (m.spec.L - 2*r2)*(i/(k - 1)); if (walkPush(m.x + mfx*off, m.z + mfz*off, r2 + 0.3) && clock - (W.bumpT || 0) > 0.8){ W.bumpT = clock; bump(3); } } }
+  for (const pd of peds) if (pd.alive) walkPush(pd.x, pd.z, 0.62);
+  { const T = city.TB; car.x = clamp(car.x, T.x0 + 1.5, T.x1 - 1.5); car.z = clamp(car.z, T.z0 + 1.5, T.z1 - 1.5); }
+  // ground, and falling off a step
+  const g = groundHeight(car.x, car.z);
+  if (car.y > g + 0.35 || car.vy > 0){ car.vy -= 22*dt; car.y += car.vy*dt; if (car.y <= g){ car.y = g; if (car.vy < -7) bump(2.5); car.vy = 0; } }
+  else { car.y = g; car.vy = 0; }
+  car.v = W.v; car.air = false; car.pitch = car.roll = 0; car.fly = false;
+  // footsteps
+  const ph0 = W.phase; W.phase += Math.abs(W.v)*dt*(W.v > 6 ? 2.0 : 2.5);
+  if (Math.abs(W.v) > 0.6 && Math.floor(ph0/Math.PI) !== Math.floor(W.phase/Math.PI)) stepSound(surfAt(car.x, car.z));
+  walkNearTick(dt);
+  return {thr:0, brk:0};
+}
+function walkPose(dt){
+  const o = WALK.obj; if (!o) return; const W = WALK, av = Math.abs(W.v), amp = Math.min(1, av/5)*(W.v > 6 ? 0.95 : 0.7), sw = Math.sin(W.phase)*amp;
+  const bob = av > 0.5 ? Math.abs(Math.cos(W.phase))*0.06*Math.min(1, av/5) : Math.sin(clock*2.2)*0.008;
+  o.root.position.set(car.x, car.y + 0.02 + bob, car.z); o.root.rotation.set(0, car.h, 0);
+  o.legs[0].rotation.x = sw; o.legs[1].rotation.x = -sw; o.arms[0].rotation.set(-sw*1.1, 0, 0.08); o.arms[1].rotation.set(sw*1.1, 0, -0.08);
+  o.body.rotation.set(W.v > 6 ? 0.18 : W.v > 0.5 ? 0.06 : 0, 0, 0); o.head.rotation.set(0, 0, 0);
+  if (W.act) W.act.pose(o, W.act.t);
+  o.blob.position.set(car.x, groundHeight(car.x, car.z) + 0.04, car.z); const alt = car.y - groundHeight(car.x, car.z); o.blob.material.opacity = clamp(1 - alt/4, 0.2, 1);
+  walkFxUpdate(dt);
+  walkPropsUpdate(dt);
+}
+
+/* ---- what's near: a shrine, a temple, a shop, a park ---- */
+const SPOT_LOOK = { shrine:{ic:'⛩', col:'#e8453c', act:'おまいり'}, temple:{ic:'🔔', col:'#a0743c', act:'かねを つく'}, shop:{ic:'🛍', col:'#2f8fe0', act:'かいもの'}, park:{ic:'🌳', col:'#3fae5a', act:'くるりん'} };
+function walkNearTick(dt){
+  const W = WALK; W.nearT -= dt; if (W.nearT > 0) return; W.nearT = 0.2;
+  let best = null, bd = 1e9; const list = PLAY.spots || [];
+  for (const s of list){ if (s.type === 'park') continue; const d = Math.hypot(s.x - car.x, s.z - car.z); if (d < s.r && d < bd){ bd = d; best = s; } }
+  if (!best) for (const s of list){ if (s.type !== 'park' || car.x < s.minx || car.x > s.maxx || car.z < s.minz || car.z > s.maxz) continue; if (pointInPoly(car.x, car.z, s.p)){ best = s; break; } }
+  W.near = best; walkHint(best);
+}
+function walkHint(s){
+  const el = document.getElementById('walkHint'); if (!el) return;
+  const P = WALK.park, sp = CARS[S.carIdx];
+  const nearCar = WALK.on && P && Math.hypot(car.x - P.x, car.z - P.z) < sp.L/2 + 2.8;
+  let html = '';
+  if (WALK.on && s){ const L = SPOT_LOOK[s.type]; html = L.ic + ' <b>' + (s.n || '') + '</b>　' + (isTouch ? '「' + L.act + '」を おしてね' : '<kbd>Space</kbd> ' + L.act); }
+  else if (nearCar) html = '🚗 ' + (isTouch ? '「のる」で くるまに のれるよ' : '<kbd>E</kbd> くるまに のる');
+  if (html !== WALK.hint){ WALK.hint = html; el.innerHTML = html; el.hidden = !html; }
+  const h = document.getElementById('tHorn'); if (h && WALK.on){ const t = s ? SPOT_LOOK[s.type].act : 'こんにちは'; if (h.textContent !== t) h.textContent = t; }
+}
+
+/* ---- things to do on foot ---- */
+function walkActClear(){ WALK.act = null; }
+function faceTo(tx, tz, t, k){ car.h += angDiff(car.h, Math.atan2(tx - car.x, tz - car.z))*Math.min(1, t*k); }
+const OMIKUJI = [['だいきち', '#e8453c', 'いい ことが いっぱい あるよ！'], ['ちゅうきち', '#f08a24', 'にこにこ すごせるよ'], ['しょうきち', '#2fa86b', 'ちいさな しあわせが みつかるよ'], ['きち', '#2f8fe0', 'きょうも げんきに いこう'], ['すえきち', '#8a63d2', 'あとで いい ことが あるよ']];
+const SHOP_ITEMS = {
+  konbini:[['🍙','おにぎり'],['🍦','ソフトクリーム'],['🧃','ジュース'],['🍞','パン'],['🍫','チョコ'],['🍢','おでん']],
+  food:[['🍜','ラーメン'],['🍰','ケーキ'],['🍡','おだんご'],['🍩','ドーナツ'],['🍛','カレー'],['🍣','おすし']],
+  shop:[['🎈','ふうせん'],['🧸','くまの ぬいぐるみ'],['📕','えほん'],['🪀','ヨーヨー'],['🍬','あめ'],['🧢','ぼうし']],
+  care:[['🩹','ばんそうこう'],['🧴','せっけん'],['🍬','のどあめ']],
+  bank:[['🐷','ちょきんばこ'],['🪙','ぴかぴかの コイン']]
+};
+const SHOP_ALL = Object.values(SHOP_ITEMS).reduce((a, l) => a + l.length, 0);
+function walkAction(){
+  if (!WALK.on || WALK.act) return; initAudio();
+  const s = WALK.near;
+  if (!s) return walkGreet();
+  const tx = s.fx != null ? s.fx : s.x, tz = s.fz != null ? s.fz : s.z;
+  if (s.type === 'shrine'){
+    let rang = false, claps = 0, done = false;
+    WALK.act = {t:0, dur:4.6, upd(dt, t){ faceTo(tx, tz, dt, 6);
+        if (t > 0.55 && !rang){ rang = true; suzuSound(); if (s.prop) s.prop.swing = 1.6; }
+        if (t > 2.45 && claps === 0){ claps = 1; clapSound(); } if (t > 2.8 && claps === 1){ claps = 2; clapSound(); }
+        if (t > 3.75 && !done){ done = true; const r = OMIKUJI[(Math.random()*OMIKUJI.length)|0];
+          walkSprite('おみくじ「' + r[0] + '」', {ink:r[1], bg:'#fffdf4', life:3.2, y:3.0});
+          starPop(car.x, car.y + 2.6, car.z, {n:10, cols:['#ffd84a', '#ffffff', r[1]], size:0.16});
+          say(r[0] + '！'); toast('⛩ ' + (s.n || 'じんじゃ') + 'で おまいり したよ<br>おみくじは <b style="color:' + r[1] + '">' + r[0] + '</b>　' + r[2] + stampGive(s, 5), 4200); } },
+      pose(o, t){ // ring the bell, bow twice, clap twice, bow once
+        if (t > 0.5 && t < 1.5){ const k = Math.sin((t - 0.5)*Math.PI); o.arms[1].rotation.set(-2.6*k, 0, -0.1 + Math.sin(t*28)*0.25*k); o.arms[0].rotation.set(-0.3*k, 0, 0.08); }
+        const bow = (a, b) => t > a && t < b ? Math.sin((t - a)/(b - a)*Math.PI) : 0;
+        const bw = Math.max(bow(1.55, 2.0), bow(2.0, 2.45), bow(3.15, 3.7));
+        o.body.rotation.x = bw*0.85; o.head.rotation.x = bw*0.2;
+        if (t > 2.4 && t < 3.15){ const k = Math.min(1, (t - 2.4)*8, (3.15 - t)*8), c = (t > 2.45 && t < 2.55) || (t > 2.8 && t < 2.9) ? 0.62 : 0.42;
+          o.arms[0].rotation.set(-1.35*k, 0, c*k); o.arms[1].rotation.set(-1.35*k, 0, -c*k); }
+        if (t > 3.75){ const k = Math.min(1, (t - 3.75)*5); o.arms[0].rotation.set(-2.7*k, 0, 0.3*k); o.arms[1].rotation.set(-2.7*k, 0, -0.3*k); } } };
+  } else if (s.type === 'temple'){
+    let hit = false;
+    WALK.act = {t:0, dur:3.6, upd(dt, t){ faceTo(tx, tz, dt, 6);
+        if (t > 1.2 && !hit){ hit = true; gongSound(); if (s.prop) s.prop.swing = 0.5; car.shake = 0.12;
+          const bx = s.prop ? s.prop.bx : car.x + Math.sin(car.h)*1.5, bz = s.prop ? s.prop.bz : car.z + Math.cos(car.h)*1.5, by = s.prop ? s.prop.by : car.y + 2;
+          for (let i = 0; i < 3; i++) setTimeout(() => burst(bx, by, bz, 14, ['#ffe27a', '#fff2c0', '#ffffff'], {speed:4 + i*1.5, up:0.4, size:0.12, grav:0, life:0.9, floor:-1e9}), i*260);
+          walkSprite('ゴーン…', {life:2.4, y:3.0}); toast('🔔 ' + (s.n || 'おてら') + 'で かねを ついたよ　ゴーン…<br>こころが すっきり！' + stampGive(s, 5), 4000); } },
+      pose(o, t){ // pull the beam back, swing it, then put the hands together
+        const both = (x, z) => { o.arms[0].rotation.set(x, 0, z); o.arms[1].rotation.set(x, 0, -z); };
+        if (t < 1.2){ const k = Math.min(1, t*3); both(-1.4*k, 0.35*k); o.body.rotation.x = -0.25*Math.min(1, Math.max(0, t - 0.4)*2.5); }
+        else if (t < 1.7){ const k = (t - 1.2)/0.5; both(-1.4 - 0.2*Math.sin(k*Math.PI), 0.35); o.body.rotation.x = -0.25 + 0.55*Math.sin(Math.min(1, k*2)*Math.PI/2); }
+        else { const k = Math.min(1, (t - 1.7)*4); both(-1.35, 0.42 + 0.2*k); o.body.rotation.x = 0.3 + (t > 2.2 && t < 3.0 ? Math.sin((t - 2.2)/0.8*Math.PI)*0.45 : 0); } } };
+  } else if (s.type === 'shop'){
+    const list = SHOP_ITEMS[s.st] || SHOP_ITEMS.shop, it = list[(Math.random()*list.length)|0];
+    let got = false;
+    WALK.act = {t:0, dur:2.8, upd(dt, t){ faceTo(tx, tz, dt, 6);
+        if (t < dt*1.5) chimeSound();
+        if (t > 0.7 && !got){ got = true; const isNew = !WITEMS.has(it[1]); WITEMS.add(it[1]); store.set('walk.items', [...WITEMS]);
+          walkSprite(it[0], {emoji:true, life:2.2, y:2.95, rise:0.1, size:0.95}); tone(880, 'triangle', 0.08, 0.15); setTimeout(() => tone(1320, 'triangle', 0.08, 0.25), 110);
+          toast('🛍 ' + (s.n || 'おみせ') + 'で ' + it[0] + ' ' + it[1] + 'を かったよ！' + (isNew ? '<br>かったもの ずかん ' + WITEMS.size + ' / ' + SHOP_ALL : '') + stampGive(s, 2), 3600); } },
+      pose(o, t){ if (t > 0.7){ const k = Math.min(1, (t - 0.7)*6), j = Math.abs(Math.sin((t - 0.7)*7))*0.2; o.arms[0].rotation.set(-2.8*k, 0, 0.25*k); o.arms[1].rotation.set(-2.8*k, 0, -0.25*k);
+          o.root.position.y += j*Math.max(0, 1 - (t - 0.7)/1.4); } } };
+  } else if (s.type === 'park'){
+    let jumped = false, landed = false;
+    WALK.act = {t:0, dur:1.45, upd(dt, t){
+        if (!jumped){ jumped = true; car.vy = 6.6; tone(520, 'triangle', 0.06, 0.25, 1040); }
+        if (jumped && !landed && t > 0.3 && car.vy === 0){ landed = true; burst(car.x, car.y + 0.1, car.z, 8, ['#cdb48c', '#e9dcc0', '#8cbf4f'], {speed:2, up:1.5, size:0.15, life:0.6});
+          walkSprite(['やったー！', 'くるりん！', 'じょうず！'][(Math.random()*3)|0], {life:1.6, y:3.0}); const msg = stampGive(s, 2); if (msg) toast('🌳 ' + (s.n || 'こうえん') + 'で くるりん！' + msg, 3200); } },
+      pose(o, t){ const k = clamp(t/0.62, 0, 1); o.body.rotation.x = k*Math.PI*2; o.body.position.y = 0.86 + Math.sin(k*Math.PI)*0.25;
+        const tuck = Math.sin(k*Math.PI); o.legs[0].rotation.x = o.legs[1].rotation.x = -1.2*tuck; o.arms[0].rotation.set(-2.4*tuck, 0, 0.3); o.arms[1].rotation.set(-2.4*tuck, 0, -0.3);
+        if (k >= 1) o.body.position.y = 0.86; } };
+  }
+  if (WALK.act) WALK.v = 0;
+}
+function walkActUpdate(dt){
+  const a = WALK.act; a.t += dt; a.upd(dt, a.t);
+  if (a.t >= a.dur){ WALK.act = null; if (WALK.obj) WALK.obj.body.position.y = 0.86; }
+}
+function walkGreet(){
+  let n = 0;
+  for (const pd of peds){ if (!pd.alive || Math.hypot(pd.x - car.x, pd.z - car.z) > 9) continue; n++;
+    pd.waveT = 1.8; setTimeout(() => burst(pd.x, groundHeight(pd.x, pd.z) + 2.2, pd.z, 5, ['#ff7aa8', '#ffb3cc', '#ffffff'], {speed:0.8, up:2, size:0.14, grav:1.5, life:1.2}), 300 + Math.random()*300); }
+  const words = n ? ['こんにちは！', 'やっほー！', 'こんにちは！'] : ['やっほー！', 'こんにちは！', 'ルンルン♪'];
+  const w = words[(Math.random()*words.length)|0];
+  walkSprite(w, {life:1.8, y:3.0}); say(w.replace('♪', ''));
+  if (n) setTimeout(() => { walkSprite(n > 1 ? 'みんなが てを ふってくれたよ' : 'てを ふってくれたよ', {life:1.6, y:3.7, size:0.45}); }, 700);
+  WALK.act = {t:0, dur:1.3, upd(dt, t){}, pose(o, t){ const k = Math.min(1, t*6, (1.3 - t)*6); o.arms[1].rotation.set(-2.9*k, 0, -0.2 + Math.sin(t*16)*0.35*k); o.head.rotation.z = Math.sin(t*5)*0.12; } };
+}
+
+/* ---- the props at shrines and temples move ---- */
+function walkPropsUpdate(dt){
+  for (const s of PLAY.spots || []){ const p = s.prop; if (!p || !p.swing) continue; p.swing = Math.max(0, p.swing - dt*(s.type === 'temple' ? 0.35 : 1));
+    p.piv.rotation.x = Math.sin(clock*(s.type === 'temple' ? 3 : 14))*p.swing*(s.type === 'temple' ? 0.12 : 0.18); }
+}
+
+/* ---- the minimap: the parked car and the places ---- */
+function walkMap(c, s, k, zoom, vis, R){
+  for (const q of PLAY.spots || []){ const dx = (q.x - car.x)*s, dz = (q.z - car.z)*s; if (Math.abs(dx) > vis || Math.abs(dz) > vis) continue;
+    c.fillStyle = SPOT_LOOK[q.type].col; c.strokeStyle = '#ffffff'; c.lineWidth = 1.6*k/zoom; c.beginPath(); c.arc(dx, dz, (q.type === 'park' ? 4 : 5)*k/zoom, 0, 7); c.fill(); c.stroke(); }
+  if (WALK.on && WALK.park){ let dx = (WALK.park.x - car.x)*s, dz = (WALK.park.z - car.z)*s; const l = Math.hypot(dx, dz); if (l > R){ dx *= R/l; dz *= R/l; }
+    const z = k/zoom; c.save(); c.translate(dx, dz); c.rotate(-WALK.park.h); c.fillStyle = '#4fc3ff'; c.strokeStyle = '#0b2a40'; c.lineWidth = 2.2*z; c.beginPath(); c.rect(-5*z, -8*z, 10*z, 16*z); c.fill(); c.stroke(); c.restore(); }
 }
 
 function buildOsmCity(seed){
@@ -3114,6 +3428,49 @@ function buildOsmCity(seed){
       for (const m of accChunks(signs, sm)) group.add(m); }
     for (const m of accChunks(path, OSM_MAT.walk)) group.add(m);
     for (const m of accChunks(sand, OSM_MAT.yard)) group.add(m);
+    // places to visit on foot: shrines (a bell and an offering box), temples (a bell), shops with names, parks
+    try {
+      const spots = PLAY.spots = [], PROPM = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.55, metalness:0.15});
+      const nameNear = (x, z, ic, maxD) => { let best = null, bd = maxD; for (const po of pois) if (po.ic === ic && po.n){ const d = Math.hypot(po.x - x, po.z - z); if (d < bd){ bd = d; best = po; } } return best ? best.n : ''; };
+      const ext = (b, vx, vz) => { const ob = b.ob, w = ob.w || b.W || 4, d = ob.d || b.Dd || 4, a = ob.ang || 0, sa = Math.sin(a), ca = Math.cos(a);
+        return Math.abs(vx*sa + vz*ca)*w/2 + Math.abs(-vx*ca + vz*sa)*d/2; };
+      const facing = (b, extra) => { const g = gateFor(b, extra); if (g) return {ux:g.ux, uz:g.uz};
+        const rp = roadPt(b.ob.cx, b.ob.cz, 90); if (rp && rp.d > 1){ return {ux:(b.ob.cx - rp.x)/rp.d, uz:(b.ob.cz - rp.z)/rp.d}; } return {ux:0, uz:-1}; };
+      const bellGeo = mergeColored([gBx(0.09, 2.7, 0.09, -0.75, 1.35, 0, '#7a4a2a'), gBx(0.09, 2.7, 0.09, 0.75, 1.35, 0, '#7a4a2a'), gBx(1.8, 0.12, 0.14, 0, 2.72, 0, '#2a2a2a'),
+        gBx(1.1, 0.55, 0.6, 0, 0.28, 0.35, '#6b4a33'), gBx(1.14, 0.06, 0.64, 0, 0.58, 0.35, '#4a3222'), gBx(0.9, 0.03, 0.08, 0, 0.6, 0.2, '#c9a45a')]);
+      const ropeGeo = mergeColored([gCy(0.035, 0.035, 1.5, 6, 0, -0.95, 0, '#f2f2f2'), gCy(0.03, 0.03, 1.5, 6, 0.045, -0.95, 0, '#e8453c'), gIc(0.17, 0, -0.18, 0, '#e8c24a', 1, 0.9, 1, 1)]);
+      const kaneGeo = mergeColored([...[-1, 1].flatMap(x => [gBx(0.18, 3.0, 0.18, x*1.05, 1.5, -1.05, '#6b4a33'), gBx(0.18, 3.0, 0.18, x*1.05, 1.5, 1.05, '#6b4a33')]),
+        gBx(2.9, 0.18, 2.9, 0, 3.05, 0, '#6b4a33'), gBx(3.4, 0.35, 3.4, 0, 3.3, 0, '#4a4f57'), gBx(2.2, 0.4, 2.2, 0, 3.62, 0, '#4a4f57'), gBx(0.5, 0.25, 0.5, 0, 3.9, 0, '#3e434a'),
+        gBx(0.08, 1.5, 0.08, 0.7, 2.25, 0.6, '#c9b48a'), gBx(0.08, 1.5, 0.08, 0.7, 2.25, -0.6, '#c9b48a')]);
+      const bellBody = mergeColored([gCy(0.42, 0.48, 1.05, 16, 0, -0.75, 0, '#7d6a3a'), gCy(0.2, 0.42, 0.18, 16, 0, -0.14, 0, '#6e5c30'), gBx(0.12, 0.2, 0.12, 0, 0, 0, '#5a4a28'),
+        gCy(0.5, 0.5, 0.06, 16, 0, -1.25, 0, '#665628')]);
+      const beamGeo = mergeColored([gCy(0.1, 0.1, 1.3, 10, 0, 0, 0, '#c9a46a', Math.PI/2)]);
+      const addProp = (s, geo, swingGeo, swingY, x, z, rot, radius) => { const y = osmElev(x, z), base = new THREE.Group(); base.position.set(x, y, z); base.rotation.y = rot; group.add(base);
+        const m = new THREE.Mesh(geo, PROPM); m.castShadow = !isTouch && !SOFT_GL; m.receiveShadow = true; base.add(m);
+        const piv = new THREE.Group(); piv.position.y = swingY; base.add(piv); const sm = new THREE.Mesh(swingGeo, PROPM); sm.castShadow = m.castShadow; piv.add(sm);
+        grid.add({t:1, x, z, r:radius, minx:x - radius, maxx:x + radius, minz:z - radius, maxz:z + radius, h:y + 2.6});
+        s.prop = {piv, swing:0, bx:x, bz:z, by:y + swingY - 0.8}; return base; };
+      for (const b of shrines.slice(0, 60)){ const f = facing(b, 0.6), e = ext(b, -f.ux, -f.uz), fx = b.ob.cx - f.ux*e, fz = b.ob.cz - f.uz*e;
+        const s = {type:'shrine', n: nameNear(b.ob.cx, b.ob.cz, '⛩', 70) || 'じんじゃ', x:fx - f.ux*1.6, z:fz - f.uz*1.6, fx:b.ob.cx, fz:b.ob.cz, r:Math.max(7, e + 4)};
+        const px = fx - f.ux*0.95, pz = fz - f.uz*0.95;
+        if (!blockedAt(px, pz, 0.7)){ addProp(s, bellGeo, ropeGeo, 2.66, px, pz, Math.atan2(-f.ux, -f.uz), 0.45); s.fx = px; s.fz = pz; s.x = px - f.ux*1.5; s.z = pz - f.uz*1.5; }
+        spots.push(s); }
+      for (const b of temples.slice(0, 40)){ const f = facing(b, 2.2), e = ext(b, -f.ux, -f.uz), fx = b.ob.cx - f.ux*e, fz = b.ob.cz - f.uz*e;
+        const s = {type:'temple', n: nameNear(b.ob.cx, b.ob.cz, '🛕', 80) || 'おてら', x:fx - f.ux*2, z:fz - f.uz*2, fx:b.ob.cx, fz:b.ob.cz, r:Math.max(8, e + 5)};
+        for (const sd of [1, -1]){ const px = fx - f.ux*3.2 + f.uz*sd*4.2, pz = fz - f.uz*3.2 - f.ux*sd*4.2; if (blockedAt(px, pz, 1.7)) continue;
+          const base = addProp(s, kaneGeo, bellBody, 2.95, px, pz, Math.atan2(-f.ux, -f.uz), 1.2);
+          const beam = new THREE.Mesh(beamGeo, PROPM); beam.position.set(0.7, 1.5, 0); base.add(beam);
+          s.fx = px; s.fz = pz; s.x = px; s.z = pz; s.r = 5.5; break; }
+        spots.push(s); }
+      const SHOPST = {'🏪':'konbini', '🛒':'shop', '🛍':'shop', '🥐':'food', '🍴':'food', '☕':'food', '🍔':'food', '🏦':'bank', '💊':'care', '📚':'shop', '🧸':'shop'};
+      for (const po of pois){ const st = SHOPST[po.ic]; if (!st || !po.n || spots.length > 400) continue; const b = near(po.x, po.z, markBlds, 22);
+        const r = b ? Math.max(b.W || 0, b.Dd || 0)/2 + 4.5 : 7; spots.push({type:'shop', st, n:po.n, x:b ? b.ob.cx : po.x, z:b ? b.ob.cz : po.z, r:Math.min(r, 18)}); }
+      for (const L of luPolys){ if (L.kind !== 'park' && L.kind !== 'pitch') continue; const A = Math.abs(polyArea(L.p)); if (A < 250) continue;
+        let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9, cx = 0, cz = 0; const p = L.p; for (let i = 0; i < p.length; i += 2){ minx = Math.min(minx, p[i]); maxx = Math.max(maxx, p[i]); minz = Math.min(minz, p[i+1]); maxz = Math.max(maxz, p[i+1]); cx += p[i]; cz += p[i+1]; }
+        cx /= p.length/2; cz /= p.length/2;
+        let n = ''; { let bd = Math.sqrt(A); for (const po of pois) if (po.n && /公園|広場|グラウンド|園地|運動場/.test(po.n)){ const d = Math.hypot(po.x - cx, po.z - cz); if (d < bd){ bd = d; n = po.n; } } }
+        spots.push({type:'park', n: n || (L.kind === 'pitch' ? 'ひろば' : 'こうえん'), p, minx, maxx, minz, maxz, x:cx, z:cz, r:0}); }
+    } catch (err){ console.warn('walk spots', err); PLAY.spots = []; }
     window.__marks = {pos: MPOS, signs: nSign, torii: nT, gates: nG, stations: nSt, plats: plats.length};
   } catch (err){ console.warn('marks', err); }
   /* ---- farmland: rows of rice in the paddies, greenhouses and sheds on the fields, and open flat country (not drawn on the map) laid out as paddies ---- */
@@ -3500,7 +3857,7 @@ function osmInWater(x, z){
 function osmEdgeCheck(dt){
   if (!city || !city.osm){ const e0 = document.getElementById('osmNext'); if (e0 && !e0.hidden) e0.hidden = true; return; }
   dt = dt || 0.016;
-  if ((osmTick++ % 8) === 0) for (const l of city.labels){ const d = Math.hypot(l.position.x - car.x, l.position.z - car.z); l.visible = d < 210; }
+  if ((osmTick++ % 8) === 0) for (const l of city.labels){ const d = Math.hypot(l.position.x - car.x, l.position.z - car.z); l.visible = d < 210 && !(WALK.on && d < 35); }
   if (S.mode === 'drive' && !car.air && car.y < osmElev(car.x, car.z) + 0.5 && osmInWater(car.x, car.z)){
     if (Math.abs(car.v) > 7) car.v *= Math.max(0, 1 - dt*1.6);
     osmSplash -= dt;
@@ -3515,6 +3872,7 @@ function osmEdgeCheck(dt){
 }
 
 function buildCity(seed){
+  PLAY.spots = []; walkEnd();
   if (city){ scene.remove(city.group); city.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   const r = mulberry32(seed);
   LY = makeLayout(r);
@@ -4517,7 +4875,8 @@ function npcUpdate(n, dt){
   let blocked = false;
   const chk = (ox, oz, len) => { const rx = ox - n.x, rz = oz - n.z, f = rx*dx + rz*dz, lat = Math.abs(rx*dz - rz*dx);
     if (f > 0 && f < 18 && lat < 2.3){ const lim = Math.max(0, (f - 3 - (n.spec.L + len)/2)*1.4); if (lim < tv){ tv = lim; blocked = true; } } };
-  chk(car.x, car.z, CARS[S.carIdx].L);
+  chk(car.x, car.z, curSp().L);
+  if (WALK.on && WALK.park) chk(WALK.park.x, WALK.park.z, CARS[S.carIdx].L);
   if (n.ghost <= 0) for (const m of npcs) if (m !== n && m.alive) chk(m.x, m.z, m.spec.L);
   n.ghost -= dt;
   if (blocked && n.v < 0.4){ n.wait += dt; if (n.wait > 3){ n.ghost = 2.5; n.wait = 0; } } else n.wait = 0;
@@ -4603,7 +4962,9 @@ function pedUpdate(pd, dt){
   const dist = Math.hypot(pd.x - car.x, pd.z - car.z);
   if (dist > 180){ pd.alive = false; pd.g.visible = false; pd.timer = 0; return; }
   // startled hop when a car comes at them
-  if (S.mode === 'drive' && pd.hop <= 0 && dist < 11 && Math.abs(car.v) > 4){
+  if (pd.waveT > 0){ pd.waveT -= dt; const k = Math.min(1, pd.waveT*4, (1.8 - pd.waveT)*6); pd.arms[1].rotation.x = Math.PI*0.9*k; pd.arms[1].rotation.z = Math.sin(pd.waveT*14)*0.4*k; pd.arms[0].rotation.x = 0; pd.legs.forEach(l => l.rotation.x = 0);
+    pd.g.rotation.y = pd.hd + angDiff(pd.hd, Math.atan2(car.x - pd.x, car.z - pd.z))*Math.min(1, (1.8 - pd.waveT)*4); if (pd.waveT <= 0) pd.arms[1].rotation.z = 0; return; }
+  if (S.mode === 'drive' && !WALK.on && pd.hop <= 0 && dist < 11 && Math.abs(car.v) > 4){
     const fx = Math.sin(car.h)*Math.sign(car.v), fz = Math.cos(car.h)*Math.sign(car.v);
     if ((pd.x - car.x)*fx + (pd.z - car.z)*fz > 0) pd.hop = 1;
   }
@@ -4633,7 +4994,7 @@ function updateWorld(dt){
   if ((clock*2|0) !== ((clock-dt)*2|0)) regrowBroken();
 }
 function playerCircles(){
-  const sp = CARS[S.carIdx], rad = sp.W/2 + 0.05, n = Math.max(2, Math.ceil(sp.L/sp.W)), out = [];
+  const sp = curSp(), rad = sp.W/2 + 0.05, n = Math.max(2, Math.ceil(sp.L/sp.W)), out = [];
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   for (let i=0;i<n;i++){ const off = -sp.L/2 + rad + (sp.L - 2*rad)*(i/(n-1)); out.push([car.x + fx*off, car.z + fz*off, rad]); }
   return out;
@@ -4676,6 +5037,8 @@ function spawnCar(){
 }
 function placeCar(){ carObj.root.position.set(car.x, car.y, car.z); carObj.root.rotation.set(0, car.h, 0); }
 function resetCar(toStart){
+  if (toStart) walkEnd();
+  if (WALK.on){ const q = LY.osm ? osmNearestRoad(car.x, car.z, car.h) : null; if (q){ const ox = q.x + Math.cos(q.h)*(q.w ? q.w/2 + 1 : 4), oz = q.z - Math.sin(q.h)*(q.w ? q.w/2 + 1 : 4); car.x = ox; car.z = oz; } car.y = groundHeight(car.x, car.z); car.vy = 0; WALK.v = 0; WALK.act = null; camState.init = false; return; }
   car.v = 0; car.vy = 0; car.air = false; car.steer = 0; car.gvy = 0; car.fly = false; car.pitch = car.roll = 0;
   if (toStart){ Object.assign(car, startPos()); }
   else if (LY.osm){ const q = osmNearestRoad(car.x, car.z, car.h); if (q){ car.x = q.x; car.z = q.z; car.h = q.h; } }
@@ -4695,7 +5058,7 @@ function resetCar(toStart){
 /* ---------------- input ---------------- */
 const keys = new Set();
 const touch = {left:false,right:false,gas:false,brake:false,horn:false};
-const KEYMAP = { ArrowUp:'gas', KeyW:'gas', ArrowDown:'brake', KeyS:'brake', ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right', Space:'horn' };
+const KEYMAP = { ArrowUp:'gas', KeyW:'gas', ArrowDown:'brake', KeyS:'brake', ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right', Space:'horn', ShiftLeft:'run', ShiftRight:'run' };
 addEventListener('keydown', e => {
   if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   if (KEYMAP[e.code]) { e.preventDefault(); keys.add(KEYMAP[e.code]); }
@@ -4707,6 +5070,7 @@ addEventListener('keydown', e => {
     if (e.code==='Enter') startDrive();
   } else {
     if (e.code==='KeyC') toggleCam();
+    if (e.code==='KeyE') walkToggle();
     if (e.code==='KeyM') mapCycle();
     if (e.code==='KeyR') resetCar(false);
     if (e.code==='KeyN') toggleMute();
@@ -4735,14 +5099,14 @@ function readPad(){
     let steer = -st; if (pr(14)) steer = 1; if (pr(15)) steer = -1;
     const gas = Math.max(b(7), b(0)), brake = Math.max(b(6), b(1));
     if (Math.abs(steer) > 0.01 || gas > 0.05 || brake > 0.05) out.active = true;
-    out.steer = steer; out.gas = gas; out.brake = brake;
+    out.steer = steer; out.gas = gas; out.brake = brake; out.run = pr(5) || pr(10);
     const ek = (name, now, fn) => { const k = p.index+':'+name; if (now && !padPrev[k]) fn(); padPrev[k] = now; };
     if (S.mode === 'select'){
       ek('L', ax < -0.6 || pr(14), () => changeCar(-1)); ek('R', ax > 0.6 || pr(15), () => changeCar(1));
       ek('U', pr(12), () => changeColor(1)); ek('D', pr(13), () => changeColor(-1));
       ek('A', pr(0), startDrive); ek('St', pr(9), startDrive);
     } else {
-      ek('Y', pr(3), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), toSelect);
+      ek('Y', pr(3), walkToggle); ek('LB', pr(4), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), toSelect);
       const xk = p.index+':X'; if (pr(2) && !padPrev[xk]) hornPress(); if (!pr(2) && padPrev[xk]) hornRelease(); padPrev[xk] = pr(2);
     }
     break;
@@ -4837,7 +5201,7 @@ function setEngine(ratio, throttle){
   e.o1.frequency.setTargetAtTime(f, t, 0.05); e.o2.frequency.setTargetAtTime(f, t, 0.05);
   if (e.lfo) e.lfo.frequency.setTargetAtTime(f*P.amMul, t, 0.05);
   e.lp.frequency.setTargetAtTime(P.cut[0] + (P.cut[1]-P.cut[0])*ratio + 350*throttle, t, 0.08);
-  e.out.gain.setTargetAtTime(S.mode === 'drive' ? P.vol*(0.75 + 0.55*throttle + 0.3*ratio) : 0, t, 0.12);
+  e.out.gain.setTargetAtTime(S.mode === 'drive' && !WALK.on ? P.vol*(0.75 + 0.55*throttle + 0.3*ratio) : 0, t, 0.12);
   if (e.whine){ e.whine.frequency.setTargetAtTime(240 + 900*ratio, t, 0.1); e.wg.gain.setTargetAtTime(0.25*ratio, t, 0.1); }
 }
 function noiseHit(buf, type, freq, vol, dur){
@@ -4905,7 +5269,7 @@ function toggleBgm(){ S.bgm = !S.bgm; store.set('bgm', S.bgm); if (bgm.out) bgm.
 
 let hornNodes = null;
 function hornPress(){
-  if (S.mode !== 'drive') return; initAudio(); if (!audio.ctx) return;
+  if (S.mode !== 'drive') return; initAudio(); if (WALK.on){ walkAction(); return; } if (!audio.ctx) return;
   if (CARS[S.carIdx].siren){ toggleSiren(); return; }
   if (hornNodes) return; const ctx = audio.ctx;
   const g = ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.12, ctx.currentTime, 0.01);
@@ -4978,6 +5342,8 @@ $('#sndBtn').onclick = () => { initAudio(); toggleMute(); };
 }
 $('#bgmBtn').onclick = () => { initAudio(); toggleBgm(); };
 $('#resetBtn').onclick = () => resetCar(false);
+$('#walkBtn').onclick = e => { e.currentTarget.blur(); walkToggle(); };
+{ const tw = $('#tWalk'); tw.addEventListener('pointerdown', e => { e.preventDefault(); tw.classList.add('down'); walkToggle(); }); const up = () => tw.classList.remove('down'); tw.addEventListener('pointerup', up); tw.addEventListener('pointercancel', up); tw.addEventListener('contextmenu', e => e.preventDefault()); }
 $('#menuBtn').onclick = toSelect;
 $('#sndBtn').setAttribute('aria-pressed', String(!S.muted));
 $('#bgmBtn').setAttribute('aria-pressed', String(S.bgm));
@@ -4990,12 +5356,12 @@ function startDrive(){
   S.mode = 'drive'; $('#select').hidden = true; $('#hud').hidden = false;
   if (CARS[S.carIdx].plane) setTimeout(() => toast('✈ アクセルで スピードを だすと そらへ とびあがるよ<br>そらでは アクセルで のぼる・ブレーキで おりる', 5200), 500);
   camState.init = false;
-  const kb = isTouch ? '◀ ▶ でハンドル、アクセル で すすむよ' + (S.auto ? '（オートアクセル オン）' : '') : '↑ アクセル　↓ ブレーキ　← → ハンドル<br>Space クラクション　C カメラ　R みちにもどる　B BGM';
+  const kb = isTouch ? '◀ ▶ でハンドル、アクセル で すすむよ' + (S.auto ? '（オートアクセル オン）' : '') : '↑ アクセル　↓ ブレーキ　← → ハンドル<br>Space クラクション　C カメラ　R みちにもどる　B BGM　E くるまを おりる';
   toast(kb + '<br>' + (isTouch ? 'ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！' : '↓ と ↑ を いっしょに おして ためて、↓ を はなすと ダッシュ！'), 7000);
 }
 function toSelect(){
   if (S.mode === 'select') return;
-  S.mode = 'select'; stopSiren(); hornRelease(); $('#hud').hidden = true; $('#select').hidden = false; car.v = 0; renderSelect();
+  walkEnd(); S.mode = 'select'; stopSiren(); hornRelease(); $('#hud').hidden = true; $('#select').hidden = false; car.v = 0; renderSelect();
 }
 function toggleCam(){ S.camMode = (S.camMode + 1) % 4; store.set('cam', S.camMode); camState.init = false; toast(['ななめうえから','たかいところから','ちかくから','ひくい めせん'][S.camMode], 900); }
 function respawnActors(){
@@ -5033,7 +5399,7 @@ function collideCircle(cx, cz, rad, res){
     } else {
       const dx = cx - o.x, dz = cz - o.z, d2 = dx*dx + dz*dz, rr = rad + o.r;
       if (d2 >= rr*rr) continue;
-      if (o.kind && Math.abs(car.v) > 1.5 && S.mode === 'drive'){ breakObj(o); car.v *= 0.9; continue; }
+      if (o.kind && Math.abs(car.v) > 1.5 && S.mode === 'drive' && !WALK.on){ breakObj(o); car.v *= 0.9; continue; }
       const d = Math.sqrt(d2) || 1e-4; nx = dx/d; nz = dz/d; pen = rr - d;
     }
     res.x += nx*pen; res.z += nz*pen; res.nx += nx; res.nz += nz; res.hit = true;
@@ -5147,7 +5513,7 @@ function cameraBlocked(x,z,y){
   return hb;
 }
 function updateCamera(dt){
-  const sp = CARS[S.carIdx]; const scale = Math.max(1, sp.L/4.5);
+  const sp = curSp(); const scale = Math.max(1, sp.L/4.5);
   if (S.mode === 'select'){
     camState.orbit += dt*0.32;
     let r = 13*scale; const a = car.h + 0.9 + Math.sin(camState.orbit)*0.9;
@@ -5162,7 +5528,7 @@ function updateCamera(dt){
   }
   if (camera.view && camera.view.enabled) camera.clearViewOffset();
   const modes = [{d:30, h:24, la:0.4, fov:30}, {d:52, h:50, la:0.2, fov:28}, {d:15, h:8, la:0.8, fov:38}, {d:6.5, h:1.9, la:1.3, fov:58}];
-  const m = car.fly ? {d:17, h:6, la:0.8, fov:56} : modes[S.camMode];
+  const m = WALK.on ? WALK_CAMS[S.camMode] : car.fly ? {d:17, h:6, la:0.8, fov:56} : modes[S.camMode];
   if (!camState.init){ camState.h = car.h; }
   camState.h += angDiff(camState.h, car.h) * Math.min(1, dt*2.6);
   const port = camera.aspect < 1 ? Math.min(1.6, 1/Math.sqrt(camera.aspect)) : 1, d = m.d*scale*port, hh = m.h*scale*port;
@@ -5170,14 +5536,14 @@ function updateCamera(dt){
   let tx = car.x - fx*d, tz = car.z - fz*d, ty = car.y*0.6 + Math.max(car.y, groundHeight(tx,tz))*0.4 + hh;
   for (let k=1;k<=(car.fly ? 0 : 8);k++){ const t = k/8; const px = car.x + (tx-car.x)*t, pz = car.z + (tz-car.z)*t, py = car.y + 1.5 + (ty-car.y-1.5)*t;
     const bh = cameraBlocked(px,pz,py);
-    if (bh && S.camMode === 3){ const t2 = Math.max(0.35, (k-1)/8); tx = car.x + (tx-car.x)*t2; tz = car.z + (tz-car.z)*t2; ty = car.y + 1.5 + (ty - car.y - 1.5)*t2; break; }
+    if (bh && (S.camMode === 3 || WALK.on)){ const t2 = Math.max(0.35, (k-1)/8); tx = car.x + (tx-car.x)*t2; tz = car.z + (tz-car.z)*t2; ty = car.y + 1.5 + (ty - car.y - 1.5)*t2; break; }
     if (bh && LY.osm){ tx = car.x + (tx-car.x)*0.32; tz = car.z + (tz-car.z)*0.32; ty = Math.max(ty, car.y + bh + 12); break; }
     if (bh){ const t2 = Math.max(0.25, (k-1)/8); tx = car.x + (tx-car.x)*t2; tz = car.z + (tz-car.z)*t2; ty = car.y + 1.5 + (ty - car.y - 1.5)*t2 + 1; break; } }
   const target = new THREE.Vector3(tx, ty, tz);
   if (!camState.init){ camState.pos.copy(target); camState.look.set(car.x, car.y+m.la*scale, car.z); camState.init = true; }
   camState.pos.lerp(target, 1 - Math.exp(-dt*7));
   // look ahead of the car so it sits low on screen and the road in front stays visible; swing back while reversing
-  const aheadT = [7, 17, 3.5, 14][S.camMode]*scale*(camera.aspect < 1 ? 0.75 : 1)*(car.v < -1.5 ? -0.6 : 1);
+  const aheadT = (WALK.on ? [2.2, 4, 1.4, 2.6] : [7, 17, 3.5, 14])[S.camMode]*scale*(camera.aspect < 1 ? 0.75 : 1)*(car.v < -1.5 ? -0.6 : 1);
   camState.ahead = camState.ahead == null ? aheadT : lerp(camState.ahead, aheadT, Math.min(1, dt*1.8));
   const look = new THREE.Vector3(car.x + Math.sin(car.h)*camState.ahead, car.y + m.la*scale, car.z + Math.cos(car.h)*camState.ahead);
   camState.look.lerp(look, 1 - Math.exp(-dt*10));
@@ -5218,6 +5584,7 @@ function drawMap(){
   c.fillStyle = '#ffd23a'; c.strokeStyle = '#7a4a00'; c.lineWidth = 2.4*k/zoom;
   const R = (W/2 - 12*k)/zoom;
   for (const st of LOOT.stars) if (st.alive){ let dx = (st.x - car.x)*s, dz = (st.z - car.z)*s; const l = Math.hypot(dx, dz); if (l > R){ dx *= R/l; dz *= R/l; } c.beginPath(); c.arc(dx, dz, 7.2*k/zoom, 0, 7); c.fill(); c.stroke(); }
+  walkMap(c, s, k, zoom, vis, R);
   c.restore();
   c.fillStyle = '#ffc62e'; c.strokeStyle = '#1b1b1b'; c.lineWidth = 3*k;
   c.beginPath(); c.moveTo(W/2, W/2-14*k); c.lineTo(W/2+10*k, W/2+11*k); c.lineTo(W/2, W/2+5*k); c.lineTo(W/2-10*k, W/2+11*k); c.closePath(); c.stroke(); c.fill();
@@ -5240,11 +5607,11 @@ function frame(now){
     input.gas = (keys.has('gas') || touch.gas) ? 1 : 0;
     input.brake = (keys.has('brake') || touch.brake) ? 1 : 0;
     if (pad.active){ if (Math.abs(pad.steer) > Math.abs(input.steer)) { input.steer = pad.steer; input.analog = true; } input.gas = Math.max(input.gas, pad.gas); input.brake = Math.max(input.brake, pad.brake); }
-    if (S.auto && input.brake === 0) input.gas = 1;
-    const r = (CARS[S.carIdx].plane ? planeStep : step)(dt, input);
-    hitActors();
-    applyPose(r.brk);
-    setEngine(clamp(Math.abs(car.v)/CARS[S.carIdx].max,0,1), r.thr);
+    if (S.auto && input.brake === 0 && !WALK.on) input.gas = 1;
+    input.run = keys.has('run') || !!pad.run;
+    const r = WALK.on ? walkStep(dt, input) : (CARS[S.carIdx].plane ? planeStep : step)(dt, input);
+    if (WALK.on) walkPose(dt); else { hitActors(); applyPose(r.brk); }
+    setEngine(WALK.on ? 0 : clamp(Math.abs(car.v)/CARS[S.carIdx].max,0,1), WALK.on ? 0 : r.thr);
     $('#spd').textContent = Math.round(Math.abs(car.v)*3.6);
     if ((mapTick++ & 1) === 0) drawMap();
     addrTick();
@@ -5282,6 +5649,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { WALK, walkToggle, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
