@@ -2601,7 +2601,7 @@ function walkOut(){
   doorSound(); burst(car.x, car.y + 0.4, car.z, 8, ['#ffffff', '#e9e4d8'], {speed:1.5, up:1.2, size:0.2, life:0.6});
   walkUi();
   if (!WALK.tip){ WALK.tip = true;
-    toast(isTouch ? 'あるいて いけるよ！ アクセルで あるく（おしつづけると はしる）<br>「こんにちは」ボタンで あいさつ・じんじゃや おみせでは とくべつな ことが できるよ' : 'あるいて いけるよ！ ↑ あるく　Shift はしる　Space あいさつ<br>じんじゃ・おてら・おみせ・こうえんでは Space で とくべつな ことが できるよ　E くるまに のる', 6500); }
+    toast(isTouch ? 'あるいて いけるよ！<br>「あるく」を おしつづけると はしるよ' : 'あるいて いけるよ！ ↑ あるく　Shift はしる　Space あいさつ<br>じんじゃ・おてら・おみせ・こうえんでは Space で とくべつな ことが できるよ　E くるまに のる', 6500); }
 }
 function walkIn(force){
   if (!WALK.on) return;
