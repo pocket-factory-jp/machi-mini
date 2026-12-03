@@ -5963,7 +5963,7 @@ function townInfo(){
   if (L) bits.push('ほんものの ちず・' + sizeName(L.size || 1500)); else bits.push('ほんものの ちず（ファイル）');
   bits.push(OSM.elev ? 'さか あり' : 'さか なし');
   if (AERIAL.on) bits.push('こうくうしゃしん');
-  return {name: L ? (L.name || 'ほんものの まち') + ' の まわり' : 'ちずファイルの まち', sub: bits.join('・'), real: true};
+  return {name: !L ? 'ちずファイルの まち' : L.name ? L.name + ' の まわり' : 'まえに つくった ほんものの まち', sub: bits.join('・'), real: true};
 }
 function townThumb(cv){
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, D = OSM.on && OSM.data;
