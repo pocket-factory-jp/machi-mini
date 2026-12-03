@@ -137,19 +137,79 @@ body.walking #tGas{background:rgba(255,190,40,.65)}
 @media (max-width:520px){ #tWalk{bottom:calc(env(safe-area-inset-bottom,0px) + 214px);width:80px;height:52px} body.touch #walkHint{bottom:calc(env(safe-area-inset-bottom,0px) + 280px)} body.touch #doorBtn{bottom:calc(env(safe-area-inset-bottom,0px) + 124px);padding:8px 16px;font-size:16px} }
 body.touch #walkBtn{display:none}
 body.touch #pad{display:block}
-.keys .touchonly{display:none}
-body.touch .keys .keyonly{display:none}
-body.touch .keys .touchonly{display:inline}
-@media (min-width:980px) and (min-height:560px){ .garage{align-self:flex-end;width:440px} .colors{justify-content:flex-start} .keys{text-align:left} }
+.touchonly{display:none}
+body.touch .keyonly{display:none}
+body.touch .touchonly{display:block}
+/* ---------- start screen (C): car big, a small card for the town, everything else in pull-out panels ---------- */
+.seltop{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;pointer-events:none}
+.seltop > *{pointer-events:auto}
+.logo{padding:8px 14px 10px} .logo h1{font-size:clamp(24px,5vw,40px)} .logo p{font-size:12.5px}
+.selbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.garage{gap:10px;padding:12px 14px 14px}
+.garage .stats{font-size:12.5px;gap:4px 10px} .garage .meter i{height:8px}
+.towncard{display:flex;align-items:center;gap:12px;width:100%;padding:9px 10px;border-radius:16px;background:rgba(30,110,70,.45);border:2px solid #49c27a;text-align:left;color:#fff;min-height:64px}
+.towncard .tthumb{width:56px;height:56px;border-radius:10px;flex:none;background:#2c4a39}
+.towncard .ttxt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.towncard small{font-size:11.5px;opacity:.75} .towncard b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .towncard .tsub{font-size:12px;opacity:.8}
+.towncard .tgo{flex:none;padding:8px 12px;border-radius:12px;background:rgba(255,255,255,.16);font-weight:800;font-size:14px}
+button.towncard:active{transform:scale(.98)}
+@media (max-width:520px){ .garage .stats{display:none} .carname .d{font-size:12px} .arrow{width:48px;height:48px} .carline{grid-template-columns:48px 1fr 48px} .go{min-height:54px;font-size:22px} .selbtns .hb{min-height:36px;padding:0 10px;font-size:12.5px} }
+@media (min-width:900px) and (min-height:540px){
+  #select{justify-content:flex-start}
+  .garage{position:absolute;right:max(20px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 86px);bottom:calc(env(safe-area-inset-bottom,0px) + 20px);width:min(400px,38vw);justify-content:flex-end;overflow-y:auto}
+  .colors{justify-content:flex-start}
+}
+/* ---------- pull-out panel: from the bottom on phones, from the right on wide screens ---------- */
+#sheet{position:fixed;inset:0;z-index:30}
+#sheet .sback{position:absolute;inset:0;background:rgba(5,10,18,.45)}
+.spanel{position:absolute;left:0;right:0;bottom:0;max-height:88%;display:flex;flex-direction:column;background:#141c2b;border-top:2px solid #39445c;border-radius:22px 22px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.4);animation:sheetUp .2s ease-out}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:0}}
+@keyframes sheetIn{from{transform:translateX(40px);opacity:0}}
+.shead{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}
+.shead h2{margin:0;font-size:20px;font-weight:800}
+.sclose{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.1);font-size:18px;font-weight:800}
+.sbody{overflow-y:auto;overscroll-behavior:contain;padding:4px 16px calc(env(safe-area-inset-bottom,0px) + 18px);-webkit-user-select:text;user-select:text}
+.spage{display:none;flex-direction:column;gap:10px} .spage.on{display:flex}
+.spage h3{margin:8px 0 0;font-size:13px;color:var(--ink-dim);font-weight:800}
+#sheet *,#sheet *::before,.garage *{box-sizing:border-box}
+.spage.cols .b{display:flex;flex-direction:column;gap:8px;min-width:0}
+.spage.cols{gap:10px}
+.spage .big{min-height:56px;border-radius:16px;background:rgba(255,255,255,.1);font-size:18px;font-weight:800;text-align:left;padding:0 18px}
+.spage .big:first-child{background:var(--go);color:var(--go-ink)}
+.way{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.08);text-align:left;color:#fff}
+.way b{font-size:16px} .way small{font-size:12px;opacity:.75;line-height:1.4}
+button.way:active{background:rgba(255,255,255,.16)}
+.way .row{margin-top:6px;flex-wrap:nowrap} .way .row .ghost{flex:none;white-space:nowrap} .way #placeQ{min-width:0;flex:1 1 auto;min-height:46px}
+.chips{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-dim);margin-top:2px}
+.chips button{min-height:36px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font-weight:800;font-size:13px}
+.chips button[aria-checked="true"]{background:var(--go);color:var(--go-ink)}
+.recent{display:flex;flex-direction:column;gap:6px}
+.recent button{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,.08);text-align:left;font-size:14px;font-weight:700}
+.recent button small{opacity:.6;font-weight:500;flex:none}
+.recent .empty{font-size:12.5px;color:var(--ink-dim);margin:0}
+.towncard.now{background:rgba(30,110,70,.35)} .towncard.now .tthumb{width:76px;height:76px}
+.look{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:4px 12px;border-radius:14px;border:1.5px dashed rgba(255,255,255,.2)} .look .osmhelp{width:100%;margin-bottom:6px} .look input[type=range]{width:110px}
+.howto{margin:0;padding-left:1.2em;font-size:14px;line-height:1.7} .keys2{margin:0;font-size:13px;line-height:1.7;color:var(--ink-dim)} .keys2 a{color:inherit}
+.keytab{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:14px;align-items:center} .keytab dt{white-space:nowrap} .keytab dd{margin:0}
+.spage kbd{font-family:inherit;background:rgba(255,255,255,.14);border-radius:5px;padding:0 6px;margin-right:2px}
+@media (min-width:900px) and (min-height:540px){
+  .spanel{left:auto;top:0;width:min(640px,56vw);max-height:none;border-top:0;border-left:2px solid #39445c;border-radius:22px 0 0 22px;animation-name:sheetIn}
+  .spanel.narrow{width:min(420px,40vw)}
+  .spage.cols.on{display:grid;grid-template-columns:1fr 1fr;grid-template-areas:"now chg" "rec chg" "look chg" ". chg";gap:10px 16px;align-items:start}
+  .b-now{grid-area:now} .b-chg{grid-area:chg} .b-rec{grid-area:rec} .b-look{grid-area:look}
+}
 @media (prefers-reduced-motion: reduce){ #toast{transition:none} }
 </style>
 
 <div id="stage"></div>
 
 <section id="select" aria-label="くるまをえらぶ">
-  <div class="logo">
-    <h1>ミニカー<span>のまち</span></h1>
-    <p>テーブルの うえの ちいさな まちを はしろう</p>
+  <div class="seltop">
+    <div class="logo">
+      <h1>ミニカー<span>のまち</span></h1>
+      <p>テーブルの うえの ちいさな まちを はしろう</p>
+    </div>
+    <div class="selbtns"><button class="pill hb" id="setBtn">⚙ せってい</button><button class="pill hb" id="helpBtn">？ あそびかた</button></div>
   </div>
   <div class="garage">
     <div class="carline">
@@ -159,22 +219,11 @@ body.touch .keys .touchonly{display:inline}
     </div>
     <div class="stats" id="stats"></div>
     <div class="colors" id="colors" aria-label="いろ"></div>
+    <button class="towncard" id="townCard" aria-label="いまの まち。おすと まちを かえられるよ"><canvas class="tthumb" width="128" height="128"></canvas><span class="ttxt"><small>いまの まち</small><b class="tname"></b><span class="tsub"></span></span><span class="tgo">かえる</span></button>
     <div class="row">
       <button class="go" id="goBtn">しゅっぱつ！</button>
       <button class="ghost" id="autoBtn" aria-pressed="false">オートアクセル</button>
-      <button class="ghost" id="newCity">まちをつくりなおす</button>
     </div>
-    <div class="osmbox">
-      <div class="row"><input id="placeQ" type="search" placeholder="ばしょの なまえ（れい：きょうとえき）" enterkeyhint="search" autocomplete="off" aria-label="ばしょの なまえ"><button class="ghost real" id="placeGo">さがす</button></div>
-      <div class="row"><label class="osmhelp">ひろさ <select id="placeSize"><option value="1000">ちいさめ</option><option value="1500" selected>ふつう</option><option value="2200">ひろい</option></select></label><button class="ghost" id="placeHere">いまいる ところ</button><label class="osmhelp aer"><input type="checkbox" id="aerialChk"> こうくうしゃしんを しく</label><label class="osmhelp aer">こさ <input type="range" id="aerialA" min="20" max="100" style="width:90px;height:auto"></label><button class="ghost osmonly" id="osmBack">いつもの まちに もどる</button></div>
-      <div id="placeList" class="placelist"></div>
-      <p class="osmhelp">ばしょの なまえを いれて さがすと、ほんものの ちずから まちを つくるよ。<button class="linkish" id="osmBtn">.osm ファイルから よみこむ</button></p>
-    </div>
-    <div class="vols"></div>
-    <p class="keys">
-      <span class="keyonly"><kbd>↑</kbd><kbd>W</kbd> アクセル　<kbd>↓</kbd><kbd>S</kbd> ブレーキ・バック　<kbd>←</kbd><kbd>→</kbd> ハンドル　<kbd>Space</kbd> クラクション　<kbd>C</kbd> カメラ　<kbd>R</kbd> みちにもどる　<kbd>B</kbd> BGM　<kbd>E</kbd> くるまを おりる・のる（あるく ときは <kbd>Shift</kbd> で はしる・ひかる ドアの まえで <kbd>Space</kbd> たてものに はいる）<br>ゲームパッド：スティックでハンドル、RT/A でアクセル、LT/B でブレーキ、Y で おりる・のる、LB で カメラ</span><br><span style="opacity:.6">3Dモデル：Kenney（kenney.nl・CC0）　ちず：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap contributors</a>　たかさ・たてもの：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener" style="color:inherit">国土地理院</a></span>
-      <span class="touchonly">左の ◀ ▶ でハンドル、右の アクセル と ブレーキ ではしります。オートアクセルにすると、ハンドルだけであそべます。「おりる」で くるまから おりて あるけます。</span>
-    </p>
   </div>
 </section>
 
@@ -182,19 +231,14 @@ body.touch .keys .touchonly{display:inline}
   <div id="mapwrap" role="button" tabindex="0" aria-label="ちずの おおきさを かえる"><canvas id="map" width="264" height="264" aria-label="ちず"></canvas><b id="mapz">中</b></div>
   <div id="addr" class="pill" hidden></div>
   <div class="topbtns">
-    <button class="pill hb" id="camBtn">カメラ</button>
-    <button class="pill hb" id="bgmBtn" aria-pressed="true">BGM</button>
-    <button class="pill hb" id="sndBtn" aria-pressed="true">おと</button>
-    <button class="pill hb" id="volBtn" aria-expanded="false">おんりょう</button>
-    <button class="pill hb" id="walkBtn">くるまを おりる</button>
-    <button class="pill hb" id="resetBtn">みちにもどる</button>
-    <button class="pill hb" id="menuBtn">くるまをかえる</button>
+    <button class="pill hb" id="camBtn">🎥 カメラ</button>
+    <button class="pill hb" id="walkBtn">🚶 おりる</button>
+    <button class="pill hb" id="pauseBtn" aria-label="メニュー（とめる）">⏸ メニュー</button>
   </div>
   <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b></div>
   <div id="toast" class="hide"></div>
   <div id="walkHint" class="pill" hidden></div>
   <button id="doorBtn" class="pill" hidden>🚪 はいる</button>
-  <div id="volPop" class="volpop" hidden><div class="vols"></div></div>
   <button class="pill hb" id="osmNext" hidden>となりの まちを つなげる</button>
   <div id="osmCredit">© OpenStreetMap contributors ・ 国土地理院</div>
   <div id="speed"><b id="spd">0</b><small>km/h</small></div>
@@ -208,6 +252,80 @@ body.touch .keys .touchonly{display:inline}
   </div>
 </section>
 
+
+<div id="sheet" hidden>
+  <div class="sback"></div>
+  <div class="spanel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="shead"><h2 id="sheetTitle"></h2><button class="sclose" id="sheetClose" aria-label="とじる">✕</button></div>
+    <div class="sbody">
+      <div class="spage" data-p="pause">
+        <button class="big" id="resumeBtn">▶ つづける</button>
+        <button class="big" id="resetBtn">🛣 みちに もどる</button>
+        <button class="big" id="menuBtn">🚗 くるまを かえる</button>
+        <button class="big" id="pauseTown">🗺 まちを かえる</button>
+        <button class="big" id="pauseSet">🔊 おと・せってい</button>
+      </div>
+      <div class="spage cols" data-p="town">
+        <div class="b b-now">
+          <h3>① いまの まち</h3>
+          <div class="towncard now"><canvas class="tthumb" width="128" height="128"></canvas><span class="ttxt"><b class="tname"></b><span class="tsub"></span></span></div>
+        </div>
+        <div class="b b-chg">
+          <h3>② まちを かえる</h3>
+          <div class="way">
+            <b>🔍 なまえで さがす</b><small>「きょうとえき」など → ほんものの ちずで つくる</small>
+            <div class="row"><input id="placeQ" type="search" placeholder="ばしょの なまえ" enterkeyhint="search" autocomplete="off" aria-label="ばしょの なまえ"><button class="ghost real" id="placeGo">さがす</button></div>
+            <div class="chips" id="sizeChips" role="radiogroup" aria-label="ひろさ"><span>ひろさ</span><button data-size="1000">ちいさめ</button><button data-size="1500">ふつう</button><button data-size="2200">ひろい</button></div>
+            <div id="placeList" class="placelist"></div>
+          </div>
+          <button class="way" id="placeHere"><b>📍 いまいる ところ</b><small>この きかいの ばしょで ほんものの ちずを つくる</small></button>
+          <button class="way" id="newCity"><b>🎲 くうそうの まち</b><small>テーブルの うえの つくりものの まち（まいかい ちがう）</small></button>
+          <p class="osmhelp">おとな むけ：<button class="linkish" id="osmBtn">📂 .osm ファイルから よみこむ</button></p>
+        </div>
+        <div class="b b-rec">
+          <h3>さいきんの まち</h3>
+          <div id="recentList" class="recent"></div>
+        </div>
+        <div class="b b-look">
+          <h3>みため</h3>
+          <div class="look"><label class="aer"><input type="checkbox" id="aerialChk"> こうくうしゃしんを しく</label><label class="aer">こさ <input type="range" id="aerialA" min="20" max="100"></label><p class="osmhelp">ほんものの ちずの まちで つかえるよ</p></div>
+        </div>
+      </div>
+      <div class="spage" data-p="set">
+        <h3>おと</h3>
+        <div class="row"><button class="ghost" id="bgmBtn" aria-pressed="true">BGM</button><button class="ghost" id="sndBtn" aria-pressed="true">こうかおん</button></div>
+        <div class="vols"></div>
+      </div>
+      <div class="spage" data-p="help">
+        <h3>あそびかた</h3>
+        <ul class="howto">
+          <li>まちを はしって <b>コイン</b> と <b>★スター</b> を あつめよう。コインが たまると あたらしい くるまが つかえるよ。</li>
+          <li>「おりる」で くるまから おりて あるけるよ。じんじゃ・おてら・おみせ・こうえんにも いってみよう。</li>
+          <li>ひかる ドアの まえで「はいる」を おすと、たてものの なかに はいれるよ。</li>
+          <li>「ひこうき」を えらぶと そらを とべるよ。</li>
+        </ul>
+        <h3 class="touchonly">スマホ・タブレット</h3>
+        <p class="touchonly keys2">左の ◀ ▶ で ハンドル、右の アクセル と ブレーキ で はしるよ。オートアクセルに すると、ハンドルだけで あそべるよ。ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！</p>
+        <h3 class="keyonly">キーボード</h3>
+        <dl class="keyonly keytab">
+          <dt><kbd>↑</kbd><kbd>W</kbd></dt><dd>アクセル</dd>
+          <dt><kbd>↓</kbd><kbd>S</kbd></dt><dd>ブレーキ・バック</dd>
+          <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>ハンドル</dd>
+          <dt><kbd>Space</kbd></dt><dd>クラクション／ドアの まえで はいる</dd>
+          <dt><kbd>E</kbd></dt><dd>くるまを おりる・のる（あるく ときは <kbd>Shift</kbd> で はしる）</dd>
+          <dt><kbd>C</kbd></dt><dd>カメラ</dd>
+          <dt><kbd>R</kbd></dt><dd>みちに もどる</dd>
+          <dt><kbd>M</kbd></dt><dd>ちずの おおきさ</dd>
+          <dt><kbd>B</kbd> <kbd>N</kbd></dt><dd>BGM・おとを けす</dd>
+          <dt><kbd>Esc</kbd></dt><dd>メニュー（とまる）</dd>
+        </dl>
+        <p class="keyonly keys2">ゲームパッド：スティックで ハンドル、RT/A で アクセル、LT/B で ブレーキ、Y で おりる・のる、LB で カメラ、START で メニュー</p>
+        <h3>クレジット</h3>
+        <p class="keys2">3Dモデル・こうかおん：Kenney（kenney.nl・CC0）<br>ちず：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a><br>たかさ・たてもの・こうくうしゃしん：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a></p>
+      </div>
+    </div>
+  </div>
+</div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>
 (function(){
@@ -1924,7 +2042,7 @@ async function liveSearch(){
     if (!rs.length){ list.innerHTML = '<p class="osmhelp">みつからなかったよ。ほかの なまえで さがしてみてね</p>'; return; }
     list.innerHTML = '';
     for (const r of rs){ const bt = document.createElement('button'); bt.className = 'ghost place'; bt.textContent = r.name.split(',').slice(0, 3).join(', ');
-      bt.title = r.name; bt.onclick = () => liveGo(r.lat, r.lon); list.appendChild(bt); }
+      bt.title = r.name; bt.onclick = () => liveGo(r.lat, r.lon, 0, r.name.split(',')[0].trim()); list.appendChild(bt); }
   } catch (e){ list.innerHTML = '<p class="osmhelp">いま さがせないみたい。すこし まってから もういちど ためしてね</p>'; }
 }
 /* while a town is being made: a spinner with what is happening now, and a button to stop */
@@ -1960,15 +2078,16 @@ async function liveRun(msg, job, failMsg){
   catch (e){ console.warn('live', e); if (my === LIVE.gen) toast(failMsg, 5000); }
   finally { clearTimeout(stop); if (my === LIVE.gen){ liveHide(); LIVE.ctl = null; } }
 }
-function liveGo(lat, lon){
-  const size = +$('#placeSize').value || 1500;
+function liveGo(lat, lon, size, name){
+  size = size || PLACE.size || 1500;
   return liveRun('ほんものの ちずを とりよせちゅう…', async (signal, gone) => {
     OSM.cropped = 0;
     const D = await liveTown(lat, lon, size, null, signal); if (gone()) return;
     if (!Object.values(D.ways).some(w => w.k === 'road')){ toast('この ばしょには どうろが ないみたい', 4000); return; }
+    Object.assign(D.live, {name: name || 'ほんものの まち', lat, lon});
     liveStage('さかみちと たてものを しらべちゅう…');
     await osmEnter(D, 'ほんものの ちずの まちが できたよ！'); if (gone()) return;
-    osmDB.set(D); $('#placeList').innerHTML = '';
+    osmDB.set(D); $('#placeList').innerHTML = ''; recentAdd(D.live); sheetClose();
   }, 'ちずを とりよせられなかったよ。すこし まってから もういちど ためしてね');
 }
 // at the edge of a live town: fetch the next square in that direction and join it on
@@ -1991,7 +2110,7 @@ function liveHere(){
   if (!navigator.geolocation){ toast('この きかいでは いまの ばしょが わからないよ', 3000); return; }
   const my = ++LIVE.gen; if (LIVE.ctl) LIVE.ctl.abort(); LIVE.ctl = null;
   liveShow('いまの ばしょを しらべているよ…');
-  navigator.geolocation.getCurrentPosition(p => { if (my === LIVE.gen) liveGo(p.coords.latitude, p.coords.longitude); },
+  navigator.geolocation.getCurrentPosition(p => { if (my === LIVE.gen) liveGo(p.coords.latitude, p.coords.longitude, 0, 'いまいる ところ'); },
     e => { if (my !== LIVE.gen) return; liveHide(); toast(e.code === 1 ? 'ばしょを つかう きょかが ないよ（アドレスらんの ひだりの マークから「位置情報」を きょかしてね）' : 'いまの ばしょが わからなかったよ', 5000); },
     {timeout: 15000, maximumAge: 600000});
 }
@@ -2072,6 +2191,7 @@ function aerialClear(){
 function aerialSet(on){
   AERIAL.on = !!on; store.set('aerial', AERIAL.on);
   const c = $('#aerialChk'); if (c) c.checked = AERIAL.on;
+  townRender();
   if (AERIAL.on){ if (OSM.on) aerialBuild(); else toast('こうくうしゃしんは ほんものの ちずの まちで しかれるよ', 3000); }
   else aerialClear();
 }
@@ -2613,7 +2733,7 @@ function walkEnd(){ roomDrop(); ROOM.busy = false; if (WALK.on) walkIn(true); }
 function walkToggle(){ if (S.mode !== 'drive') return; if (ROOM.on){ roomLeave(); return; } if (ROOM.busy) return; if (WALK.on) walkIn(false); else walkOut(); }
 function walkUi(){
   const b = document.getElementById('walkBtn'), t = document.getElementById('tWalk'), h = document.getElementById('tHorn'), br = document.getElementById('tBrake'), g = document.getElementById('tGas');
-  if (b) b.textContent = WALK.on ? 'くるまに のる' : 'くるまを おりる';
+  if (b) b.textContent = WALK.on ? '🚗 のる' : '🚶 おりる';
   if (t) t.textContent = WALK.on ? 'のる' : 'おりる';
   if (g) g.textContent = WALK.on ? 'あるく' : 'アクセル';
   if (br) br.textContent = WALK.on ? 'うしろ' : 'ブレーキ';
@@ -4276,12 +4396,13 @@ async function osmEnter(D, msg){
   buildOsmCity(S.seed); resetCar(true); placeCar(); respawnActors(); kbUpdate(true);
   document.body.classList.add('osm');
   if (msg) toast(msg + (OSM.elev ? '<br>さかみちも ほんものの たかさだよ' : '') + (OSM.gsi && OSM.gsi.length ? '<br>こくどちりいんの ちずから たてものを ' + OSM.gsi.length + ' こ たしたよ' : ''), 4200);
+  townRender();
   if (!(D.v >= 3)) setTimeout(() => toast('がっこうや こうじょう、たんぼも みるには、ちずファイルを もういちど えらんでね', 5000), 4000);
 }
 function osmLeave(){
   OSM.on = false; OSM.data = null; OSM.elev = null; OSM.gsi = null; osmDB.set(null); document.body.classList.remove('osm');
   S.seed = (Math.random()*1e9)|0; buildCity(S.seed); resetCar(true); placeCar(); respawnActors(); kbUpdate(true);
-  toast('いつもの まちに もどったよ', 1800);
+  townRender(); toast('くうそうの まちが できたよ', 1800);
 }
 async function osmLoadFiles(files, add){
   if (!files || !files.length) return;
@@ -4294,6 +4415,7 @@ async function osmLoadFiles(files, add){
   }
   if (!ok){ toast(err, 5000); return; }
   if (!Object.values(D.ways).some(w => w.k === 'road')){ toast('この ちずには どうろが ないみたい', 4000); return; }
+  if (!add) delete D.live;
   osmEnter(D, (add ? 'となりの まちが つながったよ！' : 'ほんものの ちずの まちが できたよ！') + (OSM.cropped ? '<br>ひろい ちずなので まんなかの ところを つかったよ' : ''));
   osmDB.set(D);
 }
@@ -5519,7 +5641,9 @@ const keys = new Set();
 const touch = {left:false,right:false,gas:false,brake:false,horn:false};
 const KEYMAP = { ArrowUp:'gas', KeyW:'gas', ArrowDown:'brake', KeyS:'brake', ArrowLeft:'left', KeyA:'left', ArrowRight:'right', KeyD:'right', Space:'horn', ShiftLeft:'run', ShiftRight:'run' };
 addEventListener('keydown', e => {
+  if (e.code === 'Escape' && S.sheet){ e.preventDefault(); sheetClose(); return; }
   if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  if (S.sheet) return;
   if (KEYMAP[e.code]) { e.preventDefault(); keys.add(KEYMAP[e.code]); }
   if (e.repeat) return;
   if (S.mode === 'select'){
@@ -5534,7 +5658,7 @@ addEventListener('keydown', e => {
     if (e.code==='KeyR') resetCar(false);
     if (e.code==='KeyN') toggleMute();
     if (e.code==='KeyB') toggleBgm();
-    if (e.code==='Escape') toSelect();
+    if (e.code==='Escape') sheetOpen('pause');
     if (e.code==='Space') hornPress();
   }
 });
@@ -5560,12 +5684,13 @@ function readPad(){
     if (Math.abs(steer) > 0.01 || gas > 0.05 || brake > 0.05) out.active = true;
     out.steer = steer; out.gas = gas; out.brake = brake; out.run = pr(5) || pr(10);
     const ek = (name, now, fn) => { const k = p.index+':'+name; if (now && !padPrev[k]) fn(); padPrev[k] = now; };
-    if (S.mode === 'select'){
+    if (S.sheet){ ek('St', pr(9), sheetClose); ek('B', pr(1), sheetClose); }
+    else if (S.mode === 'select'){
       ek('L', ax < -0.6 || pr(14), () => changeCar(-1)); ek('R', ax > 0.6 || pr(15), () => changeCar(1));
       ek('U', pr(12), () => changeColor(1)); ek('D', pr(13), () => changeColor(-1));
       ek('A', pr(0), startDrive); ek('St', pr(9), startDrive);
     } else {
-      ek('Y', pr(3), walkToggle); ek('LB', pr(4), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), toSelect);
+      ek('Y', pr(3), walkToggle); ek('LB', pr(4), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), () => sheetOpen('pause'));
       const xk = p.index+':X'; if (pr(2) && !padPrev[xk]) hornPress(); if (!pr(2) && padPrev[xk]) hornRelease(); padPrev[xk] = pr(2);
     }
     break;
@@ -5769,6 +5894,7 @@ function renderSelect(){
     b.onclick = () => { S.colorIdx[sp.id] = i; store.set('colors', S.colorIdx); carObj.paint.color.set(c); renderSelect(); }; cs.appendChild(b); });
   if (sp.fixed){ const s = document.createElement('span'); s.style.cssText = 'color:var(--ink-dim);font-size:13px;align-self:center'; s.textContent = 'しろとくろの とくべつカラー'; cs.appendChild(s); }
   $('#autoBtn').setAttribute('aria-pressed', String(S.auto));
+  townRender();
 }
 function changeCar(d){ S.carIdx = (S.carIdx + d + CARS.length) % CARS.length; store.set('car', S.carIdx); spawnCar(); renderSelect(); }
 function changeColor(d){ const sp = CARS[S.carIdx]; if (sp.colors.length < 2) return; S.colorIdx[sp.id] = ((S.colorIdx[sp.id]||0) + d + sp.colors.length) % sp.colors.length; store.set('colors', S.colorIdx); carObj.paint.color.set(currentColor()); renderSelect(); }
@@ -5776,14 +5902,14 @@ $('#prevCar').onclick = () => changeCar(-1);
 $('#nextCar').onclick = () => changeCar(1);
 $('#autoBtn').onclick = () => { S.auto = !S.auto; store.set('auto', S.auto); renderSelect(); };
 $('#osmBtn').onclick = () => osmPick(false);
-$('#osmBack').onclick = () => osmLeave();
 $('#osmNext').onclick = () => liveNext();
 $('#placeGo').onclick = () => liveSearch();
 $('#placeQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); liveSearch(); } });
 $('#placeHere').onclick = () => liveHere();
+$('#osmBtn').addEventListener('click', () => sheetClose());
 $('#aerialChk').checked = AERIAL.on; $('#aerialChk').onchange = e => aerialSet(e.target.checked);
 $('#aerialA').value = Math.round(AERIAL.a*100); $('#aerialA').oninput = e => aerialStrength(e.target.value/100);
-$('#newCity').onclick = () => { if (OSM.on){ OSM.on = false; OSM.data = null; osmDB.set(null); document.body.classList.remove('osm'); } S.seed = (Math.random()*1e9)|0; buildCity(S.seed); resetCar(true); placeCar(); respawnActors(); toast('あたらしい まちが できたよ', 1800); };
+$('#newCity').onclick = () => { sheetClose(); if (OSM.on){ osmLeave(); return; } S.seed = (Math.random()*1e9)|0; buildCity(S.seed); resetCar(true); placeCar(); respawnActors(); townRender(); toast('くうそうの まちが できたよ', 1800); };
 $('#goBtn').onclick = startDrive;
 $('#camBtn').onclick = toggleCam;
 $('#sndBtn').onclick = () => { initAudio(); toggleMute(); };
@@ -5796,17 +5922,89 @@ $('#sndBtn').onclick = () => { initAudio(); toggleMute(); };
       + '<label>こうかおん</label><input type="range" min="0" max="100" data-k="sfx" aria-label="こうかおんの おおきさ"><output></output>';
     box.querySelectorAll('input').forEach(i => { i.value = Math.round(VOL[i.dataset.k]*100); i.nextElementSibling.textContent = i.value;
       i.oninput = () => { initAudio(); set(i.dataset.k, i.value/100); }; }); }
-  const pop = $('#volPop');
-  $('#volBtn').onclick = () => { pop.hidden = !pop.hidden; $('#volBtn').setAttribute('aria-expanded', String(!pop.hidden)); };
 }
 $('#bgmBtn').onclick = () => { initAudio(); toggleBgm(); };
-$('#resetBtn').onclick = () => resetCar(false);
+$('#resetBtn').onclick = () => { sheetClose(); resetCar(false); };
 $('#walkBtn').onclick = e => { e.currentTarget.blur(); walkToggle(); };
 $('#doorBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); initAudio(); if (ROOM.on) roomAction(); else if (WALK.door) roomEnter(WALK.door); });
 { const tw = $('#tWalk'); tw.addEventListener('pointerdown', e => { e.preventDefault(); tw.classList.add('down'); walkToggle(); }); const up = () => tw.classList.remove('down'); tw.addEventListener('pointerup', up); tw.addEventListener('pointercancel', up); tw.addEventListener('contextmenu', e => e.preventDefault()); }
-$('#menuBtn').onclick = toSelect;
+$('#menuBtn').onclick = () => { sheetClose(); toSelect(); };
 $('#sndBtn').setAttribute('aria-pressed', String(!S.muted));
 $('#bgmBtn').setAttribute('aria-pressed', String(S.bgm));
+
+/* ---------- pull-out panels (まち・せってい・あそびかた, and the pause menu while driving) ---------- */
+const SHEET_T = {pause: '⏸ おやすみちゅう', town: '🗺 まち', set: '⚙ せってい', help: '？ あそびかた'};
+function sheetOpen(p){
+  const el = $('#sheet'); el.hidden = false;
+  el.querySelectorAll('.spage').forEach(x => x.classList.toggle('on', x.dataset.p === p));
+  el.querySelector('.spanel').classList.toggle('narrow', p !== 'town');
+  $('#sheetTitle').textContent = SHEET_T[p]; S.sheet = p;
+  if (S.mode === 'drive'){ S.paused = true; keys.clear(); for (const k in touch) touch[k] = false; hornRelease(); }
+  if (p === 'town'){ townRender(); recentRender(); }
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+function sheetClose(){ const el = $('#sheet'); if (el.hidden) return; el.hidden = true; S.sheet = null; S.paused = false; }
+$('#sheet .sback').onclick = sheetClose; $('#sheetClose').onclick = sheetClose;
+$('#resumeBtn').onclick = sheetClose;
+$('#pauseBtn').onclick = e => { e.currentTarget.blur(); sheetOpen('pause'); };
+$('#pauseTown').onclick = () => sheetOpen('town'); $('#pauseSet').onclick = () => sheetOpen('set');
+$('#townCard').onclick = () => sheetOpen('town'); $('#setBtn').onclick = () => sheetOpen('set'); $('#helpBtn').onclick = () => sheetOpen('help');
+const PLACE = { size: [1000, 1500, 2200].includes(store.get('placeSize', 1500)) ? store.get('placeSize', 1500) : 1500 };
+function sizeName(n){ return n <= 1000 ? 'ちいさめ' : n >= 2200 ? 'ひろい' : 'ふつう'; }
+document.querySelectorAll('#sizeChips button').forEach(b => { b.setAttribute('role', 'radio');
+  b.onclick = () => { PLACE.size = +b.dataset.size; store.set('placeSize', PLACE.size); sizeChips(); }; });
+function sizeChips(){ document.querySelectorAll('#sizeChips button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.size === PLACE.size))); }
+sizeChips();
+// what town is on the table now: name, real or made-up, size, slopes, aerial photo
+function townInfo(){
+  const D = OSM.on && OSM.data;
+  if (!D) return {name: 'くうそうの まち', sub: 'テーブルの うえの つくりものの まち', real: false};
+  const L = D.live, bits = [];
+  if (L) bits.push('ほんものの ちず・' + sizeName(L.size || 1500)); else bits.push('ほんものの ちず（ファイル）');
+  bits.push(OSM.elev ? 'さか あり' : 'さか なし');
+  if (AERIAL.on) bits.push('こうくうしゃしん');
+  return {name: L ? (L.name || 'ほんものの まち') + ' の まわり' : 'ちずファイルの まち', sub: bits.join('・'), real: true};
+}
+function townThumb(cv){
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, D = OSM.on && OSM.data;
+  g.fillStyle = D ? "#6f8f6a" : "#c99a62"; g.fillRect(0, 0, W, H);
+  if (!D){ g.font = '64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🎲', W/2, H/2 + 4); return; }
+  const [x0, z0, x1, z1] = D.bounds, k = Math.min(W/(x1 - x0), H/(z1 - z0)), ox = (W - (x1 - x0)*k)/2, oz = (H - (z1 - z0)*k)/2;
+  g.lineCap = g.lineJoin = 'round';
+  for (const w of Object.values(D.ways)){
+    if (!w.p || w.p.length < 4) continue;
+    const road = w.k === 'road', fill = w.k === 'water' || w.k === 'grass';
+    if (!road && !fill) continue;
+    g.beginPath(); for (let i=0;i<w.p.length;i+=2){ const x = ox + (w.p[i] - x0)*k, y = oz + (w.p[i+1] - z0)*k; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    if (road){ g.strokeStyle = '#ffffff'; g.lineWidth = Math.max(2.5, (w.w || 6)*k); g.stroke(); }
+    else { g.fillStyle = w.k === 'water' ? '#7cc0e8' : '#9cc98a'; g.fill(); }
+  }
+}
+function townRender(){
+  if (!$('#townCard')) return;
+  const t = townInfo();
+  document.querySelectorAll('.towncard').forEach(c => { c.querySelector('.tname').textContent = t.name; c.querySelector('.tsub').textContent = t.sub; townThumb(c.querySelector('.tthumb')); });
+}
+// the last few real towns, to go back with one tap (the map data is kept in the browser, so no waiting the second time)
+function recentGet(){ try { const a = JSON.parse(localStorage.getItem('machidrive.recent') || '[]'); return Array.isArray(a) ? a : []; } catch (e){ return []; } }
+function recentAdd(L){
+  if (!L || !isFinite(L.lat)) return;
+  const id = r => r.lat.toFixed(3) + ',' + r.lon.toFixed(3) + ',' + r.size;
+  const it = {name: L.name, lat: L.lat, lon: L.lon, size: L.size || 1500, t: Date.now()};
+  const a = [it, ...recentGet().filter(r => id(r) !== id(it))].slice(0, 6);
+  try { localStorage.setItem('machidrive.recent', JSON.stringify(a)); } catch (e){}
+}
+function recentRender(){
+  const box = $('#recentList'), a = recentGet(), L = OSM.on && OSM.data && OSM.data.live; box.innerHTML = '';
+  if (!a.length){ box.innerHTML = '<p class="empty">まだ ないよ。ほんものの ちずで まちを つくると ここに でるよ</p>'; return; }
+  for (const r of a){
+    const b = document.createElement('button'), here = L && Math.abs(L.lat - r.lat) < 1e-4 && Math.abs(L.lon - r.lon) < 1e-4 && (L.size || 1500) === r.size;
+    const d = new Date(r.t);
+    b.innerHTML = '<span></span><small></small>'; b.firstChild.textContent = '🕘 ' + r.name + '（' + sizeName(r.size) + '）'; b.lastChild.textContent = here ? 'いま ここ' : (d.getMonth() + 1) + '/' + d.getDate();
+    b.onclick = () => here ? sheetClose() : liveGo(r.lat, r.lon, r.size, r.name);
+    box.appendChild(b);
+  }
+}
 
 let toastTimer = 0;
 function toast(msg, ms){ const t = $('#toast'); t.innerHTML = msg; t.classList.remove('hide'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hide'), ms || 2500); }
@@ -5821,7 +6019,7 @@ function startDrive(){
 }
 function toSelect(){
   if (S.mode === 'select') return;
-  walkEnd(); S.mode = 'select'; stopSiren(); hornRelease(); $('#hud').hidden = true; $('#select').hidden = false; car.v = 0; renderSelect();
+  sheetClose(); walkEnd(); S.mode = 'select'; stopSiren(); hornRelease(); $('#hud').hidden = true; $('#select').hidden = false; car.v = 0; renderSelect();
 }
 function toggleCam(){ S.camMode = (S.camMode + 1) % 4; store.set('cam', S.camMode); camState.init = false; toast(['ななめうえから','たかいところから','ちかくから','ひくい めせん'][S.camMode], 900); }
 function respawnActors(){
@@ -6058,7 +6256,8 @@ addEventListener('resize', onResize);
 let last = performance.now(), mapTick = 0;
 function frame(now){
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last)/1000); last = now;
+  const paused = S.paused && S.mode === 'drive';
+  const dt = paused ? 0 : Math.min(0.05, (now - last)/1000); last = now;
   const pad = readPad();
   const input = {steer:0, gas:0, brake:0, analog:false};
   if (S.mode === 'drive'){
@@ -6067,12 +6266,12 @@ function frame(now){
     input.gas = (keys.has('gas') || touch.gas) ? 1 : 0;
     input.brake = (keys.has('brake') || touch.brake) ? 1 : 0;
     if (pad.active){ if (Math.abs(pad.steer) > Math.abs(input.steer)) { input.steer = pad.steer; input.analog = true; } input.gas = Math.max(input.gas, pad.gas); input.brake = Math.max(input.brake, pad.brake); }
-    if (ROOM.busy){ input.gas = input.brake = input.steer = 0; }
-    if (S.auto && input.brake === 0 && !WALK.on) input.gas = 1;
+    if (ROOM.busy || paused){ input.gas = input.brake = input.steer = 0; }
+    if (S.auto && input.brake === 0 && !WALK.on && !paused) input.gas = 1;
     input.run = keys.has('run') || !!pad.run;
     const r = ROOM.on ? roomStep(dt, input) : WALK.on ? walkStep(dt, input) : (CARS[S.carIdx].plane ? planeStep : step)(dt, input);
     if (ROOM.on) roomPose(dt); else if (WALK.on) walkPose(dt); else { hitActors(); applyPose(r.brk); }
-    setEngine(WALK.on ? 0 : clamp(Math.abs(car.v)/CARS[S.carIdx].max,0,1), WALK.on ? 0 : r.thr);
+    if (paused) setEngine(0, 0); else setEngine(WALK.on ? 0 : clamp(Math.abs(car.v)/CARS[S.carIdx].max,0,1), WALK.on ? 0 : r.thr);
     $('#spd').textContent = Math.round(Math.abs(car.v)*3.6);
     if ((mapTick++ & 1) === 0) drawMap();
     addrTick();
