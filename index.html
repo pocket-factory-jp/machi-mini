@@ -63,6 +63,10 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 #loot.pop{animation:lootpop .25s}
 @keyframes lootpop{50%{transform:scale(1.18)}}
 #loot .coin{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3a0,#ffc21a 55%,#c98400);box-shadow:0 0 0 2px #a86c00 inset}
+#hideBox{position:absolute;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 98px + var(--mm,132px));display:flex;align-items:center;gap:8px;padding:5px 12px 5px 9px;color:#fff;font-weight:800;font-size:14px;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 28px)}
+#hideBox[hidden]{display:none} #hideBox .hm{display:flex;gap:3px} #hideBox .hm[hidden]{display:none} #hideBox .hm i{width:8px;height:16px;border-radius:3px;background:rgba(255,255,255,.2);transition:background .2s}
+#hideBox svg{width:18px;height:18px;transition:transform .25s;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))} #hideBox.hot{animation:hidepulse .5s infinite alternate}
+@keyframes hidepulse{to{box-shadow:0 0 0 4px rgba(255,75,62,.55);transform:scale(1.05)}}
 #loot .star{font-style:normal;color:#ffd23a;margin-left:6px;font-size:19px;text-shadow:0 0 6px rgba(255,200,40,.7)}
 .go:disabled{filter:grayscale(1);opacity:.55;box-shadow:none}
 .osmbox{display:flex;flex-direction:column;gap:6px;margin-top:4px}
@@ -236,6 +240,7 @@ button.way:active{background:rgba(255,255,255,.16)}
     <button class="pill hb" id="pauseBtn" aria-label="メニュー（とめる）">⏸ メニュー</button>
   </div>
   <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b></div>
+  <div id="hideBox" class="pill" hidden aria-live="polite"><span>🙈 <b id="hideN">0/8</b></span><span id="hideM" class="hm"><i></i><i></i><i></i><i></i><i></i></span><span id="hideW">つめたい</span><svg id="hideA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></div>
   <div id="toast" class="hide"></div>
   <div id="walkHint" class="pill" hidden></div>
   <button id="doorBtn" class="pill" hidden>🚪 はいる</button>
@@ -302,6 +307,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li>まちを はしって <b>コイン</b> と <b>★スター</b> を あつめよう。コインが たまると あたらしい くるまが つかえるよ。</li>
           <li>「おりる」で くるまから おりて あるけるよ。じんじゃ・おてら・おみせ・こうえんにも いってみよう。</li>
           <li>ひかる ドアの まえで「はいる」を おすと、たてものの なかに はいれるよ。</li>
+          <li><b>かくれんぼ</b>：まちの どこかに どうぶつの なかまが かくれているよ。おりて あるいて さがそう。メーターが あかく なるほど ちかいよ（たてものの なかに いる こも いるよ）。</li>
           <li>「ひこうき」を えらぶと そらを とべるよ。</li>
         </ul>
         <h3 class="touchonly">スマホ・タブレット</h3>
@@ -2966,7 +2972,7 @@ function roomEnter(d){
   if (ROOM.busy || ROOM.on || !d || !WALK.on) return; ROOM.busy = true; initAudio(); doorSound(); WALK.v = 0; car.v = 0;
   roomFade(true, () => {
     if (!WALK.on || S.mode !== 'drive'){ ROOM.busy = false; roomFade(false, () => {}); return; }
-    try { roomBuild(d); } catch (e){ console.warn('room', e); roomClear(); ROOM.busy = false; roomFade(false, () => {}); return; }
+    try { roomBuild(d); try { hideRoomIn(d); } catch (e2){ console.warn('hide room', e2); } } catch (e){ console.warn('room', e); roomClear(); ROOM.busy = false; roomFade(false, () => {}); return; }
     ROOM.on = true; WALK.door = null; WALK.hint = null; document.body.classList.add('inroom'); roomUi(); roomHintTick();
     roomFade(false, () => { ROOM.busy = false; });
     toast('🚪 ' + ROOM_NAME[ROOM.type] + 'に はいったよ<br>' + (isTouch ? 'ドアの まえで「でる」を おすと そとに でられるよ' : 'ドアの まえで <kbd>Space</kbd> そとに でる'), 2800);
@@ -6248,6 +6254,213 @@ function drawMap(){
   c.beginPath(); c.moveTo(W/2, W/2-14*k); c.lineTo(W/2+10*k, W/2+11*k); c.lineTo(W/2, W/2+5*k); c.lineTo(W/2-10*k, W/2+11*k); c.closePath(); c.stroke(); c.fill();
 }
 
+/* ---------------- まちで かくれんぼ: animal friends hide in every town (some behind walls and trees, some inside buildings) ----------------
+   Walk up to one to find it. A meter shows how close the nearest one is (つめたい → すぐ そこ！), with an arrow while it is still far,
+   and beeps faster as you get near. Progress is kept per town; finding everyone in a town gives a bonus and counts as a cleared town. */
+const HIDE_KINDS = [
+  {id:'cat', n:'ねこ', v:'にゃーん', ic:'🐱'}, {id:'dog', n:'いぬ', v:'わんわん', ic:'🐶'}, {id:'rabbit', n:'うさぎ', v:'ぴょん ぴょん', ic:'🐰'},
+  {id:'panda', n:'パンダ', v:'もぐ もぐ', ic:'🐼'}, {id:'chick', n:'ひよこ', v:'ぴよ ぴよ', ic:'🐤'}, {id:'penguin', n:'ペンギン', v:'ぺた ぺた', ic:'🐧'},
+  {id:'pig', n:'こぶた', v:'ぶう ぶう', ic:'🐷'}, {id:'ghost', n:'おばけ', v:'ばあ', ic:'👻'}
+];
+const HIDE_LV = [null, ['つめたい', '#5a8cff'], ['ひんやり', '#7fd0ff'], ['ぽかぽか', '#ffd23a'], ['あつい！', '#ff8a2a'], ['すぐ そこ！', '#ff4b3e']];
+const HIDE = {city:null, key:'', list:[], N:0, t:0, uiT:0, beepT:0, voiceT:4, carTipT:0, tip:false, done:false, q:[], lv:-1, html:''};
+const HIDE_GEO = {};
+function hideGeo(id){
+  if (HIDE_GEO[id]) return HIDE_GEO[id];
+  const L = [], E = '#1b1b1b';
+  const coneZ = (r, h, x, y, z, hex) => { const g = new THREE.ConeGeometry(r, h, 8); g.rotateX(Math.PI/2); g.translate(x, y, z); return colored(g, hex); };
+  const eyes = (y, z, s) => { s = s || 1; L.push(gIc(0.034*s, -0.085, y, z, E, 1, 1.2, 0.6, 0), gIc(0.034*s, 0.085, y, z, E, 1, 1.2, 0.6, 0), gIc(0.012, -0.075, y + 0.02, z + 0.02, '#ffffff', 1, 1, 1, 0), gIc(0.012, 0.095, y + 0.02, z + 0.02, '#ffffff', 1, 1, 1, 0)); };
+  const cheeks = (y, z) => L.push(gIc(0.04, -0.15, y, z, '#ff9aa8', 1, 0.6, 0.4, 0), gIc(0.04, 0.15, y, z, '#ff9aa8', 1, 0.6, 0.4, 0));
+  const basic = (c, belly) => { L.push(gIc(0.27, 0, 0.3, 0, c, 1, 1.05, 1.1), gIc(0.23, 0, 0.68, 0.1, c)); if (belly) L.push(gIc(0.18, 0, 0.28, 0.14, belly, 1, 1.1, 0.8));
+    for (const s of [-1, 1]) L.push(gIc(0.08, s*0.14, 0.07, 0.1, c, 1, 0.7, 1.3)); eyes(0.71, 0.31); cheeks(0.63, 0.29); };
+  if (id === 'cat'){ const c = '#f2a654'; basic(c, '#fff4e0');
+    for (const s of [-1, 1]) L.push(gCo(0.075, 0.16, 4, s*0.13, 0.9, 0.08, c), gCo(0.04, 0.09, 4, s*0.13, 0.9, 0.105, '#ffb3b3'));
+    L.push(gIc(0.05, 0, 0.62, 0.32, '#fff4e0', 1.3, 0.8, 0.6), gIc(0.02, 0, 0.65, 0.34, '#ff7a8a', 1, 1, 1, 0), gCy(0.035, 0.03, 0.42, 6, 0, 0.5, -0.32, c, -0.5));
+    L.push(gBx(0.2, 0.03, 0.02, 0, 0.9, 0.18, '#c97a2c')); }
+  else if (id === 'dog'){ const c = '#c89361'; basic(c, '#f3e2c6');
+    for (const s of [-1, 1]) L.push(gBx(0.08, 0.2, 0.13, s*0.22, 0.66, 0.08, '#7a5233'));
+    L.push(gIc(0.1, 0, 0.6, 0.3, '#f3e2c6', 1.1, 0.75, 1), gIc(0.035, 0, 0.64, 0.4, E, 1, 0.8, 1, 0), gCy(0.035, 0.03, 0.26, 6, 0, 0.42, -0.3, c, -0.9)); }
+  else if (id === 'rabbit'){ const c = '#f7f4ee'; basic(c);
+    for (const s of [-1, 1]) L.push(gBx(0.08, 0.34, 0.05, s*0.08, 1.02, 0.08, c), gBx(0.045, 0.26, 0.02, s*0.08, 1.02, 0.11, '#ffb3c1'));
+    L.push(gIc(0.022, 0, 0.64, 0.33, '#ff7a8a', 1, 1, 1, 0), gIc(0.08, 0, 0.27, -0.3, '#ffffff')); }
+  else if (id === 'panda'){ const c = '#f7f7f2', K = '#26262a'; L.push(gIc(0.29, 0, 0.3, 0, c, 1, 1.05, 1.1), gIc(0.24, 0, 0.68, 0.1, c));
+    for (const s of [-1, 1]) L.push(gIc(0.08, s*0.17, 0.88, 0.06, K), gIc(0.06, s*0.09, 0.71, 0.29, K, 1, 1.25, 0.5), gIc(0.09, s*0.2, 0.36, 0.12, K, 1, 1.4, 1), gIc(0.09, s*0.14, 0.07, 0.1, K, 1, 0.7, 1.3));
+    L.push(gIc(0.017, -0.085, 0.725, 0.33, '#ffffff', 1, 1, 1, 0), gIc(0.017, 0.085, 0.725, 0.33, '#ffffff', 1, 1, 1, 0), gIc(0.03, 0, 0.62, 0.33, K, 1.2, 0.8, 0.8, 0)); }
+  else if (id === 'chick'){ const c = '#ffd83a'; L.push(gIc(0.3, 0, 0.32, 0, c, 1, 1, 1.05), gIc(0.21, 0, 0.66, 0.08, c));
+    eyes(0.7, 0.27); cheeks(0.63, 0.25); L.push(coneZ(0.05, 0.1, 0, 0.63, 0.32, '#ff8a1f'), gCo(0.04, 0.1, 5, 0, 0.88, 0.06, c));
+    for (const s of [-1, 1]) L.push(gIc(0.11, s*0.29, 0.36, 0, c, 0.4, 0.9, 1.1), gBx(0.1, 0.03, 0.12, s*0.1, 0.02, 0.06, '#ff8a1f')); }
+  else if (id === 'penguin'){ const c = '#2b2f3a'; L.push(gIc(0.27, 0, 0.38, 0, c, 1, 1.35, 1), gIc(0.2, 0, 0.36, 0.1, '#ffffff', 1, 1.3, 0.9), gIc(0.2, 0, 0.78, 0.04, c), gIc(0.15, 0, 0.76, 0.1, '#ffffff', 1, 0.9, 0.9));
+    eyes(0.8, 0.23, 0.9); cheeks(0.72, 0.22); L.push(coneZ(0.045, 0.1, 0, 0.73, 0.27, '#ff9a1f'));
+    for (const s of [-1, 1]) L.push(gIc(0.1, s*0.28, 0.4, 0, c, 0.35, 1.2, 0.8), gBx(0.11, 0.04, 0.14, s*0.1, 0.02, 0.08, '#ff9a1f')); }
+  else if (id === 'pig'){ const c = '#f4a7b9'; basic(c);
+    for (const s of [-1, 1]) L.push(gCo(0.07, 0.11, 4, s*0.14, 0.88, 0.1, '#e98aa1'));
+    L.push(gCy(0.07, 0.07, 0.06, 12, 0, 0.62, 0.32, '#ee8ea6', Math.PI/2), gIc(0.015, -0.025, 0.62, 0.36, '#9a4a5e', 1, 1, 1, 0), gIc(0.015, 0.025, 0.62, 0.36, '#9a4a5e', 1, 1, 1, 0)); }
+  else { const c = '#f4f6ff'; L.push(gCy(0.22, 0.34, 0.5, 12, 0, 0.36, 0, c), gIc(0.25, 0, 0.64, 0.02, c));
+    for (let k = 0; k < 6; k++){ const a = k/6*Math.PI*2; L.push(gCo(0.08, 0.14, 6, Math.sin(a)*0.27, 0.06, Math.cos(a)*0.27, c)); }
+    for (const s of [-1, 1]) L.push(gIc(0.08, s*0.3, 0.46, 0.06, c, 0.6, 1, 0.8));
+    L.push(gIc(0.045, -0.09, 0.68, 0.24, E, 1, 1.4, 0.6, 0), gIc(0.045, 0.09, 0.68, 0.24, E, 1, 1.4, 0.6, 0), gIc(0.05, 0, 0.56, 0.25, '#5a2a3a', 1.2, 1, 0.5, 0)); cheeks(0.6, 0.22); }
+  return HIDE_GEO[id] = mergeColored(L);
+}
+function hideMesh(kind){ const m = new THREE.Mesh(hideGeo(kind.id), PROP_MAT); m.castShadow = true; m.scale.setScalar(1.05); return m; }
+function hideHash(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function hideKey(){
+  const D = OSM.on && OSM.data; if (!D) return 'S' + S.seed;
+  const L = D.live; if (L && isFinite(L.lat)) return 'L' + L.lat.toFixed(4) + ',' + L.lon.toFixed(4) + ',' + (L.size || 1500);
+  return 'F' + (D.bounds || []).map(v => Math.round(v)).join(',') + ',' + Object.keys(D.ways || {}).length;
+}
+// is anything taller than a kerb within rad of (x, z)? (no side effects, unlike collideCircle)
+function hideHit(x, z, rad, y){
+  for (const o of city.grid.query(x - rad, z - rad, x + rad, z + rad, HIDE.q)){
+    if (o.dead || o.h < y + 0.3) continue;
+    if (o.t === 0){ const dx = x - clamp(x, o.minx, o.maxx), dz = z - clamp(z, o.minz, o.maxz); if (dx*dx + dz*dz < rad*rad) return true; }
+    else if (o.t === 2){ const p = o.p; if (pointInPoly(x, z, p)) return true;
+      for (let i = 0; i < p.length; i += 2){ const j = (i + 2) % p.length, ax = p[i], az = p[i+1], ex = p[j] - ax, ez = p[j+1] - az, L2 = ex*ex + ez*ez || 1e-9;
+        const t = clamp(((x - ax)*ex + (z - az)*ez)/L2, 0, 1), dx = x - ax - ex*t, dz = z - az - ez*t; if (dx*dx + dz*dz < rad*rad) return true; } }
+    else { const dx = x - o.x, dz = z - o.z, rr = rad + (o.r || 0); if (dx*dx + dz*dz < rr*rr) return true; }
+  }
+  return false;
+}
+function hideStore(){ const all = store.get('hide.found', {}) || {}; return typeof all === 'object' ? all : {}; }
+function hideSave(){
+  const all = hideStore(); all[HIDE.key] = HIDE.list.filter(f => f.found).map(f => f.i);
+  const keys = Object.keys(all); if (keys.length > 60) for (const k of keys.slice(0, keys.length - 60)) delete all[k];
+  store.set('hide.found', all);
+}
+function hideSetup(){
+  HIDE.city = city; HIDE.list = []; HIDE.N = 0; HIDE.done = false; HIDE.lv = -1; HIDE.html = '';
+  if (!city || !city.grid || !LY) return;
+  HIDE.key = hideKey();
+  const got = new Set(hideStore()[HIDE.key] || []), r = mulberry32(hideHash(HIDE.key));
+  const X0 = LY.BX0 + 12, X1 = LY.BX1 - 12, Z0 = LY.BZ0 + 12, Z1 = LY.BZ1 - 12; if (X1 <= X0 || Z1 <= Z0) return;
+  const span = Math.min(X1 - X0, Z1 - Z0), doors = DOORS.list.filter(d => !d.off && d.sx > X0 && d.sx < X1 && d.sz > Z0 && d.sz < Z1);
+  const nRoom = doors.length >= 8 ? 3 : doors.length >= 2 ? 1 : 0, nOut = (OSM.on ? 8 : 6) - nRoom;
+  const kinds = HIDE_KINDS.slice(); for (let i = kinds.length - 1; i > 0; i--){ const j = (r()*(i + 1))|0; [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
+  const pts = [], sx = car.x, sz = car.z, roads = city.roads && city.roads.length ? city.roads : null;
+  let sep = clamp(span/4.5, 22, 150);
+  // outside: just beside something to hide behind (a wall, a hedge, a tree), on open ground, not in water
+  for (let tries = 0; tries < 6000 && pts.length < nOut; tries++){
+    if (tries % 1500 === 1499) sep *= 0.65;
+    let x, z;
+    if (roads && r() < 0.85){ const rd = roads[(r()*roads.length)|0], p = rd.p, i = ((r()*(p.length/2 - 1))|0)*2, t = r(), ax = p[i], az = p[i+1], bx = p[i+2], bz = p[i+3], l = Math.hypot(bx - ax, bz - az) || 1;
+      const off = (rd.w || 6)/2 + 2 + r()*12, s = r() < 0.5 ? 1 : -1; x = ax + (bx - ax)*t + (az - bz)/l*off*s; z = az + (bz - az)*t + (bx - ax)/l*off*s; }
+    else { x = X0 + r()*(X1 - X0); z = Z0 + r()*(Z1 - Z0); }
+    if (!(x > X0 && x < X1 && z > Z0 && z < Z1)) continue;
+    if (Math.hypot(x - sx, z - sz) < 30 || pts.some(p => Math.hypot(p.x - x, p.z - z) < sep)) continue;
+    if (OSM.on && typeof osmInWater === 'function' && osmInWater(x, z)) continue;
+    const y = groundHeight(x, z); if (Math.abs(groundHeight(x + 0.7, z) - y) > 0.35 || Math.abs(groundHeight(x, z + 0.7) - y) > 0.35) continue;
+    if (hideHit(x, z, 0.5, y) || !hideHit(x, z, 1.7, y)) continue;
+    // face the open side, as if peeking out
+    let best = null, bn = -1;
+    for (let k = 0; k < 8; k++){ const a = k/8*Math.PI*2, n = [1.2, 2.4, 3.6].filter(d => !hideHit(x + Math.sin(a)*d, z + Math.cos(a)*d, 0.3, y)).length; if (n > bn){ bn = n; best = a; } }
+    if (bn < 2) continue;
+    pts.push({x, z, y, h: best});
+  }
+  // inside: a few buildings have someone hiding in a room (found by walking in through the glowing door)
+  const rooms = [];
+  for (let tries = 0; tries < 400 && rooms.length < nRoom; tries++){
+    const d = doors[(r()*doors.length)|0]; if (rooms.includes(d)) continue;
+    const near = rooms.concat(pts.map(p => ({sx:p.x, sz:p.z}))).some(o => Math.hypot(o.sx - d.sx, o.sz - d.sz) < Math.max(20, sep*0.6));
+    if (near && tries < 300) continue;
+    rooms.push(d);
+  }
+  let i = 0;
+  for (const p of pts){ const k = kinds[i % kinds.length]; HIDE.list.push({i, kind:k, x:p.x, z:p.z, y:p.y, h:p.h, room:false, found:got.has(i), ph:r()*6}); i++; }
+  for (const d of rooms){ const k = kinds[i % kinds.length]; HIDE.list.push({i, kind:k, x:d.sx, z:d.sz, y:d.y, room:true, seed:d.seed, door:d, found:got.has(i), ph:r()*6}); i++; }
+  HIDE.N = HIDE.list.length;
+  for (const f of HIDE.list) if (!f.room && !f.found){ f.g = hideMesh(f.kind); f.g.position.set(f.x, f.y, f.z); f.g.rotation.y = f.h; city.group.add(f.g); }
+  HIDE.done = HIDE.N > 0 && HIDE.list.every(f => f.found);
+  window.__hide = HIDE; HIDE.mk = hideMesh;
+}
+// walking into a building: if someone hides in this one, put them behind a piece of furniture, away from the door
+function hideRoomIn(d){
+  for (const f of HIDE.list) if (f.room) f.rg = null;
+  const f = HIDE.list.find(f => f.room && !f.found && f.seed === d.seed); if (!f || !ROOM.g) return;
+  const R = ROOM, r = mulberry32((d.seed ^ 0x7a11) >>> 0), hw = R.W/2 - 0.55, hd = R.D/2 - 0.55;
+  const free = (x, z) => x > -hw && x < hw && z > -hd && z < R.D/2 - 2.6 && !R.obs.some(o => x > o[0] - 0.32 && x < o[2] + 0.32 && z > o[1] - 0.32 && z < o[3] + 0.32);
+  const cand = [];
+  for (const o of R.obs){ const cx = (o[0] + o[2])/2, cz = (o[1] + o[3])/2;
+    for (const [x, z] of [[cx, o[1] - 0.45], [o[0] - 0.45, cz], [o[2] + 0.45, cz]]) if (free(x, z)) cand.push([x, z]); }
+  const c = cand.length ? cand[(r()*cand.length)|0] : [(r() < 0.5 ? -1 : 1)*(hw - 0.2), -hd + 0.2];
+  const g = hideMesh(f.kind); g.scale.setScalar(0.85); g.position.set(c[0], 0, c[1]); g.rotation.y = Math.atan2(R.dx - c[0], R.D/2 - c[1]);
+  R.g.add(g); f.rg = g; f.rx = c[0]; f.rz = c[1];
+}
+function hideFound(f){
+  if (f.found) return; f.found = true; f.ft = 0; hideSave();
+  const k = HIDE.list.filter(q => q.found).length, all = k >= HIDE.N, K = f.kind;
+  initAudio(); popSound(); sfx('star', 0.5); setTimeout(() => say(K.n + '、 みーつけた'), 150);
+  if (!ROOM.on){ burst(f.x, f.y + 0.6, f.z, 22, ['#ffd23a', '#ffffff', '#ff8ab0', '#7fd0ff'], {speed:5, up:5, size:0.22, grav:8, jit:1});
+    walkSprite('みーつけた！', {ink:'#e8453c', bg:'#fffdf4', life:2.4, y:2.6}); }
+  lootAdd(5); lootPop();
+  toast(K.ic + ' <b>' + K.n + '</b>を みーつけた！　' + k + ' / ' + HIDE.N + '<br>コイン +5', 2600);
+  if (all){ HIDE.done = true;
+    const done = store.get('hide.done', {}) || {}; const first = !done[HIDE.key];
+    if (first){ done[HIDE.key] = {n: (typeof townInfo === 'function' ? townInfo().name : ''), t: Date.now()}; store.set('hide.done', done); }
+    const n = Object.keys(done).length;
+    if (first) setTimeout(() => { lootAdd(30); lootPop(); }, 7600);
+    setTimeout(() => { sfx('unlock') || [523, 659, 784, 1047].forEach((q, j) => setTimeout(() => tone(q, 'square', 0.05, 0.2), j*110));
+      toast('🏅 かくれんぼ クリア！ みんな みつけたよ' + (first ? '<br>ボーナス コイン +30　（クリアした まち ' + n + ' こめ）' : ''), 5000); }, 2400); }
+}
+function hideAnim(f, g, dt, px, pz, inRoom){
+  if (!g) return;
+  f.ph += dt;
+  if (f.found){ f.ft += dt; const t = f.ft;
+    g.position.y = (inRoom ? 0 : f.y) + Math.abs(Math.sin(t*7))*0.6*Math.max(0, 1 - t/1.6);
+    g.rotation.y += dt*6; const s = t < 1.4 ? 1.05 : Math.max(0, 1.05*(1 - (t - 1.4)/0.5)); g.scale.setScalar(s*(inRoom ? 0.85/1.05 : 1));
+    if (s <= 0){ g.visible = false; if (g.parent) g.parent.remove(g); if (inRoom) f.rg = null; else f.g = null; }
+    return; }
+  const gx = g.position.x, gz = g.position.z, d = Math.hypot(px - gx, pz - gz), base = inRoom ? 0 : f.y;
+  if (d < 9){ // they notice you: turn to look and hop on the spot
+    g.rotation.y += angDiff(g.rotation.y, Math.atan2(px - gx, pz - gz))*Math.min(1, dt*4); g.rotation.z = 0;
+    g.position.y = base + Math.abs(Math.sin(f.ph*6))*0.12; }
+  else { // peeking: lean out to one side now and then
+    const k = Math.max(0, Math.sin(f.ph*0.9))**4; g.rotation.z = Math.sin(f.ph*0.45) > 0 ? k*0.35 : -k*0.35;
+    g.position.y = base + Math.abs(Math.sin(f.ph*2.4))*0.03; if (!inRoom) g.rotation.y = f.h; }
+  if (!inRoom) g.visible = d < 140;
+}
+function hideTick(dt){
+  if (!city) return;
+  if (HIDE.city !== city){ try { hideSetup(); } catch (e){ console.warn('hide', e); HIDE.city = city; HIDE.list = []; HIDE.N = 0; } }
+  const box = document.getElementById('hideBox');
+  if (!HIDE.N){ if (box && !box.hidden) box.hidden = true; return; }
+  const inRoom = ROOM.on, px = inRoom ? ROOM.x : car.x, pz = inRoom ? ROOM.z : car.z;
+  for (const f of HIDE.list){ if (!inRoom && f.g) hideAnim(f, f.g, dt, car.x, car.z, false); if (inRoom && f.rg) hideAnim(f, f.rg, dt, px, pz, true); }
+  if (S.mode !== 'drive' || S.paused){ if (box && !box.hidden) box.hidden = true; return; }
+  // finding
+  let near = null, nd = 1e9, here = null;
+  if (inRoom){ here = HIDE.list.find(f => f.room && f.seed === ROOM.door.seed && !f.found && f.rg);
+    if (here){ nd = Math.hypot(px - here.rx, pz - here.rz); near = here; if (nd < 1.25 && !ROOM.busy) hideFound(here); } }
+  else {
+    for (const f of HIDE.list){ if (f.found) continue; const d = Math.hypot(f.x - car.x, f.z - car.z); if (d < nd){ nd = d; near = f; } }
+    if (near && !near.room && WALK.on && nd < 1.7 && Math.abs(car.y - near.y) < 1.6) hideFound(near);
+    else if (near && !WALK.on && nd < 10){ HIDE.carTipT -= dt; if (HIDE.carTipT <= 0){ HIDE.carTipT = 25; toast('🙈 この ちかくに だれか かくれているみたい…<br>くるまを おりて さがしてみよう', 3000); } }
+  }
+  // a little voice now and then when you are close on foot
+  HIDE.voiceT -= dt;
+  if (near && !near.found && (WALK.on || inRoom) && nd < (inRoom ? 8 : 14) && (!near.room || inRoom) && HIDE.voiceT <= 0){ HIDE.voiceT = 7 + Math.random()*4; say(near.kind.v); near.ph = 0; }
+  // beeps, faster when closer (on foot only)
+  let lv = 1;
+  if (inRoom) lv = here ? (nd < 1.8 ? 5 : nd < 4 ? 4 : 3) : 1;
+  else if (near) lv = nd < 6 ? 5 : nd < 16 ? 4 : nd < 40 ? 3 : nd < 100 ? 2 : 1;
+  if ((WALK.on || inRoom) && lv >= 3 && !HIDE.done){ HIDE.beepT -= dt; if (HIDE.beepT <= 0){ HIDE.beepT = [0, 0, 0, 1.1, 0.55, 0.28][lv]; tone([0, 0, 0, 880, 1046, 1318][lv], 'sine', 0.05, 0.07); } }
+  else HIDE.beepT = 0;
+  // the meter
+  HIDE.uiT -= dt; if (HIDE.uiT > 0 || !box) return; HIDE.uiT = 0.12;
+  if (box.hidden){ box.hidden = false; if (!HIDE.tip && !HIDE.done){ HIDE.tip = true; setTimeout(() => toast('🙈 この まちの どこかに なかまが ' + HIDE.N + 'ひき かくれているよ<br>メーターが あかく なる ほうへ あるいて さがそう', 4200), 2500); } }
+  const k = HIDE.list.filter(f => f.found).length, n = box.querySelector('#hideN'), w = box.querySelector('#hideW'), a = box.querySelector('#hideA'), m = box.querySelector('#hideM');
+  if (n.textContent !== k + '/' + HIDE.N) n.textContent = k + '/' + HIDE.N;
+  if (HIDE.done){ if (HIDE.lv !== 0){ HIDE.lv = 0; w.textContent = '🏅 ぜんぶ みつけた！'; m.hidden = true; a.style.display = 'none'; box.classList.remove('hot'); } return; }
+  let word = HIDE_LV[lv][0];
+  if (inRoom && !here) word = 'この へやには いないみたい';
+  else if (inRoom) word = lv >= 4 ? HIDE_LV[lv][0] : 'この へやの どこか！';
+  else if (near && near.room && nd < 8) word = 'この たてものの なかかも！';
+  if (w.textContent !== word) w.textContent = word;
+  if (HIDE.lv !== lv){ HIDE.lv = lv; m.hidden = false; const c = HIDE_LV[lv][1];
+    m.querySelectorAll('i').forEach((el, j) => { el.style.background = j < lv ? c : ''; }); w.style.color = c; box.classList.toggle('hot', lv === 5); }
+  const showA = !inRoom && near && nd >= 40;
+  a.style.display = showA ? '' : 'none';
+  if (showA){ const h = camState.init ? camState.h : car.h, deg = (h - Math.atan2(near.x - car.x, near.z - car.z))*180/Math.PI; a.style.transform = 'rotate(' + (((deg % 360) + 540) % 360 - 180).toFixed(1) + 'deg)'; }
+}
+
 /* ---------------- loop ---------------- */
 function onResize(){ renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); POST.resize(); }
 addEventListener('resize', onResize);
@@ -6286,7 +6499,7 @@ function frame(now){
   sun.position.set(car.x + SUN_DIR.x*200, car.y + SUN_DIR.y*200, car.z + SUN_DIR.z*200);
   if (ROOM.on) roomCamera(dt); else updateCamera(dt);
   cullChunks();
-  kbUpdate(); doorTick(dt);
+  kbUpdate(); doorTick(dt); hideTick(dt);
   sky.position.copy(camera.position);
   POST.render();
 }
