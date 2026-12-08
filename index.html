@@ -1164,7 +1164,7 @@ function osmParse(text, into){
     if (t.natural === 'water' || t.waterway === 'riverbank' || t.landuse === 'reservoir' || t.landuse === 'basin' || t.leisure === 'swimming_pool') return {k:'water'};
     if (t.waterway === 'river' || t.waterway === 'canal') return {k:'river', w: +t.width > 2 ? +t.width : 10};
     if (t.waterway === 'stream' || t.waterway === 'ditch' || t.waterway === 'drain') return {k:'river', w:3};
-    if ((t.railway === 'rail' || t.railway === 'light_rail' || t.railway === 'subway') && !(t.tunnel && t.tunnel !== 'no')) return {k:'rail', w:3.4, br: t.bridge && t.bridge !== 'no' ? 1 : 0};
+    if ((t.railway === 'rail' || t.railway === 'light_rail' || t.railway === 'subway') && !(t.tunnel && t.tunnel !== 'no')) return {k:'rail', w:3.4, br: t.bridge && t.bridge !== 'no' ? 1 : 0, el: t.electrified === 'no' ? 0 : 1};
     if (t.amenity === 'parking' || t.landuse === 'railway') return {k:'pave'};
     const g = OSM_GRASS[t.landuse] || OSM_GRASS[t.leisure] || OSM_GRASS[t.natural], lu = osmLanduse(t); if (g || lu) return {k:'grass', f: g === 2 || lu === 'forest' ? 1 : 0, lu: lu || (g === 2 ? 'forest' : 'grass')};
     return null;
@@ -1556,6 +1556,7 @@ function osmNpcUpdate(n, dt){
   const rem = e.L - n.os, nx2 = (n.onext.n.x - e.n.x)/n.onext.L, nz2 = (n.onext.n.z - e.n.z)/n.onext.L, cTurn = dx*nx2 + dz*nz2;
   if (cTurn < 0.85 && rem < 24) tv = Math.min(tv, 3.5 + rem*0.35 + Math.max(0, cTurn)*4);
   tv = lifeCarLimit(n, e, rem, tv);
+  tv = railCarLimit(n, e, rem, tv, dt);
   let blocked = false, sigQ = false;
   const fx = Math.sin(n.h), fz = Math.cos(n.h);
   const chk = (ox, oz, len) => { const rx = ox - n.x, rz = oz - n.z, f = rx*fx + rz*fz, lat = Math.abs(rx*fz - rz*fx);
@@ -1616,6 +1617,7 @@ function osmPedAdvance(pd, dist){
       const f = pd.nx, dx = (at.x - pd.oa.x)/e.L, dz = (at.z - pd.oa.z)/e.L;
       const straight = f && ((f.n.x - at.x)*dx + (f.n.z - at.z)*dz)/f.L > 0.5;
       if (straight && lifePed(at.sig, lifeAxis(at.sig, dx, dz)) !== 'g'){ pd.os = e.L - g; pd.wait = true; pd.onRoad = false; osmPedPos(pd, k); return; } } }
+  if (railPedWait(pd, dist)){ pd.wait = true; pd.onRoad = false; osmPedPos(pd, k); return; }   // a crossing is ringing
   pd.os += dist;
   for (let g=0; g<4 && pd.os >= pd.oe.L; g++){ pd.os -= pd.oe.L; const at2 = pd.oe.n, from = pd.oa, nx = pd.nx || osmNext(at2, from, false); pd.nx = null; if (!nx){ pd.os = 0; break; } pd.oa = at2; pd.oe = nx; lifePedEdge(pd); }
   const E = pd.oe, rem = E.L - pd.os;
@@ -1659,13 +1661,13 @@ function osmTrainsBuild(lines, parent){
     const ncar = ln.L > 1500 ? 4 : 3, look = TRAIN_LOOKS[out.length % TRAIN_LOOKS.length], CL = 20;
     const cars = []; for (let k=0;k<ncar;k++) cars.push({g: makeTrainCar(look, k === 0, k === ncar-1, parent), x:0, z:0, h:0});
     // where the stations are along this line
-    const stops = [];
+    const stops = [], info = [];
     for (const st of stations){ let best = 1e9, bs = 0; const p = ln.p;
       for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, L2 = dx*dx + dz*dz || 1, t = clamp(((st.x-ax)*dx + (st.z-az)*dz)/L2, 0, 1), d = Math.hypot(ax + dx*t - st.x, az + dz*t - st.z);
         if (d < best){ best = d; bs = ln.cum[i/2] + t*Math.sqrt(L2); } }
-      if (best < 140 && bs > ncar*CL && bs < ln.L - 10 && !stops.some(q => Math.abs(q - bs) < 60)) stops.push(bs); }
+      if (best < 140 && bs > ncar*CL && bs < ln.L - 10 && !stops.some(q => Math.abs(q - bs) < 60)){ stops.push(bs); const q = osmLineAt(ln, bs); info.push({s:bs, n:st.n || '', x:q[0], z:q[1]}); } }
     const len = ncar*CL;
-    out.push({ln, cars, len, s: len + Math.random()*(ln.L - len), dir: Math.random() < 0.5 ? 1 : -1, v:0, wait:0, stops, lastStop:-1, horn:0});
+    out.push({ln, cars, len, s: len + Math.random()*(ln.L - len), dir: Math.random() < 0.5 ? 1 : -1, v:0, wait:0, stops, info, lastStop:-1, horn:0, ann:null, atStop:null});
   }
   return out;
 }
@@ -1682,11 +1684,19 @@ function osmTrainsUpdate(dt){
     let tv = 16;
     // stations: slow down, wait, then go on
     let toStop = 1e9; for (const st of tr.stops){ const d = (st - head)*tr.dir; if (d > -1 && d < toStop && Math.abs(st - tr.lastStop) > 5) toStop = d; }
-    if (tr.wait > 0){ tr.wait -= dt; tv = 0; if (tr.wait <= 0 && endD < 2){ tr.s = head - tr.dir*tr.len; tr.dir = -tr.dir; tr.lastStop = -1; } }
+    { const nx = tr.info && tr.info.find(q => Math.abs((q.s - head)*tr.dir - toStop) < 0.01);   // announce the next station when it is close
+      if (nx && toStop < 140 && toStop > 40 && tr.ann !== nx){ tr.ann = nx; if (typeof railStationEvent === 'function') railStationEvent(tr, 'arrive', nx); } }
+    if (tr.wait > 0){ const w0 = tr.wait; tr.wait -= dt; tv = 0;
+      if (tr.atStop && typeof railStationEvent === 'function'){ if (w0 > 5.5 && tr.wait <= 5.5) railStationEvent(tr, 'melody', tr.atStop); if (w0 > 1.4 && tr.wait <= 1.4) railStationEvent(tr, 'doors', tr.atStop); }
+      if (tr.wait <= 0 && endD < 2){ tr.s = head - tr.dir*tr.len; tr.dir = -tr.dir; tr.lastStop = -1; } }
     else {
       const lim = Math.min(toStop, endD); tv = Math.min(tv, Math.sqrt(Math.max(0, lim)*2*1.1));
-      if (toStop < 0.6){ tr.wait = 7; tr.lastStop = tr.stops.find(st => Math.abs((st - head)*tr.dir) < 2) ?? head; tv = 0; tr.v = 0; }
-      else if (endD < 0.6){ tr.wait = 5; tr.v = 0; tv = 0; }
+      if (toStop < 0.6){ tr.wait = 11; tr.lastStop = tr.stops.find(st => Math.abs((st - head)*tr.dir) < 2) ?? head; tr.atStop = tr.info && tr.info.find(q => q.s === tr.lastStop) || null; tv = 0; tr.v = 0; }
+      else if (endD < 0.6){ tr.wait = 5; tr.atStop = null; tr.v = 0; tv = 0; }
+      // something on the track ahead (the player): slow down and sound the horn
+      const c0 = tr.cars[0];
+      if (c0 && S.mode === 'drive' && car.y < 6){ const fx = Math.sin(c0.h), fz = Math.cos(c0.h), rx = car.x - c0.x, rz = car.z - c0.z, al = rx*fx + rz*fz, lat = Math.abs(rx*fz - rz*fx);
+        if (al > 9 && al < 95 && lat < 1.6 + curSp().W/2){ tv = Math.min(tv, Math.sqrt(Math.max(0, al - 17)*2*1.6)); if (tr.horn <= 0 && tr.v > 1 && typeof railHorn === 'function'){ railHorn(1); tr.horn = 3.5; } } }
     }
     tr.v += clamp(tv - tr.v, -2.2*dt, 1.1*dt); if (tr.wait > 0) tr.v = 0;
     tr.s += tr.dir*tr.v*dt; tr.s = clamp(tr.s, 0, ln.L);
@@ -1710,6 +1720,306 @@ function osmTrainsUpdate(dt){
   }
 }
 function osmTrainsClear(){ if (city && city.trains) for (const tr of city.trains) for (const c of tr.cars) scene.remove(c.g); }
+
+/* ---------------- railway: real-looking tracks, level crossings (踏切), fences, and busier stations ----------------
+   Crossings are where a road (or footpath) on the ground meets a rail on the ground. When a train comes, the lamps flash,
+   the bell rings and the arms come down; cars and people wait. Cars always stop once before a crossing, as in Japan. */
+const RAIL = { bellT:0, hornT:0, sayT:0, praised:new Set(), tip:false, boards:{} };
+const RAIL_HALF = 0.535; // half the 1067 mm gauge
+let RAIL_FENCE_MAT = null;
+function railFenceMat(){
+  if (RAIL_FENCE_MAT) return RAIL_FENCE_MAT;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.moveTo(0, 0); g.lineTo(64, 64); g.moveTo(64, 0); g.lineTo(0, 64); g.stroke();
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  return RAIL_FENCE_MAT = new THREE.MeshStandardMaterial({color:'#4f8a63', map:t, alphaTest:0.45, side:THREE.DoubleSide, roughness:0.7});
+}
+// a two-sided board with text (station gates, taxi stand)
+function railBoard(text, w, h, bg, fg){
+  let m = RAIL.boards[text + bg];
+  if (!m){ const c = document.createElement('canvas'); c.width = 512; c.height = Math.max(32, Math.round(512*h/w)); const g = c.getContext('2d');
+    g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); g.fillStyle = fg; g.font = 'bold ' + Math.round(c.height*0.62) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, c.width/2, c.height/2 + 2, c.width*0.92);
+    const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+    m = RAIL.boards[text + bg] = new THREE.MeshStandardMaterial({map:t, roughness:0.6, emissive:'#ffffff', emissiveMap:t, emissiveIntensity:0.2}); }
+  const geo = new THREE.PlaneGeometry(w, h), a = new THREE.Mesh(geo, m), b = new THREE.Mesh(geo, m); b.rotation.y = Math.PI; b.position.z = -0.03;
+  const grp = new THREE.Group(); grp.add(a, b); return grp;
+}
+// a polyline moved sideways by `off` (left of the direction of travel is +)
+function railOffset(p, off){
+  const out = [], n = p.length/2;
+  for (let i=0;i<n;i++){ let nx = 0, nz = 0, k = 1;
+    if (i > 0){ const dx = p[i*2] - p[i*2-2], dz = p[i*2+1] - p[i*2-1], l = Math.hypot(dx, dz) || 1; nx += -dz/l; nz += dx/l; }
+    if (i < n-1){ const dx = p[i*2+2] - p[i*2], dz = p[i*2+3] - p[i*2+1], l = Math.hypot(dx, dz) || 1; nx += -dz/l; nz += dx/l; }
+    const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l;
+    if (i > 0 && i < n-1){ const dx = p[i*2+2] - p[i*2], dz = p[i*2+3] - p[i*2+1], L = Math.hypot(dx, dz) || 1; k = 1/Math.max(0.5, (-dz/L)*nx + (dx/L)*nz); }
+    out.push(p[i*2] + nx*off*k, p[i*2+1] + nz*off*k); }
+  return out;
+}
+// segments in a hash grid: what is near a point, and how far
+function railSegGrid(lines, SG){
+  const G = new Map(), all = [];
+  for (const ln of lines){ const p = ln.p; for (let i=0;i<p.length-2;i+=2){ const s = {ax:p[i], az:p[i+1], bx:p[i+2], bz:p[i+3], ln}; all.push(s);
+    for (let gx = Math.floor(Math.min(s.ax, s.bx)/SG); gx <= Math.floor(Math.max(s.ax, s.bx)/SG); gx++)
+      for (let gz = Math.floor(Math.min(s.az, s.bz)/SG); gz <= Math.floor(Math.max(s.az, s.bz)/SG); gz++){ const k = gx*100003 + gz; let a = G.get(k); if (!a){ a = []; G.set(k, a); } a.push(s); } } }
+  const near = (x0, z0, x1, z1) => { const res = new Set(); for (let gx = Math.floor(x0/SG); gx <= Math.floor(x1/SG); gx++) for (let gz = Math.floor(z0/SG); gz <= Math.floor(z1/SG); gz++) for (const s of G.get(gx*100003 + gz) || []) res.add(s); return res; };
+  // nearest segment within R: {d (from the edge of the line, using its width), qx, qz, ux, uz, ln}
+  const nearest = (x, z, R) => { let best = null;
+    for (const s of near(x - R, z - R, x + R, z + R)){ const dx = s.bx - s.ax, dz = s.bz - s.az, L2 = dx*dx + dz*dz; if (L2 < 1e-4) continue;
+      const t = clamp(((x - s.ax)*dx + (z - s.az)*dz)/L2, 0, 1), qx = s.ax + dx*t, qz = s.az + dz*t, d = Math.hypot(qx - x, qz - z) - (s.ln.w || 0)/2;
+      if (d < R && (!best || d < best.d)){ const L = Math.sqrt(L2); best = {d, qx, qz, ux:dx/L, uz:dz/L, ln:s.ln}; } }
+    return best; };
+  const dist = (x, z, R) => { const b = nearest(x, z, R); return b ? b.d : R; };
+  return {all, near, nearest, dist};
+}
+function railBuild(o){
+  const {group, pieces, roads, paths, ribbon, blockedAt, addPoly, graph} = o, out = {xs:[], stations:[], waiting:[]};
+  if (!pieces.length) return out;
+  const [BX0, BZ0, BX1, BZ1] = o.bounds, inB = (x, z) => x > BX0 + 1 && x < BX1 - 1 && z > BZ0 + 1 && z < BZ1 - 1;
+  const Y = (x, z, s, bd) => bd ? lerp(bd.y0, bd.y1, clamp(s/bd.L, 0, 1)) + 0.2 : OSM.elev ? osmElev(x, z) + 0.2 : 0;
+  const gy = (x, z) => OSM.elev ? osmElev(x, z) : 0;
+  const RS = railSegGrid(pieces.map(rp => ({p:rp.p, w:0, br: !!(rp.bd || rp.br), rp})), 24);
+  const RD = railSegGrid(roads.map(rd => ({p:rd.p, w:rd.w, t:rd.t, br: !!(rd.br || rd.bd)})), 24);
+  const PD = railSegGrid((paths || []).map(pa => ({p:pa.p, w:2})), 24);
+  const acc = new GeoAcc(), o3 = new THREE.Object3D(), WHITE = new THREE.Color(1, 1, 1);
+  const inst = (geo, mat, list, shadow) => { if (!list.length) return; const CH = 260, by = new Map();
+    for (const q of list){ const k = Math.floor(q[0]/CH) + ',' + Math.floor(q[2]/CH); let a = by.get(k); if (!a){ a = []; by.set(k, a); } a.push(q); }
+    for (const qs of by.values()){ const im = new THREE.InstancedMesh(geo, mat, qs.length); im.frustumCulled = false; im.receiveShadow = true; im.castShadow = !!shadow && !isTouch && !SOFT_GL;
+      qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(0, q[3], 0); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); if (mat.vertexColors) im.setColorAt(n, WHITE); });
+      group.add(im); } };
+
+  // 1) stations: the nearest point on a rail (keeps the station open, and the gates and taxis go near it)
+  for (const st of (o.pois || []).filter(p => p.ic === '🚉')){ if (out.stations.length >= 6) break;
+    const b = RS.nearest(st.x, st.z, 140); if (!b || b.ln.br || out.stations.some(q => Math.hypot(q.x - b.qx, q.z - b.qz) < 80)) continue;
+    out.stations.push({x:b.qx, z:b.qz, ux:b.ux, uz:b.uz, st, n: st.n || ''}); }
+  const nearStation = (x, z, R) => out.stations.some(q => Math.hypot(q.x - x, q.z - z) < R);
+
+  // 2) level crossings: roads and paths on the ground that cross a rail on the ground
+  const hits = [];
+  const cross = (p, w, t) => { for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], bx = p[i+2], bz = p[i+3], rx = bx - ax, rz = bz - az, rl = Math.hypot(rx, rz); if (rl < 0.1) continue;
+    for (const s of RS.near(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz))){ if (s.ln.br) continue;
+      const sx = s.bx - s.ax, sz = s.bz - s.az, den = rx*sz - rz*sx; if (Math.abs(den) < 1e-6) continue;
+      const qx = s.ax - ax, qz = s.az - az, ta = (qx*sz - qz*sx)/den, ub = (qx*rz - qz*rx)/den; if (ta < 0 || ta > 1 || ub < 0 || ub > 1) continue;
+      const x = ax + rx*ta, z = az + rz*ta, sl = Math.hypot(sx, sz); if (!inB(x, z)) continue;
+      hits.push({x, z, ux:rx/rl, uz:rz/rl, vx:sx/sl, vz:sz/sl, w, t}); } } };
+  for (const rd of roads) if (!rd.br && !rd.bd) cross(rd.p, rd.w, rd.t);
+  for (const pa of paths || []) cross(pa.p, 2.4, 'path');
+  hits.sort((a, b) => b.w - a.w);
+  for (const h of hits){ const c = out.xs.find(c => Math.hypot(c.x0 - h.x, c.z0 - h.z) < 12 && Math.abs(c.ux*h.ux + c.uz*h.uz) > 0.75);
+    if (c){ c.hs.push(h); continue; } if (out.xs.length < 60) out.xs.push({x0:h.x, z0:h.z, ux:h.ux, uz:h.uz, w:h.w, t:h.t, hs:[h]}); }
+  out.xs.forEach((c, i) => { let t0 = 1e9, t1 = -1e9;
+    for (const h of c.hs){ const t = (h.x - c.x0)*c.ux + (h.z - c.z0)*c.uz; t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+    const v = c.hs[0], sinA = Math.max(0.45, Math.abs(c.ux*v.vz - c.uz*v.vx)), tm = (t0 + t1)/2;
+    Object.assign(c, {x: c.x0 + c.ux*tm, z: c.z0 + c.uz*tm, hl: (t1 - t0)/2 + 1.9/sinA, vx:v.vx, vz:v.vz, sinA, ped: c.t === 'path', id:i,
+      key: Math.round(c.x0) + ',' + Math.round(c.z0), on:false, onT:0, arm:1, hinges:[], lines:[], stopped:-99, inside:false}); });
+
+  // 3) tracks: ballast is drawn with the map; here sleepers, two rails, and the poles and wires above
+  let totL = 0; for (const rp of pieces){ const p = rp.p; for (let i=0;i<p.length-2;i+=2) totL += Math.hypot(p[i+2]-p[i], p[i+3]-p[i+1]); }
+  const sleepers = [], poles = [], wire = [], SST = Math.max(0.9, totL/(isTouch ? 22000 : 42000));
+  const poleOK = (x, z) => inB(x, z) && RS.dist(x, z, 4) > 2.25 && !blockedAt(x, z, 0.3) && RD.dist(x, z, 8) > 0.6 && PD.dist(x, z, 4) > 0.3;
+  for (const rp of pieces){ const p = rp.p, bd = rp.bd; let along = 0, nextS = SST/2, nextP = 20;
+    for (const sd of [-1, 1]){ const q = railOffset(p, RAIL_HALF*sd); ribbon(acc, q, 0.17, 0.115, lin('#4a4038'), 4, false, bd); ribbon(acc, q, 0.08, 0.13, lin('#c3c8cd'), 4, false, bd); }
+    const elec = rp.el !== 0, wl = [];
+    for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, l = Math.hypot(dx, dz); if (l < 0.05) continue;
+      const ux = dx/l, uz = dz/l, rot = Math.atan2(ux, uz);
+      while (nextS <= along + l){ const d = nextS - along, x = ax + ux*d, z = az + uz*d; sleepers.push([x, Y(x, z, nextS, bd) + 0.075, z, rot]); nextS += SST; }
+      while (elec && nextP <= along + l){ const d = nextP - along, x = ax + ux*d, z = az + uz*d; nextP += 42;
+        for (const sd of [1, -1]){ const px = x - uz*2.55*sd, pz = z + ux*2.55*sd; if (!poleOK(px, pz)) continue;
+          const tx = uz*sd, tz = -ux*sd; poles.push([px, bd ? Y(x, z, nextP - 42, bd) - 0.2 : gy(px, pz), pz, Math.atan2(-tz, tx)]); break; } }
+      if (elec) for (let k=0;k<=Math.ceil(l/8);k++){ const d = Math.min(l, k*8), x = ax + ux*d, z = az + uz*d; if (k || !wl.length) wl.push([x, Y(x, z, along + d, bd), z]); }
+      along += l; }
+    for (let i=0;i<wl.length-1;i++){ const a = wl[i], b = wl[i+1]; wire.push(a[0], a[1] + 5.2, a[2], b[0], b[1] + 5.2, b[2], a[0], a[1] + 5.85, a[2], b[0], b[1] + 5.85, b[2]); } }
+  inst(colored(new THREE.BoxGeometry(2.1, 0.1, 0.24), '#8f8a80'), PROP_MAT, sleepers, false);
+  inst(mergeColored([gCy(0.11, 0.14, 6.3, 8, 0, 3.15, 0, '#a2a8ad'), gBx(3.3, 0.1, 0.1, 1.6, 5.95, 0, '#8c9298'), gBx(0.04, 0.7, 0.04, 2.55, 5.55, 0, '#4a4d52'),
+    gCy(0.07, 0.07, 0.25, 6, 0.4, 5.95, 0, '#c9a77a', 0, Math.PI/2)]), PROP_MAT, poles, true);
+  if (wire.length){ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+    const ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({color:'#2b2d30'})); ls.frustumCulled = false; group.add(ls); }
+
+  // 4) the crossings themselves: a concrete deck, stop lines, and on each side a post with lamps and an arm
+  const cDeck = lin('#bdb9b0'), cStop = lin('#f2f2ee');
+  const postGeo = mergeColored([gCy(0.075, 0.075, 3.2, 8, 0, 1.6, 0, '#e4e4de'), gCy(0.09, 0.09, 0.2, 8, 0, 0.1, 0, '#1f1f1f'), gCy(0.09, 0.09, 0.2, 8, 0, 0.3, 0, '#f2c230'), gCy(0.09, 0.09, 0.2, 8, 0, 0.5, 0, '#1f1f1f'),
+    gBx(1.0, 0.08, 0.08, 0, 2.4, 0, '#2a2a2a'), gCy(0.21, 0.21, 0.05, 14, -0.38, 2.4, 0.06, '#111111', Math.PI/2), gCy(0.21, 0.21, 0.05, 14, 0.38, 2.4, 0.06, '#111111', Math.PI/2),
+    gCy(0.21, 0.21, 0.05, 14, -0.38, 2.4, -0.06, '#111111', Math.PI/2), gCy(0.21, 0.21, 0.05, 14, 0.38, 2.4, -0.06, '#111111', Math.PI/2),
+    colored(new THREE.BoxGeometry(1.25, 0.24, 0.03).rotateZ(0.62).translate(0, 3.0, 0.08), '#1f1f1f'), colored(new THREE.BoxGeometry(1.25, 0.24, 0.03).rotateZ(-0.62).translate(0, 3.0, 0.09), '#1f1f1f'),
+    colored(new THREE.BoxGeometry(1.15, 0.15, 0.03).rotateZ(0.62).translate(0, 3.0, 0.1), '#f2c230'), colored(new THREE.BoxGeometry(1.15, 0.15, 0.03).rotateZ(-0.62).translate(0, 3.0, 0.11), '#f2c230'),
+    gBx(0.26, 0.3, 0.26, 0, 3.35, 0, '#3a3a3a'), gBx(0.5, 0.95, 0.42, 0.42, 0.475, -0.3, '#f2c230'), gBx(0.52, 0.12, 0.44, 0.42, 0.9, -0.3, '#1f1f1f')]);
+  const lampGeo = new THREE.CircleGeometry(0.15, 16);
+  const armGeo = L => { const parts = [gBx(0.5, 0.16, 0.14, -0.32, 0, 0, '#3a3a3a')]; for (let x = 0, k = 0; x < L; x += 0.45, k++) parts.push(gBx(Math.min(0.45, L - x), 0.1, 0.07, x + Math.min(0.45, L - x)/2, 0, 0, k % 2 ? '#1f1f1f' : '#f2c230')); return mergeColored(parts); };
+  for (const c of out.xs){
+    const w = c.w, ped = c.ped, hl = c.hl;
+    ribbon(acc, [c.x - c.ux*hl, c.z - c.uz*hl, c.x + c.ux*hl, c.z + c.uz*hl], w + (ped ? 0.4 : 0.8), 0.105, cDeck, 4, false);
+    c.lampA = new THREE.MeshStandardMaterial({color:'#3a0d08', emissive:'#ff2a12', emissiveIntensity:0, roughness:0.4});
+    c.lampB = c.lampA.clone();
+    for (const s of [-1, 1]){ const lnx = -s*c.uz, lnz = s*c.ux, fx = s*c.ux, fz = s*c.uz;
+      if (!ped && w >= 4.5){ const cx = c.x + fx*(hl + 2.4), cz = c.z + fz*(hl + 2.4); ribbon(acc, [cx, cz, cx + lnx*(w/2 - 0.3), cz + lnz*(w/2 - 0.3)], 0.4, 0.04, cStop, 4, false); }
+      const px = c.x + fx*(hl + 0.9) + lnx*(w/2 + 0.7), pz = c.z + fz*(hl + 0.9) + lnz*(w/2 + 0.7), y = gy(px, pz);
+      const gx = new THREE.Group(); gx.position.set(px, y, pz); gx.rotation.y = Math.atan2(fx, fz);
+      const post = new THREE.Mesh(postGeo, PROP_MAT); post.castShadow = !isTouch && !SOFT_GL; gx.add(post);
+      for (const [lx, mat] of [[-0.38, c.lampA], [0.38, c.lampB]]) for (const sz of [1, -1]){ const m = new THREE.Mesh(lampGeo, mat); m.position.set(lx, 2.4, 0.09*sz); if (sz < 0) m.rotation.y = Math.PI; gx.add(m); }
+      const hinge = new THREE.Group(); hinge.position.set(0.42, 0.95, -0.3); hinge.rotation.z = 1.47;
+      const arm = new THREE.Mesh(armGeo(ped || w < 7.5 ? w + 0.4 : w/2 + 0.3), PROP_MAT); arm.castShadow = !isTouch && !SOFT_GL; hinge.add(arm); gx.add(hinge); c.hinges.push(hinge);
+      group.add(gx); } }
+
+  // 5) fences along the line, open at crossings, paths, stations and bridges
+  const fence = [], FMAX = isTouch ? 5000 : 12000, FOFF = 3.25;
+  const fenceOK = (x, z) => inB(x, z) && RS.dist(x, z, 4) > FOFF - 0.45 && RD.dist(x, z, 10) > 1.0 && PD.dist(x, z, 4) > 0.6 && !blockedAt(x, z, 0.1) && !nearStation(x, z, 55);
+  for (const rp of pieces){ if (rp.bd || rp.br) continue; const p = rp.p;
+    for (const sd of [-1, 1]) for (let i=0;i<p.length-2 && fence.length < FMAX;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, l = Math.hypot(dx, dz); if (l < 1) continue;
+      const ux = dx/l, uz = dz/l, nx = -uz*sd*FOFF, nz = ux*sd*FOFF, n = Math.max(1, Math.round(l/4)), st = l/n;
+      for (let k=0;k<n;k++){ const x0 = ax + ux*st*k + nx, z0 = az + uz*st*k + nz, x1 = x0 + ux*st, z1 = z0 + uz*st, xm = (x0 + x1)/2, zm = (z0 + z1)/2;
+        if (!fenceOK(x0, z0) || !fenceOK(x1, z1) || !fenceOK(xm, zm)) continue;
+        const y = gy(xm, zm); fence.push([xm, y, zm, Math.atan2(ux, uz), st]);
+        const tx = nz/FOFF*0.12, tz = -nx/FOFF*0.12; addPoly([x0 - tx, z0 - tz, x1 - tx, z1 - tz, x1 + tx, z1 + tz, x0 + tx, z0 + tz], y + 1.5); } } }
+  if (fence.length){ // posts and rails (vertex colours), and the mesh (a see-through texture)
+    const frame = mergeColored([gBx(0.07, 1.5, 0.07, 0, 0.75, -2, '#6f8f78'), gBx(0.05, 0.05, 4, 0, 1.46, 0, '#6f8f78'), gBx(0.05, 0.05, 4, 0, 0.12, 0, '#6f8f78')]);
+    const pane = new THREE.PlaneGeometry(4, 1.32); pane.rotateY(Math.PI/2); pane.translate(0, 0.79, 0); const uv = pane.attributes.uv; for (let i=0;i<uv.count;i++) uv.setXY(i, uv.getX(i)*10, uv.getY(i)*3.3);
+    const L = fence.map(q => [q[0], q[1], q[2], q[3]]);
+    inst(frame, PROP_MAT, L, false); inst(pane, railFenceMat(), L, false); }
+  out.fenceN = fence.length;
+
+  // 6) stations: ticket gates and machines, taxis and a bus waiting outside, people waiting on the platforms
+  const taxiSpec = typeof ALL_SPECS !== 'undefined' && ALL_SPECS.find(c => c.id === 'taxi'), busSpec = typeof ALL_SPECS !== 'undefined' && ALL_SPECS.find(c => c.id === 'bus');
+  const clearRect = (x, z, ux, uz, hlen, hw, pad) => { for (const a of [-hlen, 0, hlen]) for (const b of [-hw, 0, hw]){ const qx = x + ux*a - uz*b, qz = z + uz*a + ux*b;
+    if (!inB(qx, qz) || blockedAt(qx, qz, pad) || RD.dist(qx, qz, 6) < 0.4 || RS.dist(qx, qz, 6) < 4.5) return false; } return true; };
+  const rectPoly = (x, z, ux, uz, hlen, hw, h) => addPoly([x - ux*hlen - uz*hw, z - uz*hlen + ux*hw, x + ux*hlen - uz*hw, z + uz*hlen + ux*hw, x + ux*hlen + uz*hw, z + uz*hlen - ux*hw, x - ux*hlen + uz*hw, z - uz*hlen - ux*hw], h);
+  for (const sp of out.stations){
+    const nx = -sp.uz, nz = sp.ux, toSt = (sp.st.x - sp.x)*nx + (sp.st.z - sp.z)*nz, sg = toSt < 0 ? -1 : 1;
+    // ticket gates: a row across the way in, on the station's side of the line
+    let G = null;
+    for (const d of [9, 12, 15, 18, 22, 26]){ for (const a of [0, -12, 12, -24, 24]){ const x = sp.x + sp.ux*a + nx*sg*d, z = sp.z + sp.uz*a + nz*sg*d; if (clearRect(x, z, sp.ux, sp.uz, 4.6, 1.4, 0.2)){ G = {x, z}; break; } } if (G) break; }
+    if (G){ const gx = new THREE.Group(), y = gy(G.x, G.z); gx.position.set(G.x, y, G.z); gx.rotation.y = Math.atan2(nx*sg, nz*sg); // local z: away from the line; local x: along it
+      const parts = [];
+      for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) parts.push(gBx(0.3, 1.0, 1.5, x, 0.5, 0, '#d9dde2'), gBx(0.32, 0.05, 1.5, x, 1.02, 0, '#2f6fd6'), gBx(0.22, 0.04, 0.3, x, 1.06, 0.45, '#5ad1ff'), gBx(0.22, 0.04, 0.3, x, 1.06, -0.45, '#5ad1ff'));
+      parts.push(gBx(1.3, 1.75, 0.7, 4.0, 0.875, 0.2, '#e8e8e4'), gBx(1.1, 0.8, 0.05, 4.0, 1.15, 0.56, '#3b6fb8'), gBx(0.6, 0.35, 0.05, 4.0, 1.25, 0.59, '#9fe0ff'));
+      parts.push(gBx(0.12, 2.9, 0.12, -3.1, 1.45, 0, '#7d848c'), gBx(0.12, 2.9, 0.12, 3.1, 1.45, 0, '#7d848c'));
+      const m = new THREE.Mesh(mergeColored(parts), PROP_MAT); m.castShadow = !isTouch && !SOFT_GL; m.receiveShadow = true; gx.add(m);
+      const sign = railBoard('改札口  きっぷうりば', 6.0, 0.62, '#1f3f7a', '#ffffff'); sign.position.set(0, 2.75, 0); gx.add(sign);
+      group.add(gx);
+      for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) rectPoly(G.x + sp.ux*x, G.z + sp.uz*x, nx*sg, nz*sg, 0.75, 0.15, y + 1.05);
+      rectPoly(G.x + sp.ux*4 + nx*sg*0.2, G.z + sp.uz*4 + nz*sg*0.2, sp.ux, sp.uz, 0.65, 0.35, y + 1.8);
+      sp.gate = G; }
+    // taxis and a bus by the nearest road outside
+    const P = G || {x: sp.x + nx*sg*12, z: sp.z + nz*sg*12}, rq = RD.nearest(P.x, P.z, 70);
+    if (rq && !rq.ln.br && rq.ln.w >= 4.5 && taxiSpec && busSpec){ const ux = rq.ux, uz = rq.uz, rnx = -uz, rnz = ux, m = ((P.x - rq.qx)*rnx + (P.z - rq.qz)*rnz) < 0 ? -1 : 1, hd = m < 0 ? Math.atan2(ux, uz) : Math.atan2(-ux, -uz);
+      const park = (spec, color, a, off) => { const x = rq.qx + ux*a + rnx*m*(rq.ln.w/2 + off), z = rq.qz + uz*a + rnz*m*(rq.ln.w/2 + off);
+        if (!inB(x, z) || blockedAt(x, z, spec.W/2 + 0.2) || RS.dist(x, z, 8) < 4.5 || RD.dist(x, z, 10) < spec.W/2 - 0.1) return false;
+        try { const v = buildCar(spec, color, true), y = groundHeight(x, z); v.root.position.set(x, y, z); v.root.rotation.set(0, hd, 0, 'YXZ'); v.blob.position.set(x, y + 0.035, z); v.blob.rotation.z = hd; group.add(v.root, v.blob);
+          rectPoly(x, z, Math.sin(hd), Math.cos(hd), spec.L/2, spec.W/2, y + 1.6); return true; } catch (e){ return false; } };
+      let nT = 0; for (const a of [0, 6, -6, 12, -12, 18]){ if (nT >= 3) break; if (park(taxiSpec, '#ffd23a', a, 1.3)) nT++; }
+      let bus = false; for (const a of [26, -26, 34, -34]){ if (park(busSpec, pick(Math.random, busSpec.colors), a, 1.55)){ bus = a; break; } }
+      if (nT){ const x = rq.qx + rnx*m*(rq.ln.w/2 + 2.8), z = rq.qz + rnz*m*(rq.ln.w/2 + 2.8);
+        if (!blockedAt(x, z, 0.3)){ const s = new THREE.Group(), y = gy(x, z); s.position.set(x, y, z); s.rotation.y = Math.atan2(-rnx*m, -rnz*m);
+          s.add(new THREE.Mesh(mergeColored([gCy(0.05, 0.05, 2.4, 8, 0, 1.2, 0, '#8a9097')]), PROP_MAT)); const b = railBoard('タクシーのりば', 1.5, 0.42, '#1d1f22', '#ffd23a'); b.position.set(0, 2.25, 0.07); s.add(b); group.add(s); } }
+      sp.taxis = nT; sp.bus = bus !== false; }
+    // people waiting on the platforms
+    if (typeof makePed === 'function') for (const sd of [-1, 1]) for (let k=0;k<4;k++){ const a = (Math.random()*2 - 1)*24, x = sp.x + sp.ux*a + nx*sd*(3.6 + (Math.random() - 0.3)*0.9), z = sp.z + sp.uz*a + nz*sd*(3.6 + (Math.random() - 0.3)*0.9);
+      if (!blockedAt(x, z, 0)) continue; // only on a platform (platforms are solid)
+      try { const pd = makePed(); group.add(pd.g); pd.g.visible = true; pd.g.position.set(x, gy(x, z) + 1.1, z); pd.g.rotation.y = Math.atan2(-nx*sd, -nz*sd) + (Math.random() - 0.5)*0.8; out.waiting.push(pd); } catch (e){} }
+  }
+  for (const m of accChunks(acc, OSM_MAT.line)) group.add(m);
+
+  // 7) which trains pass each crossing, and where on their line
+  for (const tr of o.trains || []){ const ln = tr.ln, p = ln.p;
+    for (const c of out.xs){ let best = 1e9, bs = 0;
+      for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, L2 = dx*dx + dz*dz || 1, t = clamp(((c.x-ax)*dx + (c.z-az)*dz)/L2, 0, 1), d = Math.hypot(ax + dx*t - c.x, az + dz*t - c.z);
+        if (d < best){ best = d; bs = ln.cum[i/2] + t*Math.sqrt(L2); } }
+      if (best < c.hl*c.sinA + 2.5) c.lines.push({tr, s:bs}); } }
+  // 8) the crossings on the road graph, so cars and people know where to wait
+  const nodes = new Set((graph.carNodes || []).concat(graph.pedNodes || []));
+  for (const n of nodes) for (const e of n.e){ if (e.xc) continue; const dx = e.n.x - n.x, dz = e.n.z - n.z;
+    for (const c of out.xs){ if (Math.abs(c.x - n.x) > e.L + 20 || Math.abs(c.z - n.z) > e.L + 20) continue;
+      const t = clamp(((c.x - n.x)*dx + (c.z - n.z)*dz)/(e.L*e.L), 0, 1), d = Math.hypot(n.x + dx*t - c.x, n.z + dz*t - c.z);
+      if (d < 3 && Math.abs((dx*c.ux + dz*c.uz)/e.L) > 0.6) (e.xc || (e.xc = [])).push({c, t: t*e.L}); } }
+  return out;
+}
+// cars: stop once before every crossing, and wait while it rings
+function railCarLimit(n, e, rem, tv, dt){
+  const R = city.rail; if (!R || !R.xs.length) return tv;
+  if (n.rxDone && Math.hypot(n.x - n.rxDone.x, n.z - n.rxDone.z) > 40) n.rxDone = null;
+  const ck = (edge, base) => { if (!edge || !edge.xc) return;
+    for (const q of edge.xc){ const c = q.c; if (c.ped) continue;
+      const stop = base + q.t - (c.hl + 1.6 + n.spec.L/2); if (stop < -0.8 || stop > 60) continue;
+      if (c.on || c.arm < 0.97){ const lim = Math.max(0, stop*1.1); if (lim < tv){ tv = lim; if (stop < 4) n.sigHold = true; } continue; }
+      if (n.rxDone === c) continue;
+      if (stop < 1.2){ if (n.v < 0.3) n.rxT = (n.rxT || 0) + dt; if (n.rxT > 1.1){ n.rxDone = c; n.rxT = 0; } else { tv = 0; n.sigHold = true; } }
+      else tv = Math.min(tv, Math.max(0.6, stop*1.1)); } };
+  ck(e, -n.os); if (rem < 60) ck(n.onext, rem);
+  return tv;
+}
+// people: wait before a crossing that is ringing
+function railPedWait(pd, dist){
+  const e = pd.oe; if (!e.xc || !city.rail) return false;
+  for (const q of e.xc){ const st = q.t - q.c.hl - 0.7; if ((q.c.on || q.c.arm < 0.97) && pd.os <= st + 0.05 && pd.os + dist > st) return true; }
+  return false;
+}
+function railBell(v){
+  const ctx = audio.ctx, t = ctx.currentTime, g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.13*v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.001, t + 0.36); g.connect(audio.master);
+  for (const [f, k] of [[760, 1], [1140, 0.55], [1790, 0.3]]){ const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = f; const og = ctx.createGain(); og.gain.value = k; o.connect(og); og.connect(g); o.start(t); o.stop(t + 0.4); }
+}
+function railHorn(v){
+  if (!audio.ctx) return; const ctx = audio.ctx, t = ctx.currentTime, g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500;
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.09*v, t + 0.08); g.gain.setValueAtTime(0.09*v, t + 0.9); g.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
+  f.connect(g); g.connect(audio.master);
+  for (const fr of [349, 440]){ const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = fr; o.connect(f); o.start(t); o.stop(t + 1.35); }
+}
+// a short departure melody (made for this game) and the door chime
+function railMelody(v){
+  if (!audio.ctx) return; const ctx = audio.ctx, t0 = ctx.currentTime + 0.05;
+  const seq = [76, 79, 84, 83, 79, 81, 79, 76, 77, 79, 81, 84, 83, 0, 84, 0];
+  seq.forEach((m, i) => { if (!m) return; const t = t0 + i*0.19, o = ctx.createOscillator(), o2 = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = mtof(m); o2.frequency.value = mtof(m + 12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.11*v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    const g2 = ctx.createGain(); g2.gain.value = 0.25; o.connect(g); o2.connect(g2); g2.connect(g); g.connect(audio.master); o.start(t); o2.start(t); o.stop(t + 0.55); o2.stop(t + 0.55); });
+}
+function railChime(v){
+  if (!audio.ctx) return; const ctx = audio.ctx, t0 = ctx.currentTime;
+  [[88, 0], [84, 0.45]].forEach(([m, dt]) => { const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + dt; o.type = 'sine'; o.frequency.value = mtof(m);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.12*v, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9); o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + 0.95); });
+}
+function railSay(text){
+  try { if (S.muted || !audio.ctx || !window.speechSynthesis || VOL.sfx < 0.02) return;
+    const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.0; u.pitch = 1.15; u.volume = Math.min(1, VOL.sfx*1.6);
+    speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e){}
+}
+// station life, called by the trains: arriving, doors closing, departing
+function railStationEvent(tr, kind, stop){
+  if (S.mode !== 'drive' || !stop) return;
+  const d = Math.hypot(stop.x - car.x, stop.z - car.z); if (d > 170) return;
+  const v = clamp(1.2 - d/170, 0.2, 1), name = stop.n || 'えき';
+  if (kind === 'arrive' && clock - RAIL.sayT > 8){ RAIL.sayT = clock; toast('🚃 まもなく ' + name + ' です', 2600); railSay('まもなく、' + name + '、' + name + 'です。'); }
+  else if (kind === 'melody') railMelody(v);
+  else if (kind === 'doors'){ railChime(v); if (d < 90) toast('🚃 ドアが しまります', 1600); }
+}
+function railUpdate(dt){
+  const R = city && city.rail; if (!R || !R.xs.length) return;
+  const blink = (clock*1.7 | 0) % 2;
+  let near = null, nd = 1e9;
+  for (const c of R.xs){
+    let on = false, tv = 0;
+    for (const q of c.lines){ const tr = q.tr, a = (q.s - tr.s)*tr.dir; if (a > -(tr.len + 6) && a < 22 + tr.v*7.5){ on = true; tv = Math.max(tv, tr.v); break; } }
+    const d = Math.hypot(c.x - car.x, c.z - car.z);
+    if (on && !c.on && d < 170 && clock - RAIL.hornT > 7 && tv > 3){ RAIL.hornT = clock; railHorn(clamp(1.1 - d/170, 0.2, 1)); }
+    c.on = on; c.onT = on ? c.onT + dt : 0;
+    const want = on && c.onT > 2.2 ? 0 : 1, a0 = c.arm; c.arm = clamp(c.arm + clamp(want - c.arm, -dt/4.5, dt/3.5), 0, 1);
+    if (d < 360){ if (c.arm !== a0 || !c.drawn){ c.drawn = true; for (const h of c.hinges) h.rotation.z = c.arm*1.47; }
+      c.lampA.emissiveIntensity = on && blink ? 3 : 0; c.lampB.emissiveIntensity = on && !blink ? 3 : 0; }
+    if (on && d < nd){ nd = d; near = c; }
+  }
+  if (near && nd < 140 && audio.ctx && !S.muted){ RAIL.bellT -= dt; if (RAIL.bellT <= 0){ RAIL.bellT = 0.44; railBell(clamp(1.1 - nd/140, 0.1, 1)); } } else RAIL.bellT = 0;
+  // the player at a crossing: stopping first is good, going in while it rings is not
+  if (S.mode !== 'drive' || WALK.on || car.y > 3) return;
+  for (const c of R.xs){ if (c.ped || Math.abs(c.x - car.x) > 30 || Math.abs(c.z - car.z) > 30) continue;
+    const rx = car.x - c.x, rz = car.z - c.z, al = rx*c.ux + rz*c.uz, lat = Math.abs(rx*c.uz - rz*c.ux);
+    if (lat > c.w/2 + 1.5){ c.inside = false; continue; }
+    const inside = Math.abs(al) < c.hl;
+    if (!inside && Math.abs(al) < c.hl + 11 && Math.abs(car.v) < 0.5) c.stopped = clock;
+    if (inside && !c.inside){
+      if (c.on) toast('あぶない！ ふみきりが なっているよ', 2200);
+      else if (clock - c.stopped < 8){ if (!RAIL.praised.has(c.key)){ RAIL.praised.add(c.key); lootAdd(2); lootPop && lootPop(); popSound(); toast('ふみきりの まえで とまれたね！ えらい！<br><b>コイン +2</b>', 2400); } }
+      else if (!RAIL.tip){ RAIL.tip = true; toast('ふみきりの まえでは いちど とまって みぎ ひだりを みてね', 2800); } }
+    c.inside = inside; }
+}
 
 /* ---------------- v7: real buildings from 国土地理院 where the OSM map has none, and looks by building type ----------------
    Footprints: 国土地理院 ベクトルタイル (optimal_bvmap, 建物 = 基盤地図情報), fetched while playing (see liveBldIndex). */
@@ -3451,7 +3761,7 @@ function buildOsmCity(seed){
   for (const w of ways){
     if (w.k === 'river') for (const piece of osmClip(w.p, cx0, cz0, cx1, cz1)){ ribbon(water, piece, w.w, 0.03, lin('#3f86a8'), 10, true); mline('#4a90b8', piece, w.w); waterLines.push(osmBox({p:piece, w:w.w})); }
     if (w.k === 'rail') for (const piece of osmClip(w.p, cx0, cz0, cx1, cz1)){ const bd = w.br && OSM.elev ? mkBridge(piece, 0.01) : null;
-      ribbon(flat, piece, w.w, 0.04, lin('#8a8178'), 4, false, bd); ribbon(flat, piece, 0.25, 0.06, lin('#5d6166'), 4, false, bd); mline('#9b928a', piece, w.w); railPieces.push({p:piece, bd}); }
+      ribbon(flat, piece, w.w, 0.04, lin('#8a8178'), 4, false, bd); mline('#9b928a', piece, w.w); railPieces.push({p:piece, bd, br:w.br, el:w.el}); }
     if (w.k === 'path') for (const piece of osmClip(w.p, cx0, cz0, cx1, cz1)){ ribbon(flat, piece, w.w, 0.02, lin('#d8c9a6'), 4, true); mline('#e6dcc4', piece, w.w); pathPieces.push({p:piece}); }
   }
   // roads: asphalt ribbons with round joints, centre lines on the bigger ones
@@ -4374,6 +4684,7 @@ function buildOsmCity(seed){
   city = {group, grid, ramps, av:LYAV, map, mapScale: ms, mox, moz, broken:[], inst, chunks, kb, TB, gaps, giants, osm:true, roads, blds, labels, waterPolys, waterLines, bridges, graph, trains:null};
   if (AERIAL.on) setTimeout(aerialBuild, 0);
   city.trains = osmTrainsBuild(graph.railLines, group);
+  try { city.rail = railBuild({group, pieces:railPieces, roads, paths:pathPieces, ribbon, blockedAt, addPoly, graph, trains:city.trains, pois:D.pois, bounds:[BX0, BZ0, BX1, BZ1]}); } catch (err){ console.warn('rail', err); city.rail = null; }
   try { city.life = lifeBuild(graph, sigAll, xingAll, props.signal || [], blds, D.pois, group); } catch (err){ console.warn('life', err); city.life = null; }
   lootBuild(seed);
 }
@@ -5575,6 +5886,7 @@ function updateWorld(dt){
   for (const n of npcs) npcUpdate(n, dt);
   for (const p of peds) pedUpdate(p, dt);
   osmTrainsUpdate(dt);
+  railUpdate(dt);
   if (city && city.life) lifeHeadsUpdate();
   playUpdate(dt);
   updateFx(dt);
@@ -6522,6 +6834,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
