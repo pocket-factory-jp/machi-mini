@@ -3874,7 +3874,7 @@ function buildOsmCity(seed){
   /* Japanese houses (jp_* models): the town is read in 100 m cells to guess what kind of place it is
      (farm village / planned new estate / old dense quarter / suburb / town centre), houses on one street block share one family of looks */
   const JP_LIN = ['kawara', 'showa', 'maker', 'modern', 'machiya'];
-  const JPK = {}; for (const l of JP_LIN) JPK[l] = 'abcdef'.split('').map(c => 'jp_' + l + '_' + c).filter(knHas);
+  const JPK = {}; for (const l of JP_LIN) JPK[l] = Object.keys(KN.idx || {}).filter(k => k.startsWith('jp_' + l + '_')).sort();
   const JP_ON = JP_LIN.every(l => JPK[l].length);
   // how much of each family a kind of place has: old tile-roof / Shōwa two-storey / house-maker / new box / machiya-row-flat
   const JP_MIX = { rural:[0.45, 0.32, 0.13, 0.10, 0], old:[0.30, 0.30, 0.08, 0.10, 0.22], suburb:[0.08, 0.34, 0.33, 0.20, 0.05], newtown:[0, 0.08, 0.57, 0.35, 0], city:[0.04, 0.24, 0.17, 0.30, 0.25] };
