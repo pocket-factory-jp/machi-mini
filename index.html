@@ -3934,6 +3934,16 @@ function buildOsmCity(seed){
     // Japanese houses are placed after all buildings are read (they need their neighbours)
     if (JP_ON && kind === 'house' && area < 260 && aspect < 2.6 && !(w.h > 10) && !holes.length){
       jpLots.push({ob, rot, W, Dd, yb, p, area, kind}); continue; }
+    // rows of town houses joined into one long outline: cut along the street front into 5-7 m lots, one house each
+    if (JP_ON && kind === 'house' && !holes.length && rectish && !(w.h > 10) && Dd >= 5 && Dd <= 20 && W >= 9 && W > Dd*1.25){
+      const n = Math.max(2, Math.round(W/6)), u = W/n, c = Math.cos(rot), sn = Math.sin(rot);
+      for (let k=0; k<n; k++){ const t = -W/2 + u*(k + 0.5), cx = ob.cx + t*c, cz = ob.cz - t*sn, hu = u/2, hd = Dd/2;
+        const P = (lx, lz) => [cx + lx*c + lz*sn, cz - lx*sn + lz*c], q = [...P(-hu,-hd), ...P(hu,-hd), ...P(hu,hd), ...P(-hu,hd)];
+        jpLots.push({ob: {cx, cz, w: u, d: Dd, ang: rot}, rot, W: u, Dd, yb, p: polyArea(q) < 0 ? [...P(-hu,hd), ...P(hu,hd), ...P(hu,-hd), ...P(-hu,-hd)] : q, area: u*Dd, kind, row: 1}); }
+      continue; }
+    // one deep narrow house (a town house standing on its own)
+    if (JP_ON && kind === 'house' && !holes.length && rectish && !(w.h > 10) && area < 400 && W >= 4 && W <= 9 && Dd > W*2.4 && Dd <= 24){
+      jpLots.push({ob, rot, W, Dd, yb, p, area, kind, row: 1}); continue; }
     // small houses: Kenney houses (uniform scale, best-fitting shape)
     if (kind === 'house' && area < 260 && aspect < 2.4 && !(w.h > 10) && subKeys.length && !holes.length){
       let key = null, s = 0, bestFit = 1e9;
@@ -4040,6 +4050,8 @@ function buildOsmCity(seed){
         const {ob, W, Dd} = L; let rot = L.rot;
         const u = hsh(ob.cx, ob.cz, 3), gap0 = roadGap(ob.cx, ob.cz);
         let lin = u < 0.76 ? main : wpick(mix, hsh(ob.cx, ob.cz, 4));
+        // lots cut from a joined row: town houses, row houses, old tiled and Shōwa houses only
+        if (L.row){ const rm = [mix[0] + 0.15, mix[1] + 0.1, 0, 0, mix[4] + 0.45]; const rl = wpick(rm, hsh(bx, bz, 7)); lin = u < 0.7 ? rl : wpick(rm, hsh(ob.cx, ob.cz, 4)); }
         // big roads: newer boxes and small flats rather than old farmhouses
         if (gap0 && gap0.d < 6 && gap0.w >= 8 && dist.d !== 'rural' && JP_LIN[lin] === 'kawara' && hsh(ob.cx, ob.cz, 5) < 0.5) lin = 3;
         // which model of the family fits the lot best (not the one next door)
@@ -4047,10 +4059,10 @@ function buildOsmCity(seed){
         let key = null, best = 1e9;
         for (const k of keys){ let f = fitOf(k, W, Dd); if (nk.has(k)) f += 0.35; if (k === estateKey) f -= 0.3; f += hsh(ob.cx, ob.cz, 6 + keys.indexOf(k))*0.12; if (f < best){ best = f; key = k; } }
         // a lot that suits none of the family: try the whole mix
-        if (best > 0.7) for (let li=0; li<JP_LIN.length; li++){ if (!mix[li]) continue; for (const k of JPK[JP_LIN[li]]){ const f = fitOf(k, W, Dd) + (nk.has(k) ? 0.35 : 0) + 0.25; if (f < best){ best = f; key = k; lin = li; } } }
+        if (best > 0.7) for (let li=0; li<JP_LIN.length; li++){ if (!mix[li] || (L.row && (li === 2 || li === 3))) continue; for (const k of JPK[JP_LIN[li]]){ const f = fitOf(k, W, Dd) + (nk.has(k) ? 0.35 : 0) + 0.25; if (f < best){ best = f; key = k; lin = li; } } }
         const pals = JP_PAL[JP_LIN[lin]], pi = (hsh(ob.cx, ob.cz, 9)*pals.length)|0, tk = pals[pi] ? key + '#' + pi : key;
         const bb = knBox(key), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2];
-        let s = Math.min(W/mw, Dd/md)*1.1, cx = ob.cx, cz = ob.cz;
+        let s = Math.min(W/mw, Dd/md)*(L.row ? 1.0 : 1.1), cx = ob.cx, cz = ob.cz;
         // keep off the road: push the house back by what pokes into the street, then shrink if both sides are roads
         const c = Math.cos(rot), sn = Math.sin(rot);
         { const q = keepOff(cx, cz, rot, mw*s/2, md*s/2); cx = q.cx; cz = q.cz; s *= q.k; }
