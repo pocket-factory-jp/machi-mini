@@ -760,7 +760,7 @@ const KN = { idx:null, bin:null, cache:{} };
 const SRGB2LIN = new Float32Array(256).map((_, i) => { const c = i/255; return c <= 0.04045 ? c/12.92 : Math.pow((c + 0.055)/1.055, 2.4); });
 async function loadKenney(){
   KN.bins = [];
-  await Promise.all(['kenney', 'kenney2', 'kenney3', 'jpcars', 'kenney4'].map(async (name, pi) => {
+  await Promise.all(['kenney', 'kenney2', 'kenney3', 'jpcars', 'kenney4', 'jptrees'].map(async (name, pi) => {
     try {
       const [j, b] = await Promise.all([
         fetch(name + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
@@ -856,12 +856,39 @@ function knCarProp(name, W, stretch){
 }
 let PROP_MAT_PAINT = null;
 const TREE_VAR = {};
+// Japanese trees (made with Blender, jptrees pack): the kinds that stand in real Japanese towns, picked by place
+const JP_TREE_VAR = {};
+const treeKinds = sp => JP_TREE_VAR[sp] && JP_TREE_VAR[sp].length ? JP_TREE_VAR[sp] : TREE_VAR[sp] && TREE_VAR[sp].length ? TREE_VAR[sp] : null;
+function jpTreeProps(PROPS, add){
+  if (!knHas('jp_tree_zoki_a')) return;
+  const G = '#6b4a33', X = {
+    sakura: {map:'#e89ab3', debris:['#fcd9e3','#f4b6ca','#ffffff','#dc93ae','#4a3a36']}, yama: {map:'#e6c3cb', debris:['#f6dfe2','#ecc3cb','#d3a0ad','#4a3a36']},
+    red: {map:'#d9482b', debris:['#e0502c','#bd3823','#93281c',G]}, yel: {map:'#e3b62c', debris:['#f2cd3e','#deae2a','#b98a1f',G]},
+    dark: {map:'#2d5a33', debris:['#3f6b3a','#2f5631','#234428',G]}, kaki: {map:'#b98a3a', debris:['#c98a3a','#b26f2c','#f08a1c',G]} };
+  const J = (name, h, base, extra) => { const key = 'jp_tree_' + name; if (!knHas(key) || !PROPS[base]) return; const s = h/knBox(key)[1][1];
+    add('jt_' + name, Object.assign({}, PROPS[base], {geo: knModel(key, {sx:s}), h2: h*0.7}, extra || {})); };
+  J('zoki_a', 7.0, 'broad'); J('zoki_b', 5.6, 'broad'); J('zoki_c', 8.4, 'broad'); J('keyaki', 8.2, 'broad'); J('kusu', 9.5, 'broad', {r:0.9});
+  J('icho_g', 7.2, 'broad'); J('icho_y', 7.2, 'broad', X.yel); J('yanagi', 5.6, 'broad'); J('yamazakura', 6.6, 'broad', X.yama);
+  J('sakura', 5.2, 'sakura', X.sakura); J('momiji', 4.2, 'round', X.red); J('kaki', 3.6, 'round', X.kaki);
+  J('sugi_a', 9.0, 'conifer', X.dark); J('sugi_c', 6.2, 'conifer', X.dark); J('hinoki', 8.0, 'conifer', X.dark); J('matsu_a', 5.8, 'conifer', X.dark); J('matsu_b', 5.8, 'conifer', X.dark);
+  J('matsu_niwa', 3.2, 'round', X.dark); J('maki', 3.1, 'round', X.dark); J('shuro', 3.9, 'round', X.dark); J('kaizuka', 3.2, 'round', X.dark);
+  J('tsutsuji', 0.85, 'bush'); J('tsutsuji_f', 0.85, 'bush');
+  const V = (k, list) => { JP_TREE_VAR[k] = list.map(n => 'jt_' + n).filter(n => PROPS[n]); };
+  V('broad', ['zoki_a','zoki_b','zoki_c','keyaki','keyaki','icho_g','kusu']); V('round', ['zoki_b','momiji','kaki','yanagi','icho_g','maki']);
+  V('conifer', ['sugi_a','sugi_c','hinoki','matsu_a','matsu_b','kaizuka']); V('sakura', ['sakura']); V('bush', ['tsutsuji','tsutsuji','tsutsuji_f']);
+  V('palm', ['icho_g','icho_g','icho_y']);
+  V('avenue', ['icho_g','keyaki','sakura','icho_g','zoki_b','keyaki','icho_y','sakura','icho_g']);   // one kind along a stretch of street
+  V('park', ['sakura','sakura','keyaki','zoki_a','zoki_b','momiji','matsu_a','icho_g','kusu','yanagi']);
+  V('wood', ['zoki_a','zoki_c','zoki_b','sugi_a','yamazakura','matsu_a']); V('orchard', ['kaki']); V('scrub', ['tsutsuji','tsutsuji','zoki_b']);
+  V('garden', ['matsu_niwa','maki','kaki','kaizuka','shuro','momiji']);
+}
 function knProps(PROPS){
   if (!KN.idx) return;
   const T = (key, h, base, extra) => { if (!knHas(key)) return null; const bb = knBox(key), s = h/bb[1][1];
     return Object.assign({}, PROPS[base], {geo: knModel(key, {sx:s}), h2: h*0.72}, extra || {}); };
   const FALL = {map:'#d9822b', debris:['#e8913a','#d9722b','#f0b04a','#c45a24','#6b4a33']};
   const add = (name, def) => { if (def) PROPS[name] = def; return !!def; };
+  jpTreeProps(PROPS, add);
   add('broad', T('nat_tree_oak', 6.4, 'broad'));
   add('broadB', T('nat_tree_default', 6.9, 'broad'));
   add('broadC', T('nat_tree_detailed', 6.2, 'broad'));
@@ -3761,6 +3788,7 @@ function buildOsmCity(seed){
   group.add(G.mesh(OSM_MAT.ground)); }
   const SKH = -TABLE_Y; const skirt = new THREE.Mesh(new THREE.BoxGeometry(E1-E0+1.4, SKH - 0.05, F1-F0+1.4), M.board); skirt.position.set((E0+E1)/2, TABLE_Y + (SKH-0.05)/2, (F0+F1)/2); group.add(skirt);
   // flat areas: grass, water (triangulated), rivers and rails as ribbons
+  const treeSpotWood = [];
   const luPolys = [], flat = new GeoAcc(), water = new GeoAcc(), treeSpots = [], waterPolys = [], waterLines = [], luAcc = {}, bushSpots = [], orchardSpots = [], graves = [], railPieces = [], pathPieces = [];
   const fillPoly = (acc, p, y, col, uvs, holes, absY) => {
     if (Math.abs(polyArea(p)) < 4) return;
@@ -3801,7 +3829,7 @@ function buildOsmCity(seed){
       const inside = (x, z) => x > BX0+2 && x < BX1-2 && z > BZ0+2 && z < BZ1-2 && pointInPoly(x, z, w.p) && !(w.holes || []).some(hq => pointInPoly(x, z, hq));
       if (kind === 'forest' || kind === 'park' || kind === 'grass' || kind === 'golf'){
         let n = Math.min(kind === 'forest' ? 70 : 30, Math.floor(A/(kind === 'forest' ? 85 : kind === 'park' ? 220 : 600)));
-        for (let t=0;t<n*4 && n>0;t++){ const x = lerp(minx, maxx, r()), z = lerp(minz, maxz, r()); if (inside(x, z)){ treeSpots.push(x, z); n--; } } }
+        for (let t=0;t<n*4 && n>0;t++){ const x = lerp(minx, maxx, r()), z = lerp(minz, maxz, r()); if (inside(x, z)){ treeSpots.push(x, z); treeSpotWood.push(kind === 'forest'); n--; } } }
       else if (kind === 'scrub'){ let n = Math.min(70, Math.floor(A/60));
         for (let t=0;t<n*4 && n>0;t++){ const x = lerp(minx, maxx, r()), z = lerp(minz, maxz, r()); if (inside(x, z)){ bushSpots.push(x, z); n--; } } }
       else if ((kind === 'orchard' || kind === 'cemetery') && ob){ // rows along the plot
@@ -4195,10 +4223,20 @@ function buildOsmCity(seed){
     if (rd.d < rd.w/2 + extra){ const nx = -rd.uz, nz = rd.ux, sd = ((x - rd.qx)*nx + (z - rd.qz)*nz) >= 0 ? 1 : -1; x = rd.qx + nx*sd*(rd.w/2 + extra); z = rd.qz + nz*sd*(rd.w/2 + extra); }
     return {x, z, rot: Math.atan2(rd.qx - x, rd.qz - z), rd}; };
   // trees
-  const treeAll = D.trees.concat(treeSpots), tkinds = (TREE_VAR.broad && TREE_VAR.broad.length ? TREE_VAR.broad : ['broad']).filter(k => PD[k]);
-  for (let i=0;i<treeAll.length && tkinds.length;i+=2){ const x = treeAll[i], z = treeAll[i+1]; if (blockedAt(x, z, 0.4)) continue; addProp(pick(r, tkinds), x, z, r()*6.28, (0.8 + r()*0.45)*1.3); }
-  for (let i=0;i<bushSpots.length && tkinds.length;i+=2){ const x = bushSpots[i], z = bushSpots[i+1]; if (blockedAt(x, z, 0.3)) continue; addProp(pick(r, tkinds), x, z, r()*6.28, 0.32 + r()*0.2); }
-  for (let i=0;i<orchardSpots.length && tkinds.length;i+=2){ const x = orchardSpots[i], z = orchardSpots[i+1]; if (blockedAt(x, z, 0.3)) continue; addProp(tkinds[0], x, z, r()*6.28, 0.42 + r()*0.08, '#d8f0b8'); }
+  const treeAll = D.trees.concat(treeSpots), tkinds = (treeKinds('broad') || ['broad']).filter(k => PD[k]);
+  const jtK = k => (JP_TREE_VAR[k] || []).filter(n => PD[n]), avK = jtK('avenue'), parkK = jtK('park'), woodK = jtK('wood'), scrubK = jtK('scrub'), orchK = jtK('orchard');
+  const cellPick = (x, z, G, list) => { const i = Math.floor(x/G), j = Math.floor(z/G); let h = (i*374761393 + j*668265263) | 0; h = (h ^ (h >>> 13))*1274126177 | 0; return list[((h ^ (h >>> 16)) >>> 0) % list.length]; };
+  for (let i=0;i<treeAll.length && tkinds.length;i+=2){ const x = treeAll[i], z = treeAll[i+1]; if (blockedAt(x, z, 0.4)) continue;
+    const mapped = i < D.trees.length; let k;
+    if (mapped && avK.length) k = r() < 0.88 ? cellPick(x, z, 160, avK) : pick(r, avK);
+    else if (!mapped && treeSpotWood[(i - D.trees.length)/2] && woodK.length) k = pick(r, woodK);
+    else if (!mapped && parkK.length) k = r() < 0.55 ? cellPick(x, z, 70, parkK) : pick(r, parkK);
+    else k = pick(r, tkinds);
+    addProp(k, x, z, r()*6.28, (0.8 + r()*0.45)*(k.startsWith('jt_') ? 1.15 : 1.3)); }
+  for (let i=0;i<bushSpots.length && tkinds.length;i+=2){ const x = bushSpots[i], z = bushSpots[i+1]; if (blockedAt(x, z, 0.3)) continue;
+    if (scrubK.length){ const k = pick(r, scrubK); addProp(k, x, z, r()*6.28, k === 'jt_zoki_b' ? 0.4 + r()*0.25 : 1.1 + r()*0.9); } else addProp(pick(r, tkinds), x, z, r()*6.28, 0.32 + r()*0.2); }
+  for (let i=0;i<orchardSpots.length && tkinds.length;i+=2){ const x = orchardSpots[i], z = orchardSpots[i+1]; if (blockedAt(x, z, 0.3)) continue;
+    if (orchK.length) addProp(orchK[0], x, z, r()*6.28, 0.85 + r()*0.25); else addProp(tkinds[0], x, z, r()*6.28, 0.42 + r()*0.08, '#d8f0b8'); }
   // points from the map
   const signals = [], counts = {}, sigAll = [], xingAll = [];
   for (const pt of D.pts || []){
@@ -4379,6 +4417,7 @@ function buildOsmCity(seed){
     const yard = new GeoAcc(), hedges = [], bwalls = [], YMAX = LITE ? 2500 : 6000;
     const YARD = ['#86a857','#92b262','#7c9e4f','#a9a28c','#b5b1a6','#8fae5c'].map(c => lin(c)), PAD = lin('#bdbab3');
     let nLots = 0;
+    const gtrees = {}, GK = ['jp_tree_matsu_niwa','jp_tree_maki','jp_tree_kaki','jp_tree_kaizuka','jp_tree_shuro','jp_tree_momiji'].filter(k => knHas(k) && knHas('jp_tree_tsutsuji')).slice(0, LITE ? 3 : 6);
     for (const h of houseLots){ if (nLots >= YMAX) break; const {ob, rot} = h, W = h.W, Dd = h.Dd;
       if (ob.cx < BX0 + 4 || ob.cx > BX1 - 4 || ob.cz < BZ0 + 4 || ob.cz > BZ1 - 4) continue;
       const fx = Math.sin(rot), fz = Math.cos(rot), sx = Math.cos(rot), sz = -Math.sin(rot);   // front (towards the street) and side axes
@@ -4402,7 +4441,14 @@ function buildOsmCity(seed){
       for (const [ea, eb, fa, fb] of edges){ const A = P(ea, eb), B = P(fa, fb), L = Math.hypot(B[0]-A[0], B[1]-A[1]); if (L < 1.2) continue;
         let ok = true; for (const t of [0.15, 0.5, 0.85]){ const x = lerp(A[0], B[0], t), z = lerp(A[1], B[1], t); if (blockedAt(x, z, 0.15) || !clearOfRoad(x, z, 0.8)){ ok = false; break; } }
         if (ok) list.push(piece(A[0], A[1], B[0], B[1], col)); }
+      // a garden tree (pine, podocarpus, persimmon, conifer, windmill palm, maple) and a clipped azalea by the front corners
+      if (GK.length && mF >= 1.6){ const sd = DR() < 0.5 ? -1 : 1;
+        for (const [ga, gb, big] of [[sd < 0 ? a0 + 1.0 : a1 - 1.0, b1 - 1.1, true], [sd < 0 ? a1 - 0.9 : a0 + 0.9, b1 - 0.9, false]]){
+          if (DR() > (big ? 0.62 : 0.4)) continue; const q = P(ga, gb); if (blockedAt(q[0], q[1], big ? 0.7 : 0.4) || !clearOfRoad(q[0], q[1], 1.0)) continue;
+          const k = big ? pick(DR, GK) : (DR() < 0.3 ? 'jp_tree_tsutsuji_f' : 'jp_tree_tsutsuji'), sc = big ? 0.85 + DR()*0.3 : 0.7 + DR()*0.5;
+          (gtrees[k] || (gtrees[k] = [])).push([q[0], osmElev(q[0], q[1]), q[1], DR()*6.28, 0, sc, sc, sc, '#ffffff']); } }
     }
+    for (const k in gtrees) makeInst(knModel(k), gtrees[k], PROP_MAT, k.indexOf('tsutsuji') < 0);
     const ym = accChunks(yard, OSM_MAT.yard); for (const m of ym){ m.userData.lu = 1; group.add(m); }
     makeInst(mergeColored([gBx(0.5, 0.95, 1, 0, 0.48, 0, '#ffffff'), gBx(0.42, 0.2, 0.96, 0, 1.0, 0, '#e6efdc')]), hedges, PROP_MAT, true);
     makeInst(mergeColored([gBx(0.15, 1.15, 1, 0, 0.575, 0, '#ffffff'), gBx(0.2, 0.07, 1.01, 0, 1.18, 0, '#e2ded6')]), bwalls, PROP_MAT, true);
@@ -4433,25 +4479,76 @@ function buildOsmCity(seed){
       // how much wood there is, so the spacing keeps the count within budget
       let cnt = 0; for (let z = BZ0 + 6; z < BZ1 - 6; z += 6) for (let x = BX0 + 6; x < BX1 - 6; x += 6) if (woodAt(x, z)) cnt++;
       const CAP = LITE ? 8000 : 22000, area = cnt*36, sp = Math.max(4.6, Math.sqrt(area/CAP));
-      const round = [], cone = [], GREENS = ['#4f7d33','#5a8a3a','#46742f','#62913f','#557f36','#3f6a2c','#6b9844'], CEDAR = ['#3c5f2c','#365726','#44682f'];
-      for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){
-        const qx = x + (DR() - 0.5)*sp*0.8, qz = z + (DR() - 0.5)*sp*0.8; if (!woodAt(qx, qz)) continue;
-        const y = osmElev(qx, qz), s = (0.8 + DR()*0.5)*(sp/5.5)**0.5*1.15;
-        if (DR() < 0.35){ cone.push([qx, y, qz, DR()*6.28, 0, s, s, s*(1 + DR()*0.3), pick(DR, CEDAR)]); }
-        else round.push([qx, y, qz, DR()*6.28, 0, s, s, s*(0.85 + DR()*0.3), pick(DR, GREENS)]);
-        grid.add({t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8}); }
-      const woodMat = new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.9, flatShading:true});
-      const blob = new THREE.IcosahedronGeometry(2.6, 0); blob.scale(1, 0.95, 1); blob.translate(0, 3.6, 0);
-      const trunk = new THREE.CylinderGeometry(0.22, 0.3, 1.6, 5); trunk.translate(0, 0.8, 0);
-      const cn = new THREE.ConeGeometry(1.9, 7, 6); cn.translate(0, 4.6, 0);
-      const toCol = (geo, c) => { const n = geo.attributes.position.count, a = new Float32Array(n*3), cc = lin(c); for (let i=0;i<n;i++){ a[i*3] = cc[0]; a[i*3+1] = cc[1]; a[i*3+2] = cc[2]; } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo.index ? geo.toNonIndexed() : geo; };
-      const mergeG = (parts) => { const gs = parts.map(([geo, c]) => { const q = toCol(geo.index ? geo.toNonIndexed() : geo, c); q.deleteAttribute('uv'); return q; });
-        let n = 0; for (const q of gs) n += q.attributes.position.count; const P = new Float32Array(n*3), N = new Float32Array(n*3), C = new Float32Array(n*3); let o = 0;
-        for (const q of gs){ q.computeVertexNormals(); P.set(q.attributes.position.array, o*3); N.set(q.attributes.normal.array, o*3); C.set(q.attributes.color.array, o*3); o += q.attributes.position.count; }
-        const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(P, 3)); m.setAttribute('normal', new THREE.BufferAttribute(N, 3)); m.setAttribute('color', new THREE.BufferAttribute(C, 3)); return m; };
-      woodMat.vertexColors = true;
-      makeInst(mergeG([[blob, "#ffffff"], [trunk, "#8a6a4a"]]), round, woodMat, false);
-      makeInst(mergeG([[cn, "#ffffff"], [trunk.clone(), "#7a5a3c"]]), cone, woodMat, false);
+      const JT = knHas('jp_tree_sugi_a') && knHas('jp_tree_zoki_a') && knHas('jp_tree_sugi_far');
+      if (JT){
+        /* Japanese woods: patches about 130 m across are one kind of stand — cedar or cypress planted in rows, or mixed broadleaf
+           with a few pines and wild cherries — and bamboo in small groves on gentler ground. Leaves take the per-tree colour, trunks do not.
+           Each map chunk has the full models and far (11-25 triangle) models; cullChunks shows one of the two by distance. */
+        const hsh = (i, j, q) => { let h = (i*374761393 + j*668265263 + q*1442695041) | 0; h = (h ^ (h >>> 13))*1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0)/4294967296; };
+        const stand = (x, z, G, q) => { const ci = Math.floor(x/G), cj = Math.floor(z/G); let bd = 1e18, bh = 0;
+          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++){ const i = ci + a, j = cj + b, px2 = (i + hsh(i, j, q))*G, pz2 = (j + hsh(i, j, q + 1))*G, d = (px2 - x)*(px2 - x) + (pz2 - z)*(pz2 - z);
+            if (d < bd){ bd = d; bh = hsh(i, j, q + 2); } } return bh; };
+        const sd = S.seed & 1023, W = {}, put = (k, q) => (W[k] || (W[k] = [])).push(q);
+        const CEDAR = ['#2c4f2a','#274826','#31562c','#2a4c2e'], HINOKI = ['#39602c','#3f6830','#345a2a'], GREENS = ['#4f7d33','#5a8a3a','#46742f','#62913f','#557f36','#3f6a2c','#6b9844'],
+          BAMBOO = ['#7f9c3c','#8aa644','#748f38'], PINE = ['#2b5030','#315834'], YAMA = ['#e6b9c3','#ecc8d0','#dba9b6'];
+        for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){
+          const st = stand(x, z, 130, sd), jit = st < 0.5 ? 0.3 : 0.85;
+          const qx = x + (DR() - 0.5)*sp*jit, qz = z + (DR() - 0.5)*sp*jit; if (!woodAt(qx, qz)) continue;
+          const y = osmElev(qx, qz) - 0.15, s = (0.8 + DR()*0.5)*(sp/5.5)**0.5*1.15, v = DR(), tall = 1 + DR()*0.25; let k, c, m;
+          if (stand(qx, qz, 55, sd + 40) < 0.09 && slope(qx, qz) < 0.3){ k = 'take'; c = pick(DR, BAMBOO); m = 0.95; }
+          else if (st < 0.38){ k = v < 0.45 ? 'sugi_b' : 'sugi_a'; c = pick(DR, CEDAR); m = 0.82; }
+          else if (st < 0.5){ k = 'hinoki'; c = pick(DR, HINOKI); m = 0.85; }
+          else if (v < 0.05){ k = 'zoki_a'; c = pick(DR, YAMA); m = 0.8; }
+          else if (v < 0.13){ k = 'matsu'; c = pick(DR, PINE); m = 1.15; }
+          else { k = v < 0.6 ? 'zoki_a' : 'zoki_c'; c = pick(DR, GREENS); m = 0.86; }
+          if (LITE) k = {sugi_b:'sugi_a', zoki_c:'zoki_a', hinoki:'sugi_a'}[k] || k;   // phones: fewer kinds, fewer draw calls
+          const q = s*m; put(k, [qx, y, qz, DR()*6.28, 0, q, q, q*tall, c]);
+          grid.add({t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8}); }
+        const woodMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9});
+        woodMat.onBeforeCompile = sh => {
+          sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float pmask;')
+            .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n vColor.xyz = color.xyz * mix(vec3(1.0), instanceColor.xyz, pmask);\n#endif'); };
+        // leaves: shades around 1 (top lighter, underside darker) times the tree's own colour; trunk keeps its bark colour
+        const wgeo = key => { const list = [], masks = [];
+          for (const pk of ['leaf', 'trunk']){ const g0 = knPart('jp_tree_' + key, pk); if (!g0) continue; const g = g0.toNonIndexed(), a = g.attributes.color.array, n = a.length/3;
+            if (pk === 'leaf'){ let r0 = 0, g1 = 0, b0 = 0; for (let i=0;i<a.length;i+=3){ r0 += a[i]; g1 += a[i+1]; b0 += a[i+2]; } const lum = (0.3*r0 + 0.6*g1 + 0.1*b0)/n || 1;
+              for (let i=0;i<a.length;i+=3){ const l = 1 + ((0.3*a[i] + 0.6*a[i+1] + 0.1*a[i+2])/lum - 1)*0.55; a[i] = a[i+1] = a[i+2] = l; } }
+            else for (let i=0;i<a.length;i+=3){ a[i] *= 0.5; a[i+1] *= 0.55; a[i+2] *= 0.6; }
+            list.push(g); masks.push(new Float32Array(n).fill(pk === 'leaf' ? 1 : 0)); }
+          const m = mergeColored(list), M = new Float32Array(m.attributes.position.count); let o = 0; for (const q of masks){ M.set(q, o); o += q.length; }
+          m.setAttribute('pmask', new THREE.BufferAttribute(M, 1)); return m; };
+        const FAR = {sugi_a:'sugi_far', sugi_b:'sugi_far', hinoki:'sugi_far', zoki_a:'zoki_far', zoki_c:'zoki_far', take:'take_far', matsu:'matsu_far'}, NAME = {matsu:'matsu_a'};
+        const LOD = LITE ? 230 : 330; let tn = 0, tf = 0;
+        for (const k in W){ const gn = wgeo(NAME[k] || k), gf = wgeo(FAR[k]), n0 = denseMeshes.length;
+          makeInst(gn, W[k], woodMat, false); const n1 = denseMeshes.length; makeInst(gf, W[k], woodMat, false);
+          for (let i = n0; i < n1; i++) denseMeshes[i].userData.lod = [0, LOD];
+          for (let i = n1; i < denseMeshes.length; i++) denseMeshes[i].userData.lod = [LOD, 1e9];
+          tn += W[k].length*gn.attributes.position.count/3; tf += W[k].length*gf.attributes.position.count/3; }
+        let wn = 0; for (const k in W) wn += W[k].length;
+        window.__wood = {n: wn, kinds: Object.fromEntries(Object.entries(W).map(([k, v]) => [k, v.length])), trisNear: tn, trisFar: tf};
+        var round = {length: wn}, cone = {length: 0};
+      } else {
+        var round = [], cone = [];
+        const GREENS = ['#4f7d33','#5a8a3a','#46742f','#62913f','#557f36','#3f6a2c','#6b9844'], CEDAR = ['#3c5f2c','#365726','#44682f'];
+        for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){
+          const qx = x + (DR() - 0.5)*sp*0.8, qz = z + (DR() - 0.5)*sp*0.8; if (!woodAt(qx, qz)) continue;
+          const y = osmElev(qx, qz), s = (0.8 + DR()*0.5)*(sp/5.5)**0.5*1.15;
+          if (DR() < 0.35){ cone.push([qx, y, qz, DR()*6.28, 0, s, s, s*(1 + DR()*0.3), pick(DR, CEDAR)]); }
+          else round.push([qx, y, qz, DR()*6.28, 0, s, s, s*(0.85 + DR()*0.3), pick(DR, GREENS)]);
+          grid.add({t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8}); }
+        const woodMat = new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.9, flatShading:true});
+        const blob = new THREE.IcosahedronGeometry(2.6, 0); blob.scale(1, 0.95, 1); blob.translate(0, 3.6, 0);
+        const trunk = new THREE.CylinderGeometry(0.22, 0.3, 1.6, 5); trunk.translate(0, 0.8, 0);
+        const cn = new THREE.ConeGeometry(1.9, 7, 6); cn.translate(0, 4.6, 0);
+        const toCol = (geo, c) => { const n = geo.attributes.position.count, a = new Float32Array(n*3), cc = lin(c); for (let i=0;i<n;i++){ a[i*3] = cc[0]; a[i*3+1] = cc[1]; a[i*3+2] = cc[2]; } geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo.index ? geo.toNonIndexed() : geo; };
+        const mergeG = (parts) => { const gs = parts.map(([geo, c]) => { const q = toCol(geo.index ? geo.toNonIndexed() : geo, c); q.deleteAttribute('uv'); return q; });
+          let n = 0; for (const q of gs) n += q.attributes.position.count; const P = new Float32Array(n*3), N = new Float32Array(n*3), C = new Float32Array(n*3); let o = 0;
+          for (const q of gs){ q.computeVertexNormals(); P.set(q.attributes.position.array, o*3); N.set(q.attributes.normal.array, o*3); C.set(q.attributes.color.array, o*3); o += q.attributes.position.count; }
+          const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(P, 3)); m.setAttribute('normal', new THREE.BufferAttribute(N, 3)); m.setAttribute('color', new THREE.BufferAttribute(C, 3)); return m; };
+        woodMat.vertexColors = true;
+        makeInst(mergeG([[blob, "#ffffff"], [trunk, "#8a6a4a"]]), round, woodMat, false);
+        makeInst(mergeG([[cn, "#ffffff"], [trunk.clone(), "#7a5a3c"]]), cone, woodMat, false);
+      }
       window.__dense = {lots: nLots, hedges: hedges.length, walls: bwalls.length, wood: round.length + cone.length, sp};
     }
   } catch (err){ console.warn('dense', err); }
@@ -5109,7 +5206,7 @@ function buildCity(seed){
       if (cs.length > 1) cs.forEach(c => c.group = cs); }
     return true;
   };
-  const addTree = (x,z,s,sp) => { sp = sp || 'broad'; if (TREE_VAR[sp] && TREE_VAR[sp].length) sp = pick(r, TREE_VAR[sp]); return addProp(sp, x, z, r()*6.28, s || (0.8+r()*0.5), null, 1.5); };
+  const addTree = (x,z,s,sp) => { sp = sp || 'broad'; const tk = treeKinds(sp); if (tk) sp = pick(r, tk); return addProp(sp, x, z, r()*6.28, s || (0.8+r()*0.5), null, 1.5); };
   const addLamp = (x,z,rot) => addProp('lamp', x, z, rot, 1, null, 0.5);
   const pkKey = () => PD.parkedB ? pick(r, ['parked','parked','parkedB','parkedC','parkedD']) : 'parked';
 
@@ -5980,7 +6077,8 @@ function cullChunks(){
   const far = isTouch ? 480 : 640;
   for (const im of city.chunks){ const s = im.userData.sphere, c = s.center;
     const dc = Math.hypot(c.x - camera.position.x, c.z - camera.position.z);
-    im.visible = dc < far + s.radius && (_frus.intersectsSphere(s) || Math.hypot(c.x - car.x, c.z - car.z) < s.radius + 90); }
+    im.visible = dc < far + s.radius && (_frus.intersectsSphere(s) || Math.hypot(c.x - car.x, c.z - car.z) < s.radius + 90);
+    const L = im.userData.lod; if (L && im.visible) im.visible = dc >= L[0] && dc < L[1]; }
 }
 function breakObj(o){
   const all = o.group || [o]; all.forEach(c => { c.dead = true; c.deadAt = clock; }); city.broken.push(o);
