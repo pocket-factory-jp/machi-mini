@@ -3911,6 +3911,32 @@ function buildOsmCity(seed){
     }
     return {cx, cz, k}; };
   const JP_SHOP = knHas('jp_shop_konbini_a') && knHas('jp_shop_super');
+  // Japanese flats (jp_mansion / jp_danchi) and wall kits for schools, hospitals, stations and works (panels along the real outline)
+  const hshB = (x, z, k) => { let h = (Math.round(x*7) * 73856093) ^ (Math.round(z*7) * 19349663) ^ (k * 83492791) ^ (seed | 0); h = Math.imul(h ^ h >>> 13, 0x5bd1e995); return ((h ^ h >>> 15) >>> 0)/4294967296; };
+  const JP_MAN = ['jp_mansion_a', 'jp_mansion_a_low', 'jp_mansion_a_high', 'jp_mansion_b', 'jp_mansion_b_low', 'jp_danchi_a', 'jp_danchi_a_long'].filter(knHas);
+  const KIT = {}, KIT_H = {school: 3.6, hospital: 3.8, factory: 7, station: 5};
+  const kitPut = (key, x, y, z, ang, sx, sy) => { if (!knHas(key)) return; dummy.position.set(x, y, z); dummy.rotation.set(0, ang, 0); dummy.scale.set(sx, sy, 1); dummy.updateMatrix(); (KIT[key] || (KIT[key] = [])).push(dummy.matrix.clone()); };
+  const kitWalls = (ring, theme, y0, y1) => {
+    const H0 = KIT_H[theme], nF = Math.max(1, Math.round((y1 - y0)/H0)), Hs = (y1 - y0)/nF, K = 'jp_kit_' + theme + '_';
+    // the side nearest a road is the front (door / entrance / shutters)
+    let front = -1, fd = 1e9;
+    for (let i=0;i<ring.length;i+=2){ const j = (i+2) % ring.length, l = Math.hypot(ring[j]-ring[i], ring[j+1]-ring[i+1]); if (l < 6) continue;
+      const mx = (ring[i]+ring[j])/2 + (ring[j+1]-ring[i+1])/l*2, mz = (ring[i+1]+ring[j+1])/2 - (ring[j]-ring[i])/l*2, g = roadGap(mx, mz); if (g && g.d < fd){ fd = g.d; front = i; } }
+    for (let i=0;i<ring.length;i+=2){
+      const j = (i+2) % ring.length, ax = ring[i], az = ring[i+1], bx = ring[j], bz = ring[j+1], l = Math.hypot(bx-ax, bz-az); if (l < 0.3) continue;
+      const dx = (bx-ax)/l, dz = (bz-az)/l, ang = Math.atan2(dz, -dx), n = Math.max(1, Math.round(l/4)), u = l/n, isF = i === front, mid = n >> 1;
+      for (let k=0;k<n;k++){ const t = u*(k + 0.5), x = ax + dx*t, z = az + dz*t;
+        for (let f=0; f<nF; f++){
+          let piece;
+          if (theme === 'school') piece = l < 6 ? 'blank' : f === 0 && isF && k === mid ? 'door' : k % 7 === 3 ? 'stair' : 'win';
+          else if (theme === 'hospital') piece = l < 6 ? 'blank' : f === 0 && isF && k === mid ? 'entry' : k % 8 === 4 ? 'stair' : 'win';
+          else if (theme === 'factory') piece = f === 0 && isF && k % 3 === 1 ? 'shutter' : (k + f) % 2 ? 'win' : 'wall';
+          else piece = f === 0 && isF && k === mid ? 'entry' : isF || (k + f) % 2 ? 'glass' : 'blank';
+          kitPut(K + piece, x, y0 + f*Hs, z, ang, u/4, Hs/H0); }
+        kitPut(K + (theme === 'school' || theme === 'hospital' ? 'parapet' : 'eave'), x, y1, z, ang, u/4, 1);
+      }
+      kitPut(K + 'corner', ax, y0, az, ang, 1, y1 - y0);
+    } };
   const jpLots = [];
   const kindCount = {}, houseLots = [], markBlds = [], doorBlds = [];
   for (const w of ways){
@@ -3985,6 +4011,16 @@ function buildOsmCity(seed){
     if (w.t === 'garage' || w.t === 'garages' || w.t === 'shed' || w.t === 'carport' || w.t === 'roof') h = Math.min(h, 3.2);
     // 国土地理院 'ordinary' buildings are low (mostly wooden): rows of town houses it joins into one outline stay two storeys, not a block of flats
     if (w.t === 'gsi' && w.g === 3101 && !w.h) h = Math.min(h, area < 150 ? 6.5 : 7.2);
+    // blocks of flats: the jp_mansion / jp_danchi model with the nearest height and shape, kept inside the outline and off the road
+    if (kind === 'apartment' && JP_MAN.length && !holes.length && rectish && aspect < 4.5 && area >= 120 && h >= 8 && h <= 40){
+      const hT = h*1.2, k0 = Math.sqrt(Math.min(1, area/(W*Dd)));
+      let key = null, best = 1e9;
+      for (const k of JP_MAN){ const bb = knBox(k), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2];
+        const f = Math.abs(Math.log(bb[1][1]/hT)) + 0.7*Math.abs(Math.log((W/mw)/(Dd/md))) + 0.3*Math.abs(Math.log(W*Dd/(mw*md))) + hshB(ob.cx, ob.cz, k.length)*0.15; if (f < best){ best = f; key = k; } }
+      const q = keepOff(ob.cx, ob.cz, rot, W*k0/2, Dd*k0/2, 0.8), bb = knBox(key);
+      const top = putModel(key, {cx: q.cx, cz: q.cz}, W*k0*q.k, Dd*k0*q.k, rot, yb, Math.max(hT, bb[1][1]*0.75), pick(r, ['#ffffff','#ffffff','#f7f3ee','#eef1f4']));
+      addPoly(p, top); mpoly('#d9d4ca', p); if (mk){ mk.top = top; mk.yb = yb; } if (DOOR_OK(kind, area)) doorBlds.push({kind, area, cx: q.cx, cz: q.cz, rot, hw: W*k0/2, hd: Dd*k0/2, pp: p});
+      blds.push({cx: ob.cx, cz: ob.cz, h: top}); continue; }
     const wk = kind === 'school' || kind === 'hospital' ? 'school' : kind === 'factory' || kind === 'shed' ? 'factory' : kind === 'temple' || kind === 'shrine' ? 'temple'
       : kind === 'office' || kind === 'station' ? 'office' : kind === 'shop' || kind === 'konbini' ? (h > 12 ? 'office' : 'brick')
       : h > 24 ? 'office' : kind === 'house' && h < 9 ? 'houseWall' : 'apartment';
@@ -3992,7 +4028,9 @@ function buildOsmCity(seed){
     const wc = lin(wk === 'school' ? pick(r, ['#ffffff','#f6f1e6','#eef2ee']) : wk === 'factory' ? pick(r, ['#ffffff','#e6ecf0','#f1efe8','#dfe7ee','#d4dde4']) : wk === 'temple' ? '#ffffff' : pick(r, OSM_WALLS));
     const fh = wk === 'houseWall' ? 3 : wk === 'school' ? 3.6 : wk === 'factory' ? h : wk === 'temple' ? h : 3.2, tile = wk === 'houseWall' ? 2 : wk === 'factory' ? 4 : wk === 'temple' ? 1.5 : 4;
     const yb0 = mnE - (mxE > mnE ? 0.4 : 0), top = Math.max((mnE + mxE)/2 + (h < 30 ? h*1.2 : h), mxE + 2.4);
-    for (const ring of [p, ...holes]){ let along = 0;
+    const kitTheme = kind === 'school' || kind === 'hospital' || kind === 'station' || kind === 'factory' ? kind : null;
+    if (kitTheme && knHas('jp_kit_' + kitTheme + '_corner')) kitWalls(p, kitTheme, yb0, top);
+    for (const ring of kitTheme && knHas('jp_kit_' + kitTheme + '_corner') ? holes : [p, ...holes]){ let along = 0;
       for (let i=0;i<ring.length;i+=2){ const j = (i+2) % ring.length, ax = ring[i], az = ring[i+1], bx = ring[j], bz = ring[j+1], l = Math.hypot(bx-ax, bz-az); if (l < 0.05) continue;
         const nrm = [(bz-az)/l, 0, -(bx-ax)/l];
         const u0 = along/(tile*4), u1 = (along + l)/(tile*4);
@@ -4080,6 +4118,9 @@ function buildOsmCity(seed){
     }
     OSM.jp = {dist: distCount, blocks: blocks.size, lots: jpLots.length}; OSM.jpd = JPD;
   }
+  for (const key in KIT){ const L = KIT[key], m = new THREE.InstancedMesh(knModel(key), KB_MAT, L.length);
+    L.forEach((M, i) => m.setMatrixAt(i, M)); m.castShadow = !isTouch; m.receiveShadow = true; group.add(m); }
+  OSM.kit = Object.fromEntries(Object.entries(KIT).map(([k, v]) => [k, v.length]));
   OSM.kinds = kindCount;
   for (const k in walls) for (const m of accChunks(walls[k], M[k], true)) group.add(m);
   for (const m of accChunks(hips, M.hipRoof, true)) group.add(m);
