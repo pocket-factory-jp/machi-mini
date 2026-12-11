@@ -4060,7 +4060,9 @@ function buildOsmCity(seed){
         for (const k of keys){ let f = fitOf(k, W, Dd); if (nk.has(k)) f += 0.35; if (k === estateKey) f -= 0.3; f += hsh(ob.cx, ob.cz, 6 + keys.indexOf(k))*0.12; if (f < best){ best = f; key = k; } }
         // a lot that suits none of the family: try the whole mix
         if (best > 0.7) for (let li=0; li<JP_LIN.length; li++){ if (!mix[li] || (L.row && (li === 2 || li === 3))) continue; for (const k of JPK[JP_LIN[li]]){ const f = fitOf(k, W, Dd) + (nk.has(k) ? 0.35 : 0) + 0.25; if (f < best){ best = f; key = k; lin = li; } } }
-        const pals = JP_PAL[JP_LIN[lin]], pi = (hsh(ob.cx, ob.cz, 9)*pals.length)|0, tk = pals[pi] ? key + '#' + pi : key;
+        // old quarters and cut rows: only tile greys and browns (blue / green roofs look out of place there)
+        const pals = JP_PAL[JP_LIN[lin]], calm = L.row || dist.d === 'old', okP = pals.map((q, i) => i).filter(i => !calm || (pals[i] ? !/^#(4a78b0|5d6e57)$/.test(pals[i][1]) : key !== 'jp_showa_a'));
+        const pi = okP[(hsh(ob.cx, ob.cz, 9)*okP.length)|0], tk = pals[pi] ? key + '#' + pi : key;
         const bb = knBox(key), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2];
         let s = Math.min(W/mw, Dd/md)*(L.row ? 1.0 : 1.1), cx = ob.cx, cz = ob.cz;
         // keep off the road: push the house back by what pokes into the street, then shrink if both sides are roads
