@@ -805,6 +805,30 @@ function knModel(key, o){
   g.computeBoundingSphere();
   return g;
 }
+// Japanese houses: one mesh per model, wall / roof colours per instance (instanceColor = wall, iroof = roof), so colour variants cost no extra draw calls
+let KB_MAT_JP = null;
+function kbMatJp(){ if (KB_MAT_JP) return KB_MAT_JP;
+KB_MAT_JP = KB_MAT.clone();
+KB_MAT_JP.onBeforeCompile = sh => {
+  sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float pmask;\nattribute vec3 iroof;')
+    .replace('#include <color_vertex>', 'vColor = vec3(1.0);\n#ifdef USE_COLOR\n vColor *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\n vColor *= pmask < 0.5 ? vec3(1.0) : (pmask < 1.5 ? instanceColor.xyz : iroof);\n#endif');
+};
+KB_MAT_JP.customProgramCacheKey = () => 'kbjp';
+  return KB_MAT_JP; }
+const knJpCache = {};
+function knJpGeo(key){
+  const parts = [], avg = {};
+  for (const pk in KN.idx[key].parts){
+    const g = knPart(key, pk).clone().toNonIndexed(), n = g.attributes.position.count, m = pk === 'wall' ? 1 : pk === 'roof' ? 2 : 0;
+    const a = g.attributes.color.array; let r = 0, gg = 0, b = 0; for (let i=0;i<a.length;i+=3){ r += a[i]; gg += a[i+1]; b += a[i+2]; }
+    if (m) avg[pk] = new THREE.Color(r/(n || 1), gg/(n || 1), b/(n || 1));
+    g.setAttribute('pmask', new THREE.BufferAttribute(new Float32Array(n).fill(m), 1)); parts.push(g);
+  }
+  let n = 0; for (const g of parts) n += g.attributes.position.count;
+  const g = mergeColored(parts), M = new Float32Array(n); let o = 0; for (const q of parts){ M.set(q.attributes.pmask.array, o); o += q.attributes.pmask.count; }
+  g.setAttribute('pmask', new THREE.BufferAttribute(M, 1));
+  return {geo: g, wall: avg.wall || new THREE.Color(1,1,1), roof: avg.roof || new THREE.Color(1,1,1)};
+}
 // a house model with its wall and roof parts painted new colours (keeps the light / dark ratio inside each part, e.g. the tile stripes)
 function knRepaint(key, wall, roof){
   const parts = [];
@@ -900,7 +924,7 @@ function kbUpdate(force){
   let dirty = false;
   for (const it of kb.all){
     const dx = it.x - car.x, dz = it.z - car.z, nr = dx*dx + dz*dz < R2;
-    if (nr){ const T = it.T; T.near.setMatrixAt(T.n, it.m); T.near.setColorAt(T.n, it.tc); T.n++; }
+    if (nr){ const T = it.T; T.near.setMatrixAt(T.n, it.m); T.near.setColorAt(T.n, it.wf || it.tc); if (it.rf){ const a = T.near.geometry.attributes.iroof; a.setXYZ(T.n, it.rf.r, it.rf.g, it.rf.b); a.needsUpdate = true; } T.n++; }
     if (nr !== it.near){ it.near = nr; kb.far.forEach((f, fi) => f.setMatrixAt(it.i, nr ? KB_ZERO : it.fmA ? it.fmA[fi] : it.fm)); dirty = true; }
   }
   for (const T of kb.types){ T.near.count = T.n; T.near.instanceMatrix.needsUpdate = true; if (T.near.instanceColor) T.near.instanceColor.needsUpdate = true; }
@@ -3850,7 +3874,7 @@ function buildOsmCity(seed){
   /* Japanese houses (jp_* models): the town is read in 100 m cells to guess what kind of place it is
      (farm village / planned new estate / old dense quarter / suburb / town centre), houses on one street block share one family of looks */
   const JP_LIN = ['kawara', 'showa', 'maker', 'modern', 'machiya'];
-  const JPK = {}; for (const l of JP_LIN) JPK[l] = 'abcdef'.split('').map(c => 'jp_' + l + '_' + c).filter(knHas);
+  const JPK = {}; for (const l of JP_LIN) JPK[l] = Object.keys(KN.idx || {}).filter(k => k.startsWith('jp_' + l + '_')).sort();
   const JP_ON = JP_LIN.every(l => JPK[l].length);
   // how much of each family a kind of place has: old tile-roof / Shōwa two-storey / house-maker / new box / machiya-row-flat
   const JP_MIX = { rural:[0.45, 0.32, 0.13, 0.10, 0], old:[0.30, 0.30, 0.08, 0.10, 0.22], suburb:[0.08, 0.34, 0.33, 0.20, 0.05], newtown:[0, 0.08, 0.57, 0.35, 0], city:[0.04, 0.24, 0.17, 0.30, 0.25] };
@@ -3911,6 +3935,32 @@ function buildOsmCity(seed){
     }
     return {cx, cz, k}; };
   const JP_SHOP = knHas('jp_shop_konbini_a') && knHas('jp_shop_super');
+  // Japanese flats (jp_mansion / jp_danchi) and wall kits for schools, hospitals, stations and works (panels along the real outline)
+  const hshB = (x, z, k) => { let h = (Math.round(x*7) * 73856093) ^ (Math.round(z*7) * 19349663) ^ (k * 83492791) ^ (seed | 0); h = Math.imul(h ^ h >>> 13, 0x5bd1e995); return ((h ^ h >>> 15) >>> 0)/4294967296; };
+  const JP_MAN = ['jp_mansion_a', 'jp_mansion_a_low', 'jp_mansion_a_high', 'jp_mansion_b', 'jp_mansion_b_low', 'jp_danchi_a', 'jp_danchi_a_long'].filter(knHas);
+  const KIT = {}, KIT_H = {school: 3.6, hospital: 3.8, factory: 7, station: 5};
+  const kitPut = (key, x, y, z, ang, sx, sy) => { if (!knHas(key)) return; dummy.position.set(x, y, z); dummy.rotation.set(0, ang, 0); dummy.scale.set(sx, sy, 1); dummy.updateMatrix(); (KIT[key] || (KIT[key] = [])).push(dummy.matrix.clone()); };
+  const kitWalls = (ring, theme, y0, y1) => {
+    const H0 = KIT_H[theme], nF = Math.max(1, Math.round((y1 - y0)/H0)), Hs = (y1 - y0)/nF, K = 'jp_kit_' + theme + '_';
+    // the side nearest a road is the front (door / entrance / shutters)
+    let front = -1, fd = 1e9;
+    for (let i=0;i<ring.length;i+=2){ const j = (i+2) % ring.length, l = Math.hypot(ring[j]-ring[i], ring[j+1]-ring[i+1]); if (l < 6) continue;
+      const mx = (ring[i]+ring[j])/2 + (ring[j+1]-ring[i+1])/l*2, mz = (ring[i+1]+ring[j+1])/2 - (ring[j]-ring[i])/l*2, g = roadGap(mx, mz); if (g && g.d < fd){ fd = g.d; front = i; } }
+    for (let i=0;i<ring.length;i+=2){
+      const j = (i+2) % ring.length, ax = ring[i], az = ring[i+1], bx = ring[j], bz = ring[j+1], l = Math.hypot(bx-ax, bz-az); if (l < 0.3) continue;
+      const dx = (bx-ax)/l, dz = (bz-az)/l, ang = Math.atan2(dz, -dx), n = Math.max(1, Math.round(l/4)), u = l/n, isF = i === front, mid = n >> 1;
+      for (let k=0;k<n;k++){ const t = u*(k + 0.5), x = ax + dx*t, z = az + dz*t;
+        for (let f=0; f<nF; f++){
+          let piece;
+          if (theme === 'school') piece = l < 6 ? 'blank' : f === 0 && isF && k === mid ? 'door' : k % 7 === 3 ? 'stair' : 'win';
+          else if (theme === 'hospital') piece = l < 6 ? 'blank' : f === 0 && isF && k === mid ? 'entry' : k % 8 === 4 ? 'stair' : 'win';
+          else if (theme === 'factory') piece = f === 0 && isF && k % 3 === 1 ? 'shutter' : (k + f) % 2 ? 'win' : 'wall';
+          else piece = f === 0 && isF && k === mid ? 'entry' : isF || (k + f) % 2 ? 'glass' : 'blank';
+          kitPut(K + piece, x, y0 + f*Hs, z, ang, u/4, Hs/H0); }
+        kitPut(K + (theme === 'school' || theme === 'hospital' ? 'parapet' : 'eave'), x, y1, z, ang, u/4, 1);
+      }
+      kitPut(K + 'corner', ax, y0, az, ang, 1, y1 - y0);
+    } };
   const jpLots = [];
   const kindCount = {}, houseLots = [], markBlds = [], doorBlds = [];
   for (const w of ways){
@@ -3985,6 +4035,16 @@ function buildOsmCity(seed){
     if (w.t === 'garage' || w.t === 'garages' || w.t === 'shed' || w.t === 'carport' || w.t === 'roof') h = Math.min(h, 3.2);
     // 国土地理院 'ordinary' buildings are low (mostly wooden): rows of town houses it joins into one outline stay two storeys, not a block of flats
     if (w.t === 'gsi' && w.g === 3101 && !w.h) h = Math.min(h, area < 150 ? 6.5 : 7.2);
+    // blocks of flats: the jp_mansion / jp_danchi model with the nearest height and shape, kept inside the outline and off the road
+    if (kind === 'apartment' && JP_MAN.length && !holes.length && rectish && aspect < 4.5 && area >= 120 && h >= 8 && h <= 40){
+      const hT = h*1.2, k0 = Math.sqrt(Math.min(1, area/(W*Dd)));
+      let key = null, best = 1e9;
+      for (const k of JP_MAN){ const bb = knBox(k), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2];
+        const f = Math.abs(Math.log(bb[1][1]/hT)) + 0.7*Math.abs(Math.log((W/mw)/(Dd/md))) + 0.3*Math.abs(Math.log(W*Dd/(mw*md))) + hshB(ob.cx, ob.cz, k.length)*0.15; if (f < best){ best = f; key = k; } }
+      const q = keepOff(ob.cx, ob.cz, rot, W*k0/2, Dd*k0/2, 0.8), bb = knBox(key);
+      const top = putModel(key, {cx: q.cx, cz: q.cz}, W*k0*q.k, Dd*k0*q.k, rot, yb, Math.max(hT, bb[1][1]*0.75), pick(r, ['#ffffff','#ffffff','#f7f3ee','#eef1f4']));
+      addPoly(p, top); mpoly('#d9d4ca', p); if (mk){ mk.top = top; mk.yb = yb; } if (DOOR_OK(kind, area)) doorBlds.push({kind, area, cx: q.cx, cz: q.cz, rot, hw: W*k0/2, hd: Dd*k0/2, pp: p});
+      blds.push({cx: ob.cx, cz: ob.cz, h: top}); continue; }
     const wk = kind === 'school' || kind === 'hospital' ? 'school' : kind === 'factory' || kind === 'shed' ? 'factory' : kind === 'temple' || kind === 'shrine' ? 'temple'
       : kind === 'office' || kind === 'station' ? 'office' : kind === 'shop' || kind === 'konbini' ? (h > 12 ? 'office' : 'brick')
       : h > 24 ? 'office' : kind === 'house' && h < 9 ? 'houseWall' : 'apartment';
@@ -3992,7 +4052,9 @@ function buildOsmCity(seed){
     const wc = lin(wk === 'school' ? pick(r, ['#ffffff','#f6f1e6','#eef2ee']) : wk === 'factory' ? pick(r, ['#ffffff','#e6ecf0','#f1efe8','#dfe7ee','#d4dde4']) : wk === 'temple' ? '#ffffff' : pick(r, OSM_WALLS));
     const fh = wk === 'houseWall' ? 3 : wk === 'school' ? 3.6 : wk === 'factory' ? h : wk === 'temple' ? h : 3.2, tile = wk === 'houseWall' ? 2 : wk === 'factory' ? 4 : wk === 'temple' ? 1.5 : 4;
     const yb0 = mnE - (mxE > mnE ? 0.4 : 0), top = Math.max((mnE + mxE)/2 + (h < 30 ? h*1.2 : h), mxE + 2.4);
-    for (const ring of [p, ...holes]){ let along = 0;
+    const kitTheme = kind === 'school' || kind === 'hospital' || kind === 'station' || kind === 'factory' ? kind : null;
+    if (kitTheme && knHas('jp_kit_' + kitTheme + '_corner')) kitWalls(p, kitTheme, yb0, top);
+    for (const ring of kitTheme && knHas('jp_kit_' + kitTheme + '_corner') ? holes : [p, ...holes]){ let along = 0;
       for (let i=0;i<ring.length;i+=2){ const j = (i+2) % ring.length, ax = ring[i], az = ring[i+1], bx = ring[j], bz = ring[j+1], l = Math.hypot(bx-ax, bz-az); if (l < 0.05) continue;
         const nrm = [(bz-az)/l, 0, -(bx-ax)/l];
         const u0 = along/(tile*4), u1 = (along + l)/(tile*4);
@@ -4038,7 +4100,8 @@ function buildOsmCity(seed){
     const nearKeys = (x, z) => { const out = new Set(), ci = Math.floor(x/PG), cj = Math.floor(z/PG);
       for (let a = ci-1; a <= ci+1; a++) for (let b = cj-1; b <= cj+1; b++) for (const q of placed.get(a*65536 + b) || []) if (Math.hypot(q.x - x, q.z - z) < 15) out.add(q.key);
       return out; };
-    const fitOf = (k, W, Dd) => { const bb = knBox(k), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2]; return Math.abs(Math.log((W/mw)/(Dd/md))); };
+    // shape and size both count: houses keep their real storey height, so a small lot needs a small house, not a shrunken big one
+    const fitOf = (k, W, Dd) => { const bb = knBox(k), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2]; return Math.abs(Math.log((W/mw)/(Dd/md))) + 0.8*Math.abs(Math.log(W*Dd*1.2/(mw*md))); };
     const distCount = {}; JPD.lots = [];
     for (const b of blocks.values()){
       const bx = b.x/b.list.length, bz = b.z/b.list.length, dist = JPD.at(bx, bz), mix = JP_MIX[dist.d];
@@ -4055,31 +4118,35 @@ function buildOsmCity(seed){
         // big roads: newer boxes and small flats rather than old farmhouses
         if (gap0 && gap0.d < 6 && gap0.w >= 8 && dist.d !== 'rural' && JP_LIN[lin] === 'kawara' && hsh(ob.cx, ob.cz, 5) < 0.5) lin = 3;
         // which model of the family fits the lot best (not the one next door)
-        const keys = JPK[JP_LIN[lin]], nk = nearKeys(ob.cx, ob.cz);
+        const keys = L.area < 28 && knHas('jp_prop_koya') ? ['jp_prop_koya', 'jp_prop_monooki'].filter(knHas) : JPK[JP_LIN[lin]], nk = nearKeys(ob.cx, ob.cz);
         let key = null, best = 1e9;
         for (const k of keys){ let f = fitOf(k, W, Dd); if (nk.has(k)) f += 0.35; if (k === estateKey) f -= 0.3; f += hsh(ob.cx, ob.cz, 6 + keys.indexOf(k))*0.12; if (f < best){ best = f; key = k; } }
         // a lot that suits none of the family: try the whole mix
-        if (best > 0.7) for (let li=0; li<JP_LIN.length; li++){ if (!mix[li] || (L.row && (li === 2 || li === 3))) continue; for (const k of JPK[JP_LIN[li]]){ const f = fitOf(k, W, Dd) + (nk.has(k) ? 0.35 : 0) + 0.25; if (f < best){ best = f; key = k; lin = li; } } }
+        if (best > 1.6 && L.area >= 28) for (let li=0; li<JP_LIN.length; li++){ if (!mix[li] || (L.row && (li === 2 || li === 3))) continue; for (const k of JPK[JP_LIN[li]]){ const f = fitOf(k, W, Dd) + (nk.has(k) ? 0.35 : 0) + 0.25; if (f < best){ best = f; key = k; lin = li; } } }
         // old quarters and cut rows: only tile greys and browns (blue / green roofs look out of place there)
         const pals = JP_PAL[JP_LIN[lin]], calm = L.row || dist.d === 'old', okP = pals.map((q, i) => i).filter(i => !calm || (pals[i] ? !/^#(4a78b0|5d6e57)$/.test(pals[i][1]) : key !== 'jp_showa_a'));
-        const pi = okP[(hsh(ob.cx, ob.cz, 9)*okP.length)|0], tk = pals[pi] ? key + '#' + pi : key;
+        const pi = okP[(hsh(ob.cx, ob.cz, 9)*okP.length)|0], tk = key;
         const bb = knBox(key), mw = bb[1][0]-bb[0][0], md = bb[1][2]-bb[0][2];
-        let s = Math.min(W/mw, Dd/md)*(L.row ? 1.0 : 1.1), cx = ob.cx, cz = ob.cz;
+        // stretch width and depth to the lot (within limits), never the height
+        const f0 = L.row ? 1.0 : 1.1; let sx = clamp(W*f0/mw, 0.72, 1.3), sz = clamp(Dd*f0/md, 0.72, 1.3), cx = ob.cx, cz = ob.cz;
         // keep off the road: push the house back by what pokes into the street, then shrink if both sides are roads
         const c = Math.cos(rot), sn = Math.sin(rot);
-        { const q = keepOff(cx, cz, rot, mw*s/2, md*s/2); cx = q.cx; cz = q.cz; s *= q.k; }
-        const T = KB.types[tk] || (KB.types[tk] = {key: tk, base: key, pal: pals[pi] || null, list: []});
+        { const q = keepOff(cx, cz, rot, mw*sx/2, md*sz/2); cx = q.cx; cz = q.cz; sx *= q.k; sz *= q.k; }
+        const T = KB.types[tk] || (KB.types[tk] = {key: tk, base: key, jp: KN.idx[key].parts.roof ? 1 : 0, list: []}), pal = /^jp_prop/.test(key) ? null : pals[pi] || null;
         const bcx = (bb[0][0]+bb[1][0])/2, bcz = (bb[0][2]+bb[1][2])/2;
-        const inst = {x: cx - (bcx*c + bcz*sn)*s, z: cz - (-bcx*sn + bcz*c)*s, rot, s, y: L.yb, tint: pick(r, ['#ffffff', '#ffffff', '#fbf8f3', '#f6f8fa']), T, near: false};
+        const inst = {x: cx - (bcx*sx*c + bcz*sz*sn), z: cz - (-bcx*sx*sn + bcz*sz*c), rot, s: (sx + sz)/2, sv: [sx, 1, sz], pal, y: L.yb, tint: pick(r, ['#ffffff', '#ffffff', '#fbf8f3', '#f6f8fa']), T, near: false};
         T.list.push(inst); KB.all.push(inst);
         { const q = placed.get(pk(cx, cz)) || []; q.push({x: cx, z: cz, key}); placed.set(pk(cx, cz), q); }
         distCount[dist.d] = (distCount[dist.d] || 0) + 1; JPD.lots.push({x: cx, z: cz, d: dist.d, lin: JP_LIN[lin], key, blk: bx*1e3 + bz});
-        addPoly(L.p, L.yb + bb[1][1]*s); mpoly('#e8e1d4', L.p);
-        if (DOOR_OK(L.kind, L.area)) doorBlds.push({kind: L.kind, area: L.area, cx, cz, rot, hw: mw*s/2, hd: md*s/2, pp: L.p});
+        addPoly(L.p, L.yb + bb[1][1]); mpoly('#e8e1d4', L.p);
+        if (DOOR_OK(L.kind, L.area)) doorBlds.push({kind: L.kind, area: L.area, cx, cz, rot, hw: mw*sx/2, hd: md*sz/2, pp: L.p});
       }
     }
     OSM.jp = {dist: distCount, blocks: blocks.size, lots: jpLots.length}; OSM.jpd = JPD;
   }
+  for (const key in KIT){ const L = KIT[key], m = new THREE.InstancedMesh(knModel(key), KB_MAT, L.length);
+    L.forEach((M, i) => m.setMatrixAt(i, M)); m.castShadow = !isTouch; m.receiveShadow = true; group.add(m); }
+  OSM.kit = Object.fromEntries(Object.entries(KIT).map(([k, v]) => [k, v.length]));
   OSM.kinds = kindCount;
   for (const k in walls) for (const m of accChunks(walls[k], M[k], true)) group.add(m);
   for (const m of accChunks(hips, M.hipRoof, true)) group.add(m);
@@ -4845,11 +4912,15 @@ function buildOsmCity(seed){
     for (const f of [farW, farR, farGW, farGR]){ f.frustumCulled = false; f.receiveShadow = true; }
     const tc = new THREE.Color(); let n = 0;
     for (const key in KB.types){ const T = KB.types[key], bb = knBox(T.base || key), flat = kbFlat(T.base || key);
-      const geo = T.pal ? knRepaint(T.base, T.pal[0], T.pal[1]) : knModel(key), st = Object.assign({}, kbStats(key, geo));
+      const J = T.jp ? (knJpCache[T.base] || (knJpCache[T.base] = knJpGeo(T.base))) : null;
+      const geo = J ? J.geo.clone() : T.pal ? knRepaint(T.base, T.pal[0], T.pal[1]) : knModel(key), st = Object.assign({}, kbStats(key, geo));
+      const inv = c => new THREE.Color(1/Math.max(1e-4, c.r), 1/Math.max(1e-4, c.g), 1/Math.max(1e-4, c.b));
+      if (J){ geo.setAttribute('iroof', new THREE.InstancedBufferAttribute(new Float32Array(T.list.length*3).fill(1), 3));
+        for (const it of T.list){ it.wf = it.pal ? col(it.pal[0]).multiply(inv(J.wall)) : new THREE.Color(1,1,1); it.rf = it.pal ? col(it.pal[1]).multiply(inv(J.roof)) : new THREE.Color(1,1,1); } }
       // Japanese houses: the far box takes the real wall / roof part colours (the plain stats pick up the pale foundation and paving)
       if (T.base && KN.idx[T.base].parts.roof){ const avg = pk => { const a = knPart(T.base, pk).attributes.color.array; let r = 0, g = 0, b = 0; for (let i=0;i<a.length;i+=3){ r += a[i]; g += a[i+1]; b += a[i+2]; } const n = a.length/3 || 1; return new THREE.Color(r/n, g/n, b/n); };
         st.wall = T.pal ? col(T.pal[0]) : avg('wall'); st.roof = T.pal ? col(T.pal[1]) : avg('roof'); st.wall.multiplyScalar(0.92); if (st.wall.r + st.wall.g + st.wall.b < 0.25) st.wall.lerp(new THREE.Color(0.16, 0.16, 0.17), 0.6); }
-      const near = new THREE.InstancedMesh(geo, KB_MAT, T.list.length); near.count = 0; near.frustumCulled = false; near.castShadow = !isTouch; near.receiveShadow = true;
+      const near = new THREE.InstancedMesh(geo, J ? kbMatJp() : KB_MAT, T.list.length); near.count = 0; if (J) near.setColorAt(0, new THREE.Color(1,1,1)); near.frustumCulled = false; near.castShadow = !isTouch; near.receiveShadow = true;
       T.near = near; group.add(near); kb.types.push(T);
       const bcx = (bb[0][0]+bb[1][0])/2, bcz = (bb[0][2]+bb[1][2])/2;
       for (const it of T.list){
@@ -4864,8 +4935,8 @@ function buildOsmCity(seed){
           dummy.rotation.set(0, it.rot + (turn ? Math.PI/2 : 0), 0); dummy.scale.set(turn ? Dd : W, bb[1][1]*sv[1]*0.98, turn ? W : Dd); dummy.updateMatrix();
           const g = dummy.matrix.clone(); it.fmA = [KB_ZERO, KB_ZERO, g, g]; }
         [farW, farR, farGW, farGR].forEach((f, fi) => f.setMatrixAt(n, it.fmA[fi]));
-        for (const f of [farW, farGW]) f.setColorAt(n, tc.copy(st.wall).multiply(it.tc));
-        for (const f of [farR, farGR]) f.setColorAt(n, tc.copy(st.roof).multiply(it.tc));
+        for (const f of [farW, farGW]){ if (J){ tc.copy(J.wall).multiply(it.wf).multiplyScalar(0.92); if (tc.r + tc.g + tc.b < 0.25) tc.lerp(new THREE.Color(0.16, 0.16, 0.17), 0.6); } else tc.copy(st.wall).multiply(it.tc); f.setColorAt(n, tc); }
+        for (const f of [farR, farGR]) f.setColorAt(n, J ? tc.copy(J.roof).multiply(it.rf) : tc.copy(st.roof).multiply(it.tc));
         n++;
       }
     }
