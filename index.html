@@ -874,6 +874,12 @@ function knProps(PROPS){
   add('palmB', T('nat_tree_palmBend', 8.0, 'palm'));
   Object.assign(TREE_VAR, {broad:['broad','broadB','broadC','broad','broadB','fall'], round:['round','round','fallB'], conifer:['conifer','coniferB'], palm:['palm','palm','palmB']});
   for (const k in TREE_VAR) TREE_VAR[k] = TREE_VAR[k].filter(v => PROPS[v]);
+  // Japanese street furniture (jp_prop_*, real size): poles keep their wire height, the rest keep the old one's collision size
+  const J = (key, base, h) => knHas(key) ? T(key, h || knBox(key)[1][1], base) : null;
+  add('denchu', J('jp_prop_denchu', 'denchu', 9.8)); add('lamp', J('jp_prop_gaito', 'lamp')); add('mirror', J('jp_prop_mirror', 'mirror'));
+  add('vending', J('jp_prop_jihanki', 'vending')); add('bench', J('jp_prop_bench', 'bench')); add('busstop', J('jp_prop_busshelter', 'busstop'));
+  add('post', J('jp_prop_post', 'post')); add('slide', J('jp_prop_suberidai', 'slide'));
+  add('jizo', J('jp_prop_jizo', 'post')); add('hokora', J('jp_prop_hokora', 'vending'));
   // parked cars: only the body paint takes the per-instance colour
   if (knHas('car_sedan')){
     PROP_MAT_PAINT = PROP_MAT.clone();
@@ -4027,6 +4033,15 @@ function buildOsmCity(seed){
       const top = putModel(f.key, {cx: q.cx, cz: q.cz}, W*k0*q.k, Dd*k0*q.k, rot, yb, hT, pick(r, ['#ffffff','#f2f2f2','#e8eef4','#f4efe6']));
       addPoly(p, top); mpoly('#cfd3d6', p); if (DOOR_OK(kind, area)) doorBlds.push({kind, area, cx:ob.cx, cz:ob.cz, rot, hw:W/2, hd:Dd/2, pp:p}); blds.push({cx: ob.cx, cz: ob.cz, h: top}); continue;
     }
+    // temples and shrines: the hall model (shrine hall / temple main hall / bell tower / pagoda), the whole model scaled to the outline, kept off the road
+    if ((kind === 'temple' || kind === 'shrine') && !holes.length && rectish && aspect < 1.9 && area >= 16 && area < 4000 && knHas('jp_temple_hondo')){
+      const tg = w.t || '';
+      const key = /pagoda/.test(tg) ? (area > 50 ? 'jp_temple_pagoda' : 'jp_temple_pagoda3') : kind === 'shrine' ? 'jp_shrine_haiden'
+        : area < 36 && aspect < 1.4 ? 'jp_temple_shoro' : area < 130 ? 'jp_shrine_haiden' : 'jp_temple_hondo';
+      if (knHas(key)){ const k0 = Math.sqrt(Math.min(1, area/(W*Dd))), q = keepOff(ob.cx, ob.cz, rot, W*k0/2, Dd*k0/2, 0.8), bb = knBox(key);
+        const sx = W*k0*q.k/(bb[1][0]-bb[0][0]), sz = Dd*k0*q.k/(bb[1][2]-bb[0][2]), sh = clamp(Math.sqrt(sx*sz), 0.55, 1.5);
+        const top = putModel(key, {cx: q.cx, cz: q.cz}, W*k0*q.k, Dd*k0*q.k, rot, yb, bb[1][1]*sh, '#ffffff');
+        addPoly(p, top); mpoly('#d8d0bf', p); if (mk){ mk.top = top; mk.yb = yb; } blds.push({cx: ob.cx, cz: ob.cz, h: top}); continue; } }
     // everything else: the real footprint pushed up, with a look for what it is
     let h = w.h || (kind === 'school' ? (area > 900 ? 13 : 9.5) : kind === 'hospital' ? (area > 1500 ? 18 : 12) : kind === 'factory' ? clamp(6 + Math.sqrt(area)*0.06, 6, 13)
       : kind === 'temple' ? (area > 120 ? 5 : 3.6) : kind === 'shrine' ? 3.4 : kind === 'shed' ? 3.2 : kind === 'shop' || kind === 'konbini' ? (area < 400 ? 5.5 : 8)
@@ -4277,7 +4292,9 @@ function buildOsmCity(seed){
         const x0 = x - ux, z0 = z - uz, x1 = x + ux, z1 = z + uz;
         const y0 = rd.bd ? deckY(rd, s - 1) : osmElev(x0, z0), y1 = rd.bd ? deckY(rd, s + 1) : osmElev(x1, z1);
         rails.push(spanAt(x0, z0, x1, z1, y0, y1)); }); }
-    makeInst(mergeColored([gBx(0.06,0.3,2.02,0,0.62,0,'#f4f3ee'), gBx(0.07,0.06,2.02,0,0.5,0,'#d6d5cf'), gCy(0.045,0.045,0.8,6,0,0.4,0,'#c9c9c3')]), rails);
+    // a 2 m Japanese fence piece (jp_prop_seg_*, built along x) turned to run along z
+    const seg2 = key => { if (!knHas(key)) return null; const g = knModel(key), bb = knBox(key); g.rotateY(Math.PI/2); g.scale(1, 1, 2/(bb[1][0]-bb[0][0])); return g; };
+    makeInst(seg2('jp_prop_seg_guard') || mergeColored([gBx(0.06,0.3,2.02,0,0.62,0,'#f4f3ee'), gBx(0.07,0.06,2.02,0,0.5,0,'#d6d5cf'), gCy(0.045,0.045,0.8,6,0,0.4,0,'#c9c9c3')]), rails);
 
     // block walls in front of houses on the small streets, with gaps for gates
     const walls = [], WMAX = isTouch ? 4000 : 11000;
@@ -4288,7 +4305,7 @@ function buildOsmCity(seed){
         if (blockedAt(x, z, 0.15) || !blockedAt(x + nx*3.2, z + nz*3.2, 2.4)) return;
         const x0 = x - ux, z0 = z - uz, x1 = x + ux, z1 = z + uz;
         walls.push(spanAt(x0, z0, x1, z1, osmElev(x0, z0), osmElev(x1, z1))); }); }
-    makeInst(mergeColored([gBx(0.15,1.15,2.0,0,0.575,0,'#bdb8ad'), gBx(0.2,0.07,2.02,0,1.18,0,'#a29e94'), gBx(0.152,0.03,2.0,0,0.38,0,'#aaa69c'), gBx(0.152,0.03,2.0,0,0.76,0,'#aaa69c')]), walls);
+    makeInst(seg2('jp_prop_seg_block') || mergeColored([gBx(0.15,1.15,2.0,0,0.575,0,'#bdb8ad'), gBx(0.2,0.07,2.02,0,1.18,0,'#a29e94'), gBx(0.152,0.03,2.0,0,0.38,0,'#aaa69c'), gBx(0.152,0.03,2.0,0,0.76,0,'#aaa69c')]), walls);
 
     // curve mirrors on the corners of small crossroads and T-junctions
     for (const j of juncs){ if (j.w > 7.5 || j.dirs.length < 3 || SR() < 0.45 || !inBoard(j.x, j.z)) continue;
@@ -4298,6 +4315,14 @@ function buildOsmCity(seed){
       const a = ds[best] + gap/2, rr = j.w/2 + 1.6, x = j.x + Math.sin(a)*rr*1.3, z = j.z + Math.cos(a)*rr*1.3;
       if (blockedAt(x, z, 0.3) || (roadAt(x, z, 1.2))) continue;
       addProp('mirror', x, z, Math.atan2(j.x - x, j.z - z), 1); }
+
+    // a little roadside shrine or a jizō on some corners of the narrow lanes in old quarters and farm villages
+    if (PROPS.jizo && JPD.at){ let nJ = 0;
+      for (const j of juncs){ if (nJ >= 40 || j.w > 6.5 || j.dirs.length < 3 || !inBoard(j.x, j.z)) continue;
+        const d = JPD.at(j.x, j.z).d; if (!(d === 'old' || d === 'rural') || SR() > 0.16) continue;
+        const a = Math.atan2(j.dirs[0][0], j.dirs[0][1]) + Math.PI/4 + (SR() < 0.5 ? 0 : Math.PI/2), rr = j.w/2 + 1.4, x = j.x + Math.sin(a)*rr*1.4, z = j.z + Math.cos(a)*rr*1.4;
+        if (blockedAt(x, z, 0.6) || roadAt(x, z, 1.0)) continue;
+        addProp(SR() < 0.5 && PROPS.hokora ? 'hokora' : 'jizo', x, z, Math.atan2(j.x - x, j.z - z), 1); nJ++; } }
 
     // wires between neighbouring utility poles
     const poles = props.denchu || [];
@@ -4480,13 +4505,17 @@ function buildOsmCity(seed){
     const toriiGeo = (s) => mergeColored([gCy(0.17*s, 0.19*s, 3.9*s, 10, -1.55*s, 1.95*s, 0, RED), gCy(0.17*s, 0.19*s, 3.9*s, 10, 1.55*s, 1.95*s, 0, RED),
       gBx(4.4*s, 0.26*s, 0.36*s, 0, 4.0*s, 0, BLK), gBx(4.0*s, 0.24*s, 0.3*s, 0, 3.72*s, 0, RED), gBx(3.6*s, 0.18*s, 0.2*s, 0, 3.2*s, 0, RED), gBx(0.18*s, 0.55*s, 0.16*s, 0, 3.45*s, 0, RED),
       gBx(0.5*s, 0.2*s, 0.5*s, -1.55*s, 0.1*s, 0, BLK), gBx(0.5*s, 0.2*s, 0.5*s, 1.55*s, 0.1*s, 0, BLK)]);
+    // the Japanese torii / temple gate models when they are loaded (torii scaled so its posts stand 3.5 m apart)
+    const TORII_JP = knHas('jp_shrine_torii') ? [0.7, 0.875].map(k => knModel('jp_shrine_torii', {sx: k})) : null;
+    const GATE_JP = knHas('jp_temple_sanmon') ? knModel('jp_temple_sanmon', {sx: 0.75}) : null;
     const shrines = markBlds.filter(q => q.kind === 'shrine'), temples = markBlds.filter(q => q.kind === 'temple');
     // a shrine on the map with no building drawn: use the point
     for (const po of pois) if (po.ic === '⛩' && !near(po.x, po.z, shrines, 40)) shrines.push({kind:'shrine', ob:{cx:po.x, cz:po.z}, W:4, Dd:4, rot:0, yb:osmElev(po.x, po.z)});
     let nT = 0;
     for (const b of shrines){ if (nT >= 40) break; const g = gateFor(b, 0.6); if (!g || blockedAt(g.x, g.z, 1.2)) continue; nT++;
-      const s = b.W*b.Dd > 150 ? 1.25 : 1; putMesh(toriiGeo(s), g.x, osmElev(g.x, g.z), g.z, g.rot, true); MPOS.push(['torii', g.x, g.z, g.rot]);
-      for (const sd of [-1, 1]){ const px = g.x + g.uz*sd*1.55*s, pz = g.z - g.ux*sd*1.55*s; grid.add({t:1, x:px, z:pz, r:0.25*s, minx:px-0.3, maxx:px+0.3, minz:pz-0.3, maxz:pz+0.3, h:osmElev(px, pz) + 4}); }
+      const s = b.W*b.Dd > 150 ? 1.25 : 1; putMesh(TORII_JP ? TORII_JP[s > 1 ? 1 : 0] : toriiGeo(s), g.x, osmElev(g.x, g.z), g.z, g.rot, true); MPOS.push(['torii', g.x, g.z, g.rot]);
+      const px0 = TORII_JP ? 1.75 : 1.55;
+      for (const sd of [-1, 1]){ const px = g.x + g.uz*sd*px0*s, pz = g.z - g.ux*sd*px0*s; grid.add({t:1, x:px, z:pz, r:0.25*s, minx:px-0.3, maxx:px+0.3, minz:pz-0.3, maxz:pz+0.3, h:osmElev(px, pz) + 4}); }
       const ex = b.ob.cx - g.ux*(b.Dd/2 + 0.5), ez = b.ob.cz - g.uz*(b.Dd/2 + 0.5); ribbon(path, [g.x - g.ux*1, g.z - g.uz*1, ex, ez], 2.2, -0.12, GRAVEL, 4, false); }
     // temples: a roofed gate (山門)
     const gateGeo = mergeColored([...[-1.6, 1.6].flatMap(x => [gBx(0.32, 3.4, 0.32, x, 1.7, -0.9, '#6b4a33'), gBx(0.32, 3.4, 0.32, x, 1.7, 0.9, '#6b4a33')]),
@@ -4494,8 +4523,9 @@ function buildOsmCity(seed){
     let nG = 0;
     for (const po of pois) if (po.ic === '🛕' && !near(po.x, po.z, temples, 40)) temples.push({kind:'temple', ob:{cx:po.x, cz:po.z}, W:6, Dd:6, rot:0, yb:osmElev(po.x, po.z)});
     for (const b of temples){ if (nG >= 30) break; const g = gateFor(b, 2.2); if (!g || blockedAt(g.x, g.z, 2.2)) continue; nG++;
-      putMesh(gateGeo, g.x, osmElev(g.x, g.z), g.z, g.rot, true); MPOS.push(['gate', g.x, g.z, g.rot]);
-      for (const [a, c] of [[-1.6, -0.9], [1.6, -0.9], [-1.6, 0.9], [1.6, 0.9]]){ const px = g.x + g.uz*a + g.ux*c, pz = g.z - g.ux*a + g.uz*c; grid.add({t:1, x:px, z:pz, r:0.3, minx:px-0.3, maxx:px+0.3, minz:pz-0.3, maxz:pz+0.3, h:osmElev(px, pz) + 5}); }
+      putMesh(GATE_JP || gateGeo, g.x, osmElev(g.x, g.z), g.z, g.rot, true); MPOS.push(['gate', g.x, g.z, g.rot]);
+      const gx0 = GATE_JP ? 2.0 : 1.6;
+      for (const [a, c] of [[-gx0, -0.9], [gx0, -0.9], [-gx0, 0.9], [gx0, 0.9]]){ const px = g.x + g.uz*a + g.ux*c, pz = g.z - g.ux*a + g.uz*c; grid.add({t:1, x:px, z:pz, r:0.3, minx:px-0.3, maxx:px+0.3, minz:pz-0.3, maxz:pz+0.3, h:osmElev(px, pz) + 5}); }
       const ex = b.ob.cx - g.ux*(b.Dd/2 + 0.5), ez = b.ob.cz - g.uz*(b.Dd/2 + 0.5); ribbon(path, [g.x + g.ux*1.4, g.z + g.uz*1.4, ex, ez], 2.4, -0.12, GRAVEL, 4, false); }
 
     // 3) schools: a sandy ground in the grounds, goals at its ends, and the school's name by the gate
@@ -4571,11 +4601,11 @@ function buildOsmCity(seed){
       for (const b of shrines.slice(0, 60)){ const f = facing(b, 0.6), e = ext(b, -f.ux, -f.uz), fx = b.ob.cx - f.ux*e, fz = b.ob.cz - f.uz*e;
         const s = {type:'shrine', n: nameNear(b.ob.cx, b.ob.cz, '⛩', 70) || 'じんじゃ', x:fx - f.ux*1.6, z:fz - f.uz*1.6, fx:b.ob.cx, fz:b.ob.cz, r:Math.max(7, e + 4)};
         const px = fx - f.ux*0.95, pz = fz - f.uz*0.95;
-        if (!blockedAt(px, pz, 0.7)){ addProp(s, bellGeo, ropeGeo, 2.66, px, pz, Math.atan2(-f.ux, -f.uz), 0.45); s.fx = px; s.fz = pz; s.x = px - f.ux*1.5; s.z = pz - f.uz*1.5; }
+        if (!blockedAt(px, pz, 0.7) && !roadAt(px, pz, 1.0)){ addProp(s, bellGeo, ropeGeo, 2.66, px, pz, Math.atan2(-f.ux, -f.uz), 0.45); s.fx = px; s.fz = pz; s.x = px - f.ux*1.5; s.z = pz - f.uz*1.5; }
         spots.push(s); }
       for (const b of temples.slice(0, 40)){ const f = facing(b, 2.2), e = ext(b, -f.ux, -f.uz), fx = b.ob.cx - f.ux*e, fz = b.ob.cz - f.uz*e;
         const s = {type:'temple', n: nameNear(b.ob.cx, b.ob.cz, '🛕', 80) || 'おてら', x:fx - f.ux*2, z:fz - f.uz*2, fx:b.ob.cx, fz:b.ob.cz, r:Math.max(8, e + 5)};
-        for (const sd of [1, -1]){ const px = fx - f.ux*3.2 + f.uz*sd*4.2, pz = fz - f.uz*3.2 - f.ux*sd*4.2; if (blockedAt(px, pz, 1.7)) continue;
+        for (const sd of [1, -1]){ const px = fx - f.ux*3.2 + f.uz*sd*4.2, pz = fz - f.uz*3.2 - f.ux*sd*4.2; if (blockedAt(px, pz, 1.7) || roadAt(px, pz, 2.2)) continue;
           const base = addProp(s, kaneGeo, bellBody, 2.95, px, pz, Math.atan2(-f.ux, -f.uz), 1.2);
           const beam = new THREE.Mesh(beamGeo, PROPM); beam.position.set(0.7, 1.5, 0); base.add(beam);
           s.fx = px; s.fz = pz; s.x = px; s.z = pz; s.r = 5.5; break; }
@@ -4684,9 +4714,13 @@ function buildOsmCity(seed){
     const plain = new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.85});
     inst(new THREE.BoxGeometry(0.34, 0.3, 1).translate(0, 0.15, 0), rows, plain, false, (s, q) => s.set(1, 1, q[5]));
     const gh = new THREE.CylinderGeometry(2.8, 2.8, 1, 14, 1, false); gh.rotateX(Math.PI/2);
-    inst(gh, GH, new THREE.MeshStandardMaterial({color:'#eef4f3', roughness:0.25, metalness:0.05, transparent:true, opacity:0.78}), true, (s, q) => s.set(1, 0.95, q[5]));
     const shedMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.8});
-    inst(mergeColored([gBx(3.6, 2.4, 3.8, 0, 1.2, 0, '#d8d2c4'), gBx(4.1, 0.16, 4.3, 0, 2.55, 0, '#ffffff'), gBx(1.4, 1.9, 0.05, 0.6, 0.95, 1.92, '#5a5550')]), sheds, shedMat, true, (s) => s.set(1, 1, 1));
+    // the Japanese greenhouse (unit length, along z) and farm shed models when they are loaded
+    if (knHas('jp_prop_vinyl')){ const g = knModel('jp_prop_vinyl'), bb = knBox('jp_prop_vinyl'); g.rotateY(Math.PI/2); g.scale(5.6/(bb[1][2]-bb[0][2]), 1, 1/(bb[1][0]-bb[0][0]));
+      inst(g, GH, new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.3, metalness:0.05, transparent:true, opacity:0.85}), true, (s, q) => s.set(1, 1, q[5])); }
+    else inst(gh, GH, new THREE.MeshStandardMaterial({color:'#eef4f3', roughness:0.25, metalness:0.05, transparent:true, opacity:0.78}), true, (s, q) => s.set(1, 0.95, q[5]));
+    if (knHas('jp_prop_koya')){ for (const q of sheds) q[6] = pick(FR, ['#ffffff', '#ffffff', '#f3e6da', '#e6edf3']); inst(knModel('jp_prop_koya'), sheds, shedMat, true, (s) => s.set(1, 1, 1)); }
+    else inst(mergeColored([gBx(3.6, 2.4, 3.8, 0, 1.2, 0, '#d8d2c4'), gBx(4.1, 0.16, 4.3, 0, 2.55, 0, '#ffffff'), gBx(1.4, 1.9, 0.05, 0.6, 0.95, 1.92, '#5a5550')]), sheds, shedMat, true, (s) => s.set(1, 1, 1));
     window.__farm = {row0: rows.length ? [rows[(rows.length/2)|0][0], rows[(rows.length/2)|0][2]] : null, rows: rows.length, plots: nPlot, greenhouses: GH.length, sheds: sheds.length, ang};
   } catch (err){ console.warn('farm', err); }
   /* ---- things to knock over (cones, bins, boxes, bicycles), puddles, and a map of what the ground is made of ---- */
