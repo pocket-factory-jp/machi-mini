@@ -871,6 +871,18 @@ const KB_BOX = (() => { const b = new THREE.BoxGeometry(1,1,1); b.translate(0,0.
   walls.setIndex([...idx.slice(0,12), ...idx.slice(24,36)]); roof.setIndex([...idx.slice(12,18)]);
   return {walls, roof}; })();
 const KB_ZERO = new THREE.Matrix4().makeScale(0,0,0);
+// far houses with a pitched roof (unit size, ridge along x): walls up to the eaves plus the two gable ends, and the two roof slopes
+const KB_GABLE = (() => { const E = 0.6, tri = (arr, ...v) => arr.push(...v.flat());
+  const w = [], r = [];
+  const q = (arr, a, b, c, d) => { tri(arr, a, b, c); tri(arr, a, c, d); };
+  q(w, [-.5,0,.5], [.5,0,.5], [.5,E,.5], [-.5,E,.5]); q(w, [.5,0,-.5], [-.5,0,-.5], [-.5,E,-.5], [.5,E,-.5]);
+  q(w, [.5,0,.5], [.5,0,-.5], [.5,E,-.5], [.5,E,.5]); q(w, [-.5,0,-.5], [-.5,0,.5], [-.5,E,.5], [-.5,E,-.5]);
+  tri(w, [.5,E,.5], [.5,E,-.5], [.5,1,0]); tri(w, [-.5,E,-.5], [-.5,E,.5], [-.5,1,0]);
+  q(r, [-.53,E-0.04,.56], [.53,E-0.04,.56], [.53,1,0], [-.53,1,0]); q(r, [.53,E-0.04,-.56], [-.53,E-0.04,-.56], [-.53,1,0], [.53,1,0]);
+  const mk = a => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.computeVertexNormals(); return g; };
+  return {walls: mk(w), roof: mk(r)}; })();
+// flat-topped far boxes for modern houses, flats, shops and works; everything else gets the pitched roof
+const kbFlat = k => /^(jp_modern|jp_machiya_c|jp_shop|jp_mansion|jp_danchi|com_|ind_)/.test(k);
 const kbStatCache = {};
 function kbStats(key, geo){
   if (kbStatCache[key]) return kbStatCache[key];
@@ -889,7 +901,7 @@ function kbUpdate(force){
   for (const it of kb.all){
     const dx = it.x - car.x, dz = it.z - car.z, nr = dx*dx + dz*dz < R2;
     if (nr){ const T = it.T; T.near.setMatrixAt(T.n, it.m); T.near.setColorAt(T.n, it.tc); T.n++; }
-    if (nr !== it.near){ it.near = nr; for (const f of kb.far) f.setMatrixAt(it.i, nr ? KB_ZERO : it.fm); dirty = true; }
+    if (nr !== it.near){ it.near = nr; kb.far.forEach((f, fi) => f.setMatrixAt(it.i, nr ? KB_ZERO : it.fmA ? it.fmA[fi] : it.fm)); dirty = true; }
   }
   for (const T of kb.types){ T.near.count = T.n; T.near.instanceMatrix.needsUpdate = true; if (T.near.instanceColor) T.near.instanceColor.needsUpdate = true; }
   if (dirty) for (const f of kb.far) f.instanceMatrix.needsUpdate = true;
@@ -3847,7 +3859,7 @@ function buildOsmCity(seed){
     kawara: [null, ['#ebe4d3', '#5e656e'], ['#d9cdb6', '#7a838d'], ['#f2eee3', '#4f555c']],
     showa: [null, ['#efe6d0', '#4a78b0'], ['#e6dccb', '#86624d'], ['#ece6d8', '#5d6e57'], ['#e8e0cf', '#5a5f66'], ['#f1e9d6', '#7c4d3f']],
     maker: [null, ['#f1efe8', '#45484d'], ['#d9cfc0', '#5f656c'], ['#c9d3da', '#3f4247'], ['#e8dcc6', '#77604f'], ['#ddd6ca', '#2f3236']],
-    modern: [null, ['#f4f3ee', '#d9d8d2'], ['#3b3f45', '#34373c'], ['#c8c2b6', '#4a4c50'], ['#9a8d7b', '#3a3b3e']],
+    modern: [null, ['#f4f3ee', '#d9d8d2'], ['#f1efe9', '#5a5d61'], ['#c8c2b6', '#4a4c50'], ['#e4ddd0', '#3a3b3e'], ['#d6d9dc', '#45484c']],
     machiya: [null, ['#5a4636', '#5e656e'], ['#efe6d6', '#7a838d']] };
   const JPD = { cell: 100, cells: new Map() };
   if (JP_ON){
@@ -4814,11 +4826,15 @@ function buildOsmCity(seed){
   // Kenney houses: full model near the car, a box far away (same as the made-up towns)
   const kb = {types:[], all:KB.all, far:null, lx:1e9, lz:1e9};
   if (KB.all.length){
-    const farW = new THREE.InstancedMesh(KB_BOX.walls, KB_FARMAT, KB.all.length), farR = new THREE.InstancedMesh(KB_BOX.roof, KB_FARMAT, KB.all.length);
-    farW.frustumCulled = farR.frustumCulled = false; farW.receiveShadow = farR.receiveShadow = true;
+    const NN = KB.all.length, farW = new THREE.InstancedMesh(KB_BOX.walls, KB_FARMAT, NN), farR = new THREE.InstancedMesh(KB_BOX.roof, KB_FARMAT, NN),
+      farGW = new THREE.InstancedMesh(KB_GABLE.walls, KB_FARMAT, NN), farGR = new THREE.InstancedMesh(KB_GABLE.roof, KB_FARMAT, NN);
+    for (const f of [farW, farR, farGW, farGR]){ f.frustumCulled = false; f.receiveShadow = true; }
     const tc = new THREE.Color(); let n = 0;
-    for (const key in KB.types){ const T = KB.types[key], bb = knBox(T.base || key);
-      const geo = T.pal ? knRepaint(T.base, T.pal[0], T.pal[1]) : knModel(key), st = kbStats(key, geo);
+    for (const key in KB.types){ const T = KB.types[key], bb = knBox(T.base || key), flat = kbFlat(T.base || key);
+      const geo = T.pal ? knRepaint(T.base, T.pal[0], T.pal[1]) : knModel(key), st = Object.assign({}, kbStats(key, geo));
+      // Japanese houses: the far box takes the real wall / roof part colours (the plain stats pick up the pale foundation and paving)
+      if (T.base && KN.idx[T.base].parts.roof){ const avg = pk => { const a = knPart(T.base, pk).attributes.color.array; let r = 0, g = 0, b = 0; for (let i=0;i<a.length;i+=3){ r += a[i]; g += a[i+1]; b += a[i+2]; } const n = a.length/3 || 1; return new THREE.Color(r/n, g/n, b/n); };
+        st.wall = T.pal ? col(T.pal[0]) : avg('wall'); st.roof = T.pal ? col(T.pal[1]) : avg('roof'); st.wall.multiplyScalar(0.92); if (st.wall.r + st.wall.g + st.wall.b < 0.25) st.wall.lerp(new THREE.Color(0.16, 0.16, 0.17), 0.6); }
       const near = new THREE.InstancedMesh(geo, KB_MAT, T.list.length); near.count = 0; near.frustumCulled = false; near.castShadow = !isTouch; near.receiveShadow = true;
       T.near = near; group.add(near); kb.types.push(T);
       const bcx = (bb[0][0]+bb[1][0])/2, bcz = (bb[0][2]+bb[1][2])/2;
@@ -4828,12 +4844,18 @@ function buildOsmCity(seed){
         { const sv = it.sv || [it.s, it.s, it.s]; dummy.position.set(it.x + (bcx*sv[0]*c + bcz*sv[2]*sn), it.y, it.z + (-bcx*sv[0]*sn + bcz*sv[2]*c)); }
         { const sv = it.sv || [it.s, it.s, it.s]; dummy.scale.set((bb[1][0]-bb[0][0])*sv[0]*0.97, bb[1][1]*sv[1]*0.98, (bb[1][2]-bb[0][2])*sv[2]*0.97); } dummy.updateMatrix(); it.fm = dummy.matrix.clone();
         it.i = n; it.tc = new THREE.Color(it.tint);
-        farW.setMatrixAt(n, it.fm); farR.setMatrixAt(n, it.fm);
-        farW.setColorAt(n, tc.copy(st.wall).multiply(it.tc)); farR.setColorAt(n, tc.copy(st.roof).multiply(it.tc));
+        if (flat) it.fmA = [it.fm, it.fm, KB_ZERO, KB_ZERO];
+        else { // ridge along the longer side
+          const sv = it.sv || [it.s, it.s, it.s], W = (bb[1][0]-bb[0][0])*sv[0]*0.97, Dd = (bb[1][2]-bb[0][2])*sv[2]*0.97, turn = Dd > W*1.05;
+          dummy.rotation.set(0, it.rot + (turn ? Math.PI/2 : 0), 0); dummy.scale.set(turn ? Dd : W, bb[1][1]*sv[1]*0.98, turn ? W : Dd); dummy.updateMatrix();
+          const g = dummy.matrix.clone(); it.fmA = [KB_ZERO, KB_ZERO, g, g]; }
+        [farW, farR, farGW, farGR].forEach((f, fi) => f.setMatrixAt(n, it.fmA[fi]));
+        for (const f of [farW, farGW]) f.setColorAt(n, tc.copy(st.wall).multiply(it.tc));
+        for (const f of [farR, farGR]) f.setColorAt(n, tc.copy(st.roof).multiply(it.tc));
         n++;
       }
     }
-    group.add(farW, farR); kb.far = [farW, farR];
+    group.add(farW, farR, farGW, farGR); kb.far = [farW, farR, farGW, farGR];
   }
   scene.add(group);
   const graph = osmBuildGraphs(roads, pathPieces, railPieces);
