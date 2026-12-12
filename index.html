@@ -716,10 +716,10 @@ function makeLayout(r){
   for (const m of medRects) paint(m.x0, m.x1, m.z0, m.z1, 1);
   return {X, Z, remV, remH, parcels, BX0, BX1, BZ0, BZ1, ras, ox, oz, w, h, RES, roadRects, medRects};
 }
-function rasterH(x, z){
+function rasterH(x, z, ref){
   const a = Math.floor((x - LY.ox)*LY.RES), b = Math.floor((z - LY.oz)*LY.RES);
   if (TBOX && (x < TBOX.ex0 || x > TBOX.ex1 || z < TBOX.ez0 || z > TBOX.ez1)) return TABLE_Y;
-  if (LY.osm) return osmGround(x, z);
+  if (LY.osm) return osmGround(x, z, ref);
   if (a < 0 || b < 0 || a >= LY.w || b >= LY.h) return CURB;
   return LY.ras[b*LY.w + a] ? CURB : 0;
 }
@@ -1452,18 +1452,31 @@ function osmElev(x, z){
   const a = h[k], b = h[k+1], c = h[k+E.nx], d = h[k+E.nx+1];
   return u > v ? a + (b-a)*u + (d-b)*v : a + (c-a)*v + (d-c)*u;
 }
-// bridges: the deck runs straight between its two ends, above the valley
-function osmBridgeH(x, z, h){
+// bridges: the deck runs straight between its two ends, above the valley.
+// ref = the height of whoever stands here (car, person); a deck far above it is a roof to drive under, not ground
+const DECK_STEP = 0.6;
+function osmBridgeH(x, z, h, ref){
   const bs = city && city.bridges; if (!bs || !bs.length) return h;
   for (const b of bs){ if (x < b.minx || x > b.maxx || z < b.minz || z > b.maxz) continue;
     const p = b.p, r2 = (b.w/2 + 0.4)*(b.w/2 + 0.4);
     for (let i=0, acc=0; i<p.length-2; i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, L2 = dx*dx + dz*dz || 1e-9, L = Math.sqrt(L2);
       const t = clamp(((x-ax)*dx + (z-az)*dz)/L2, 0, 1), qx = ax + dx*t - x, qz = az + dz*t - z;
-      if (qx*qx + qz*qz < r2){ const y = lerp(b.y0, b.y1, (acc + t*L)/b.L) + 0.22; if (y > h && y - h < 30) h = y; break; }
+      if (qx*qx + qz*qz < r2){ const y = lerp(b.y0, b.y1, (acc + t*L)/b.L) + 0.22; if (y > h && y - h < 30 && (ref == null || y <= ref + DECK_STEP)) h = y; break; }
       acc += L; } }
   return h;
 }
-function osmGround(x, z){ return OSM.elev ? osmBridgeH(x, z, osmElev(x, z) + 0.22) : 0; }
+function osmGround(x, z, ref){ return OSM.elev ? osmBridgeH(x, z, osmElev(x, z) + 0.22, ref) : 0; }
+// the lowest bridge deck overhead (above y + clear), or Infinity
+function osmDeckAbove(x, z, y, clear){
+  const bs = city && city.bridges; let best = Infinity; if (!bs || !bs.length || !OSM.elev) return best;
+  for (const b of bs){ if (x < b.minx - 1 || x > b.maxx + 1 || z < b.minz - 1 || z > b.maxz + 1) continue;
+    const p = b.p, r2 = (b.w/2 + 1)*(b.w/2 + 1);
+    for (let i=0, acc=0; i<p.length-2; i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, L2 = dx*dx + dz*dz || 1e-9, L = Math.sqrt(L2);
+      const t = clamp(((x-ax)*dx + (z-az)*dz)/L2, 0, 1), qx = ax + dx*t - x, qz = az + dz*t - z;
+      if (qx*qx + qz*qz < r2){ const yd = lerp(b.y0, b.y1, (acc + t*L)/b.L) + 0.22; if (yd > y + clear && yd < best) best = yd; break; }
+      acc += L; } }
+  return best;
+}
 // split a triangle until every edge is short, so flat things follow the ground
 function subTri(a, b, c, maxL, out, depth){
   const ab = (a[0]-b[0])**2 + (a[1]-b[1])**2, bc = (b[0]-c[0])**2 + (b[1]-c[1])**2, ca = (c[0]-a[0])**2 + (c[1]-a[1])**2, m = maxL*maxL;
@@ -1616,6 +1629,7 @@ function osmNext(at, from, car){
 }
 function osmLaneOff(w){ return w >= 6 ? Math.min(w/4, 3.2) : 0.9; }
 function osmNpcSpawn(n, near){
+  n.gy = undefined;
   const G = city.graph; if (!G || !G.carNodes.length) return false;
   for (let t=0;t<60;t++){
     const a = G.carNodes[(Math.random()*G.carNodes.length)|0], d = Math.hypot(a.x - car.x, a.z - car.z);
@@ -1660,7 +1674,7 @@ function osmNpcUpdate(n, dt){
   n.x += (px - n.x)*k; n.z += (pz - n.z)*k;
   n.h += angDiff(n.h, Math.atan2(dx, dz))*Math.min(1, dt*5);
   n.spin += n.v*dt/n.spec.wheel.r;
-  const L2 = n.spec.L*0.4, hf = groundHeight(n.x + Math.sin(n.h)*L2, n.z + Math.cos(n.h)*L2), hb = groundHeight(n.x - Math.sin(n.h)*L2, n.z - Math.cos(n.h)*L2), y = (hf + hb)/2;
+  const L2 = n.spec.L*0.4, hf = groundHeight(n.x + Math.sin(n.h)*L2, n.z + Math.cos(n.h)*L2, n.gy), hb = groundHeight(n.x - Math.sin(n.h)*L2, n.z - Math.cos(n.h)*L2, n.gy), y = (hf + hb)/2; n.gy = y;
   const o = n.o; o.root.position.set(n.x, y, n.z); o.root.rotation.set(-Math.atan2(hf - hb, L2*2), n.h, 0, 'YXZ');
   o.wheels.forEach(w => w.rotation.x = n.spin);
   o.blob.position.set(n.x, y + 0.035, n.z); o.blob.rotation.z = n.h;
@@ -3159,7 +3173,7 @@ function walkStep(dt, input){
   }
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   let nx = car.x + fx*W.v*dt, nz = car.z + fz*W.v*dt;
-  const ok = (x, z) => groundHeight(x, z) - car.y < 0.7;
+  const ok = (x, z) => groundHeight(x, z, car.y) - car.y < 0.7;
   if (!ok(nx, nz)){ if (ok(nx, car.z)) nz = car.z; else if (ok(car.x, nz)) nx = car.x; else { nx = car.x; nz = car.z; } }
   car.x = nx; car.z = nz;
   // houses, walls, trees and poles
@@ -3172,7 +3186,7 @@ function walkStep(dt, input){
   for (const pd of peds) if (pd.alive) walkPush(pd.x, pd.z, 0.62);
   { const T = city.TB; car.x = clamp(car.x, T.x0 + 1.5, T.x1 - 1.5); car.z = clamp(car.z, T.z0 + 1.5, T.z1 - 1.5); }
   // ground, and falling off a step
-  const g = groundHeight(car.x, car.z);
+  const g = groundHeight(car.x, car.z, car.y);
   if (car.y > g + 0.35 || car.vy > 0){ car.vy -= 22*dt; car.y += car.vy*dt; if (car.y <= g){ car.y = g; if (car.vy < -7) bump(2.5); car.vy = 0; } }
   else { car.y = g; car.vy = 0; }
   car.v = W.v; car.air = false; car.pitch = car.roll = 0; car.fly = false;
@@ -3862,6 +3876,18 @@ function buildOsmCity(seed){
       for (let d = Math.ceil(along/6)*6 - along; d < l - 0.5; d += 6){ const sx = ax + ux*d, sz = az + uz*d, e = Math.min(3, l - d);
         ribbon(lines, [sx, sz, sx + ux*e, sz + uz*e], 0.22, 0.035, yc, 4, false, rd.bd ? {y0: lerp(rd.bd.y0, rd.bd.y1, clamp((along + d)/rd.bd.L, 0, 1)), y1: lerp(rd.bd.y0, rd.bd.y1, clamp((along + d + e)/rd.bd.L, 0, 1)), L: e || 1} : null); }
       along += l; } }
+  // bridge decks get a concrete girder (sides and underside), so they read as a roof from the road below
+  const girder = (p, w, bd) => { const col = lin('#b9b5ad'), dark = lin('#8f8b84'), D = 0.85; let along = 0;
+    const Y = s0 => lerp(bd.y0, bd.y1, clamp(s0/bd.L, 0, 1)) + 0.2;
+    for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], bx = p[i+2], bz = p[i+3], l = Math.hypot(bx-ax, bz-az); if (l < 0.05) continue;
+      const ux = (bx-ax)/l, uz = (bz-az)/l, nx = -uz*w/2, nz = ux*w/2, ya = Y(along), yb = Y(along + l), N = [-uz, 0, ux], Ni = [uz, 0, -ux];
+      const LA = [ax+nx, ya, az+nz], LB = [bx+nx, yb, bz+nz], RA = [ax-nx, ya, az-nz], RB = [bx-nx, yb, bz-nz], dn = q => [q[0], q[1] - D, q[2]];
+      flat.face(LA, dn(LA), dn(LB), [0,0],[0,1],[1,1], col, N); flat.face(LA, dn(LB), LB, [0,0],[1,1],[1,0], col, N);
+      flat.face(RA, RB, dn(RB), [0,0],[1,0],[1,1], col, Ni); flat.face(RA, dn(RB), dn(RA), [0,0],[1,1],[0,1], col, Ni);
+      flat.face(dn(LA), dn(RA), dn(RB), [0,0],[0,1],[1,1], dark, [0,-1,0]); flat.face(dn(LA), dn(RB), dn(LB), [0,0],[1,1],[1,0], dark, [0,-1,0]);
+      along += l; } };
+  for (const rd of roads) if (rd.bd) girder(rd.p, rd.w, rd.bd);
+  for (const rp of railPieces) if (rp.bd) girder(rp.p, rp.w || 3.4, rp.bd);
   for (const [acc, mat] of [[road, OSM_MAT.road], [flat, OSM_MAT.flat], [water, OSM_MAT.water]]) for (const m of accChunks(acc, mat)) group.add(m);
   for (const kind in luAcc) for (const m of accChunks(luAcc[kind], luMat(kind))){ m.userData.lu = 1; group.add(m); }
   // grave stones
@@ -5767,8 +5793,8 @@ function mergeGeos(list){
   for (const g0 of list){ const g = g0.index ? g0.toNonIndexed() : g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor,3)); return g;
 }
-function groundHeight(x, z){
-  let h = rasterH(x, z);
+function groundHeight(x, z, ref){
+  let h = rasterH(x, z, ref);
   if (city) for (const rp of city.ramps){
     const dx = x - rp.cx, dz = z - rp.cz;
     const lx = dx*rp.c - dz*rp.s, lz = dx*rp.s + dz*rp.c;
@@ -6153,6 +6179,7 @@ function npcPlan(n){
   return true;
 }
 function npcSpawn(n, near){
+  n.gy = undefined;
   if (LY.osm) return osmNpcSpawn(n, near);
   for (let t=0;t<40;t++){
     const vert = Math.random() < 0.5, A = vert ? LY.X : LY.Z, O = vert ? LY.Z : LY.X;
@@ -6254,6 +6281,7 @@ function pedPos(pd){
   pd.x = x; pd.z = z; pd.hd = Math.atan2(hx*pd.dir, hz*pd.dir);
 }
 function pedSpawn(pd){
+  pd.gy = undefined;
   if (LY.osm) return osmPedSpawn(pd);
   for (let t=0;t<30;t++){
     const p = pick(Math.random, LY.parcels);
@@ -6285,7 +6313,7 @@ function pedUpdate(pd, dt){
     pd.legs[0].rotation.x = sw; pd.legs[1].rotation.x = -sw; pd.arms[0].rotation.x = -sw*0.8; pd.arms[1].rotation.x = sw*0.8;
   }
   if (!LY.osm) pedPos(pd);
-  pd.g.position.set(pd.x, groundHeight(pd.x, pd.z) + 0.035 + yOff, pd.z); pd.g.rotation.y = pd.hd;
+  pd.gy = groundHeight(pd.x, pd.z, pd.gy); pd.g.position.set(pd.x, pd.gy + 0.035 + yOff, pd.z); pd.g.rotation.y = pd.hd;
 }
 function popPed(pd){
   pd.alive = false; pd.timer = 5; pd.g.visible = false;
@@ -6830,7 +6858,7 @@ function step(dt, input){
   car.h += car.yaw * dt;
   const ox = car.x, oz = car.z;
   let nx = car.x + Math.sin(car.h)*car.v*dt, nz = car.z + Math.cos(car.h)*car.v*dt;
-  const gh = groundHeight(nx, nz);
+  const gh = groundHeight(nx, nz, car.y);
   if (gh - car.y > 0.65){ nx = ox; nz = oz; if (Math.abs(car.v) > 3) { bump(Math.abs(car.v)); car.shake = 0.3; } car.v = -car.v*0.2; }
   car.x = nx; car.z = nz;
   const rad = sp.W/2 + 0.05, n = Math.max(2, Math.ceil(sp.L/sp.W));
@@ -6864,7 +6892,7 @@ function step(dt, input){
         if (impact > 4 && clock - (car.bumpT || 0) > 0.6){ car.bumpT = clock; bump(impact*0.6); car.shake = Math.min(0.3, impact/40); } }
     }
   }
-  const hNew = groundHeight(car.x, car.z);
+  const hNew = groundHeight(car.x, car.z, car.y);
   if (!car.air){
     if (hNew < car.y - 0.45){ car.air = true; car.vy = clamp(car.gvy, 0, 11); }
     else { const m = (hNew - car.y)/Math.max(dt,1e-3); car.gvy = Math.abs(m) > 12 ? car.gvy*0.5 : lerp(car.gvy, m, 0.5); car.y = hNew; }
@@ -6873,7 +6901,7 @@ function step(dt, input){
     car.vy -= 21*dt; car.y += car.vy*dt;
     if (car.y <= hNew){ if (car.vy < -5){ car.suspV = car.vy*0.06; car.shake = Math.min(0.5, -car.vy/30); bump(-car.vy*1.5); } car.y = hNew; car.vy = 0; car.gvy = 0; car.air = false; }
   }
-  const hf = groundHeight(car.x + f2x*sp.L*0.4, car.z + f2z*sp.L*0.4), hb = groundHeight(car.x - f2x*sp.L*0.4, car.z - f2z*sp.L*0.4);
+  const hf = groundHeight(car.x + f2x*sp.L*0.4, car.z + f2z*sp.L*0.4, car.y), hb = groundHeight(car.x - f2x*sp.L*0.4, car.z - f2z*sp.L*0.4, car.y);
   if (!car.air && LY.osm) car.v -= Math.sin(Math.atan2(hf - hb, sp.L*0.8))*9.8*dt*0.45;
   let pitchT = car.air ? clamp(Math.atan2(car.vy, Math.abs(car.v)+4)*0.7, -0.35, 0.35) : Math.atan2(hf - hb, sp.L*0.8);
   if (!car.air) pitchT += (thr > 0 ? 0.09*thr*clamp(1 - car.v/(sp.max*0.6), 0, 1) : 0) + (car.boost > 0 ? 0.1 : 0) - (brk > 0 && car.v > 2 ? 0.07 : 0) + (car.charge > 0 ? -0.06 - car.charge*0.05 : 0);
@@ -6892,7 +6920,7 @@ function applyPose(brk){
   c.wheels.forEach(w => w.rotation.x = car.spin);
   c.steerers.forEach(s => s.rotation.y = car.steer*0.45);
   c.tail.emissiveIntensity = brk > 0 && car.v > 0.3 ? 2.2 : 0.5;
-  const gh = groundHeight(car.x, car.z);
+  const gh = groundHeight(car.x, car.z, car.y);
   c.blob.position.set(car.x, gh + 0.035, car.z); c.blob.rotation.z = car.h;
   const alt = car.y - gh; c.blob.material.opacity = clamp(1 - alt/6, 0.15, 1); c.blob.scale.setScalar(1 + alt*0.06);
   if (c.siren){ const on = S.sirenOn; const ph = (performance.now()/1000*4)%2 < 1;
@@ -6928,7 +6956,8 @@ function updateCamera(dt){
   camState.h += angDiff(camState.h, car.h) * Math.min(1, dt*2.6);
   const port = camera.aspect < 1 ? Math.min(1.6, 1/Math.sqrt(camera.aspect)) : 1, d = m.d*scale*port, hh = m.h*scale*port;
   const fx = Math.sin(camState.h), fz = Math.cos(camState.h);
-  let tx = car.x - fx*d, tz = car.z - fz*d, ty = car.y*0.6 + Math.max(car.y, groundHeight(tx,tz))*0.4 + hh;
+  let tx = car.x - fx*d, tz = car.z - fz*d, ty = car.y*0.6 + Math.max(car.y, groundHeight(tx,tz,car.y))*0.4 + hh;
+  if (LY.osm && !car.fly){ const dk = Math.min(osmDeckAbove(car.x, car.z, car.y, 1.2), osmDeckAbove((car.x + tx)/2, (car.z + tz)/2, car.y, 1.2), osmDeckAbove(tx, tz, car.y, 1.2)); if (dk < ty + 0.6) ty = Math.max(car.y + 1.2, dk - 0.6); }
   for (let k=1;k<=(car.fly ? 0 : 8);k++){ const t = k/8; const px = car.x + (tx-car.x)*t, pz = car.z + (tz-car.z)*t, py = car.y + 1.5 + (ty-car.y-1.5)*t;
     const bh = cameraBlocked(px,pz,py);
     if (bh && (S.camMode === 3 || WALK.on)){ const t2 = Math.max(0.35, (k-1)/8); tx = car.x + (tx-car.x)*t2; tz = car.z + (tz-car.z)*t2; ty = car.y + 1.5 + (ty - car.y - 1.5)*t2; break; }
