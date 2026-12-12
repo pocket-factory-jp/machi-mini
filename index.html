@@ -304,7 +304,7 @@ button.way:active{background:rgba(255,255,255,.16)}
       <div class="spage" data-p="help">
         <h3>あそびかた</h3>
         <ul class="howto">
-          <li>まちを はしって <b>コイン</b> と <b>★スター</b> を あつめよう。コインが たまると あたらしい くるまが つかえるよ。</li>
+          <li>まちを はしって <b>コイン</b> と <b>★スター</b> を あつめよう。くるまは さいしょから ぜんぶ えらべるよ。</li>
           <li>「おりる」で くるまから おりて あるけるよ。じんじゃ・おてら・おみせ・こうえんにも いってみよう。</li>
           <li>ひかる ドアの まえで「はいる」を おすと、たてものの なかに はいれるよ。</li>
           <li><b>かくれんぼ</b>：まちの どこかに どうぶつの なかまが かくれているよ。おりて あるいて さがそう。メーターが あかく なるほど ちかいよ（たてものの なかに いる こも いるよ）。</li>
@@ -1160,7 +1160,7 @@ function lootUpdate(dt){
   LOOT.starMesh.instanceMatrix.needsUpdate = LOOT.beamMesh.instanceMatrix.needsUpdate = true;
   LOOT_MAT.beam.opacity = 0.16 + Math.sin(t*3)*0.06;
 }
-function lootAdd(n){ LOOT.total += n; store.set('mini.coins', LOOT.total); lootHud(); checkUnlocks && checkUnlocks(); }
+function lootAdd(n){ LOOT.total += n; store.set('mini.coins', LOOT.total); lootHud(); }
 function gotCoin(c){
   burst(c.x, c.y, c.z, 7, ['#ffd23a','#ffe680','#fff6c8','#f0a020'], {speed:4, up:4, size:0.22, grav:9, jit:0.6});
   sfx('coin') || (tone(1318, 'square', 0.045, 0.07), setTimeout(() => tone(1760, 'square', 0.045, 0.22), 65));
@@ -5961,20 +5961,19 @@ NPC_ONLY.push(
 ALL_SPECS.push(...NPC_ONLY.slice(-2));
 for (const c of ALL_SPECS) if (c.like){ const b = ALL_SPECS.find(x => x.id === c.like);   // built-in fallback shape (only used if the model pack is missing)
   for (const k of ['paint','glass','gw','roof','rw','hl','tl','cargo']) if (c[k] === undefined && b[k] !== undefined) c[k] = b[k]; }
-/* ---------------- toy cars you unlock with coins (Kenney Toy Car Kit) ---------------- */
+/* ---------------- toy cars (Kenney Toy Car Kit), all usable from the start ---------------- */
 const TOY_CARS = [
-  { id:'toyRacer', key:'toy_racer', cost:40, name:'レーサー', desc:'かるくて くるくる まがる', max:36, acc:30, turn:2.7, L:3.4, W:2.0,
+  { id:'toyRacer', key:'toy_racer', name:'レーサー', desc:'かるくて くるくる まがる', max:36, acc:30, turn:2.7, L:3.4, W:2.0,
     colors:['#5ac487','#ff5a4e','#2f8cff','#ffd23a','#ffffff','#a172e4'] },
-  { id:'toyMonster', key:'toy_monster-truck', cost:80, name:'モンスタートラック', desc:'おおきな タイヤで ぴょんぴょん', max:31, acc:26, turn:2.2, L:3.5, W:2.4,
+  { id:'toyMonster', key:'toy_monster-truck', name:'モンスタートラック', desc:'おおきな タイヤで ぴょんぴょん', max:31, acc:26, turn:2.2, L:3.5, W:2.4,
     colors:['#a172e4','#ff9a44','#5ac487','#ff5a4e','#2f8cff'] },
-  { id:'toySpeed', key:'toy_speedster', cost:140, name:'スピードスター', desc:'まっすぐが とくい', max:41, acc:31, turn:2.4, L:3.3, W:2.1,
+  { id:'toySpeed', key:'toy_speedster', name:'スピードスター', desc:'まっすぐが とくい', max:41, acc:31, turn:2.4, L:3.3, W:2.1,
     colors:['#fa6b41','#2f8cff','#ffd23a','#1d1f22','#ffffff'] },
-  { id:'toyVintage', key:'toy_vintage-racer', cost:200, name:'クラシックレーサー', desc:'むかしの レースカー', max:39, acc:29, turn:2.8, L:3.3, W:2.1,
+  { id:'toyVintage', key:'toy_vintage-racer', name:'クラシックレーサー', desc:'むかしの レースカー', max:39, acc:29, turn:2.8, L:3.3, W:2.1,
     colors:['#a172e4','#c8102e','#2a7a4a','#f2e6c8','#2f8cff'] },
-  { id:'toyDrag', key:'toy_drag-racer', cost:300, name:'ドラッグレーサー', desc:'とにかく はやい！', max:47, acc:36, turn:1.9, L:4.8, W:2.2,
+  { id:'toyDrag', key:'toy_drag-racer', name:'ドラッグレーサー', desc:'とにかく はやい！', max:47, acc:36, turn:1.9, L:4.8, W:2.2,
     colors:['#ff9a44','#ffd23a','#ff5a4e','#2f8cff','#1d1f22'] }
 ];
-const UNLOCKED = new Set(store.get('mini.unlocked', []));
 function addToyCars(){
   for (const t of TOY_CARS){
     if (!knHas(t.key) || CARS.some(c => c.id === t.id)) continue;
@@ -5984,14 +5983,6 @@ function addToyCars(){
   }
   if (!CARS.some(c => c.plane)){ CARS.push(PLANE_SPEC); ENGINES.plane = {t1:'sawtooth', t2:'square', base:46, span:110, gears:1, cut:[520,1900], drive:1.2, am:0.3, amMul:0.55, vol:0.05}; }
   S.carIdx = clamp(store.get('car', 0), 0, CARS.length - 1);
-}
-const isLocked = sp => !!(sp.toy && !UNLOCKED.has(sp.id) && LOOT.total < sp.cost);
-function checkUnlocks(){
-  for (const sp of CARS){
-    if (!sp.toy || UNLOCKED.has(sp.id) || LOOT.total < sp.cost) continue;
-    UNLOCKED.add(sp.id); store.set('mini.unlocked', [...UNLOCKED]);
-    setTimeout(() => { toast('🎉 あたらしい ミニカー「' + sp.name + '」が つかえるように なったよ！<br>「くるまをかえる」で えらんでね', 5000); sfx('unlock'); }, 600);
-  }
 }
 
 const KCAR_BODY = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.5, metalness:0.1});
@@ -6632,9 +6623,7 @@ function meter(v){ const n = clamp(Math.round(v*5),1,5); return '<div class="met
 function renderSelect(){
   const sp = CARS[S.carIdx];
   $('#carIdx').textContent = (S.carIdx+1) + ' / ' + CARS.length;
-  const locked = isLocked(sp);
-  $('#carName').textContent = (locked ? '🔒 ' : '') + sp.name; $('#carDesc').textContent = locked ? 'コイン ' + sp.cost + ' まいで つかえるよ（いま ' + LOOT.total + ' まい）' : sp.desc;
-  $('#goBtn').disabled = locked;
+  $('#carName').textContent = sp.name; $('#carDesc').textContent = sp.desc;
   $('#stats').innerHTML = '<span>はやさ</span>' + meter(sp.max/42) + '<span>かそく</span>' + meter(sp.acc/16) + '<span>まがりやすさ</span>' + meter(sp.turn/2.35);
   const cs = $('#colors'); cs.innerHTML = '';
   const ci = clamp(S.colorIdx[sp.id]||0,0,sp.colors.length-1);
@@ -6757,7 +6746,7 @@ function recentRender(){
 let toastTimer = 0;
 function toast(msg, ms){ const t = $('#toast'); t.innerHTML = msg; t.classList.remove('hide'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hide'), ms || 2500); }
 function startDrive(){
-  if (S.mode === 'drive' || isLocked(CARS[S.carIdx])) return;
+  if (S.mode === 'drive') return;
   initAudio();
   S.mode = 'drive'; $('#select').hidden = true; $('#hud').hidden = false;
   if (CARS[S.carIdx].plane) setTimeout(() => toast('✈ アクセルで スピードを だすと そらへ とびあがるよ<br>そらでは アクセルで のぼる・ブレーキで おりる', 5200), 500);
