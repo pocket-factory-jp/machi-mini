@@ -843,8 +843,8 @@ function knRepaint(key, wall, roof){
   const g = mergeColored(parts); g.computeBoundingSphere(); return g;
 }
 // Kenney trees and parked cars for the instanced prop library
-function knCarProp(name, W, stretch){
-  const key = 'car_' + name, bb = knBox(key), P = KN.idx[key].parts, s = W/(bb[1][0]-bb[0][0]), sz = s*stretch, list = [];
+function knCarProp(name, W, stretch, own){
+  const key = own ? name : 'car_' + name, bb = knBox(key), P = KN.idx[key].parts, s = own ? 1 : W/(bb[1][0]-bb[0][0]), sz = s*stretch, list = [];
   for (const pk in P){ const e = P[pk]; const g = knPart(key, pk).clone(); if (e.pivot) g.translate(e.pivot[0], e.pivot[1], e.pivot[2]);
     const ng = g.toNonIndexed(); const m = new Float32Array(ng.attributes.position.count).fill(pk === 'paint' ? 1 : 0);
     ng.setAttribute('pmask', new THREE.BufferAttribute(m, 1)); list.push(ng); }
@@ -916,7 +916,9 @@ function knProps(PROPS){
     };
     const base = PROPS.parked;
     const P = (name, W, st) => knHas('car_' + name) ? Object.assign({}, base, {geo: knCarProp(name, W, st), mat: PROP_MAT_PAINT}) : null;
-    add('parked', P('sedan', 1.84, 1.25)); add('parkedB', P('hatchback-sports', 1.6, 1.02)); add('parkedC', P('suv', 1.9, 1.22)); add('parkedD', P('van', 1.85, 1.25));
+    const J = (key, fb) => knHas(key) ? Object.assign({}, base, {geo: knCarProp(key, 0, 1, true), mat: PROP_MAT_PAINT}) : fb;
+    add('parked', J('jp_car_sedan', P('sedan', 1.84, 1.25))); add('parkedB', J('jp_car_keiwagon', P('hatchback-sports', 1.6, 1.02)));
+    add('parkedC', J('jp_car_compact', P('suv', 1.9, 1.22))); add('parkedD', J('jp_car_minivan', P('van', 1.85, 1.25)));
   }
 }
 
@@ -5784,7 +5786,7 @@ const CARS = [
     glass:[[0.98,0.82],[-1.5,0.88],[-1.12,1.2],[-0.1,1.22]], gw:0.86,
     roof:[[-0.12,1.19],[-1.1,1.18],[-1.02,1.26],[-0.2,1.27]], rw:0.8,
     hl:[2.17,0.56,0.62], tl:[-2.23,0.74,0.66], spoiler:true },
-  { id:'sedan', name:'セダン', desc:'のりやすい ふつうのくるま', max:34, acc:12, turn:1.85, L:4.6, W:1.84,
+  { id:'sedan', name:'セダン', desc:'のりやすい ふつうのくるま', max:34, acc:12, turn:1.85, L:4.7, W:1.8,
     colors:['#f2f2f2','#2a4f9a','#8c1d24','#9aa3ad','#1d1f22','#c8b38a'],
     wheel:{r:0.33, w:0.24, f:1.42, b:-1.36},
     paint:[[-2.3,0.3],[2.22,0.3],[2.32,0.48],[2.28,0.7],[1.2,0.84],[-1.55,0.9],[-2.28,0.9],[-2.34,0.6]],
@@ -5805,6 +5807,14 @@ const CARS = [
     glass:[[1.66,0.98],[0.42,0.98],[0.42,1.7],[1.42,1.7]], gw:0.92,
     roof:[[1.4,1.7],[0.4,1.7],[0.42,1.78],[1.32,1.78]], rw:0.9,
     hl:[1.69,0.68,0.5], tl:[-1.7,0.5,0.56] },
+  { id:'keiwagon', name:'けいワゴン', desc:'せがたかくて なかが ひろい', like:'kei', max:26, acc:11, turn:2.3, L:3.4, W:1.475,
+    colors:['#f2f2f2','#f3c6c9','#7fd0c4','#ffd23a','#2a3f6a','#9aa3ad'], wheel:{r:0.27, w:0.17, f:1.1, b:-1.05} },
+  { id:'keivan', name:'けいバン', desc:'にもつを いっぱい はこべる', like:'kei', max:25, acc:10.5, turn:2.3, L:3.4, W:1.475,
+    colors:['#f2f2f2','#9aa3ad','#e8e4d8','#2a5db0','#3b8f4c'], wheel:{r:0.26, w:0.16, f:1.18, b:-1.05} },
+  { id:'hatch', name:'ハッチバック', desc:'まちなかで いちばん みかける', like:'kei', max:30, acc:12, turn:2.15, L:4.0, W:1.695,
+    colors:['#e8683c','#f2f2f2','#7fd0c4','#2a4f9a','#1d1f22','#f38bb0'], wheel:{r:0.3, w:0.19, f:1.28, b:-1.25} },
+  { id:'minivan', name:'ミニバン', desc:'みんなで おでかけ', like:'van', max:31, acc:10.5, turn:1.8, L:4.7, W:1.7,
+    colors:['#f2f2f2','#1d1f22','#9aa3ad','#2a3f6a','#8c1d24','#c8b38a'], wheel:{r:0.32, w:0.2, f:1.45, b:-1.4} },
   { id:'suv', name:'オフロードカー', desc:'でこぼこも へっちゃら', max:33, acc:12, turn:1.75, L:4.6, W:1.95,
     colors:['#3f6b3a','#e6e1d4','#c2532b','#26303b','#5b88b5','#ffcf3d'],
     wheel:{r:0.43, w:0.32, f:1.45, b:-1.35},
@@ -5813,7 +5823,13 @@ const CARS = [
     roof:[[0.5,1.68],[-2.2,1.67],[-2.16,1.8],[0.42,1.82]], rw:0.9,
     trim:[[-2.38,0.38],[2.38,0.38],[2.4,0.64],[-2.4,0.64]],
     hl:[2.33,0.9,0.66], tl:[-2.33,1.0,0.7], rack:true },
-  { id:'police', name:'パトカー', desc:'サイレンが ならせる！', max:38, acc:14, turn:1.9, L:4.6, W:1.84,
+  { id:'taxi', name:'タクシー', desc:'どこまでも おのせします', max:32, acc:11, turn:1.85, L:4.7, W:1.7, colors:['#ffd23a','#1d1f22','#2f8f5b','#2a4f9a','#f08a24','#f2f2f2'], npcColors:true, taxi:true,
+    wheel:{r:0.31, w:0.2, f:1.4, b:-1.35},
+    paint:[[-2.3,0.3],[2.22,0.3],[2.32,0.48],[2.28,0.7],[1.2,0.84],[-1.55,0.9],[-2.28,0.9],[-2.34,0.6]],
+    glass:[[1.15,0.82],[-1.6,0.88],[-1.15,1.32],[0.2,1.34]], gw:0.88,
+    roof:[[0.18,1.3],[-1.12,1.29],[-1.05,1.42],[0.1,1.43]], rw:0.84,
+    hl:[2.28,0.62,0.6], tl:[-2.32,0.76,0.62] },
+  { id:'police', name:'パトカー', desc:'サイレンが ならせる！', max:38, acc:14, turn:1.9, L:4.7, W:1.8,
     colors:['#f4f4f4'], fixed:true,
     wheel:{r:0.33, w:0.24, f:1.42, b:-1.36},
     paint:[[-2.3,0.3],[2.22,0.3],[2.32,0.48],[2.28,0.7],[1.2,0.84],[-1.55,0.9],[-2.28,0.9],[-2.34,0.6]],
@@ -5821,9 +5837,22 @@ const CARS = [
     roof:[[0.18,1.3],[-1.12,1.29],[-1.05,1.42],[0.1,1.43]], rw:0.84,
     trim:[[-2.32,0.28],[2.24,0.28],[2.33,0.48],[2.31,0.68],[-2.37,0.68],[-2.36,0.5]],
     hl:[2.28,0.62,0.6], tl:[-2.32,0.76,0.62], siren:true },
-  { id:'bus', name:'バス', desc:'おおきくて ゆったり', max:24, acc:7.5, turn:1.25, L:10, W:2.5,
-    colors:['#2f8f5b','#e9eef2','#d9a31f','#2a64b5','#c93a33'],
-    wheel:{r:0.5, w:0.34, f:3.3, b:-2.9},
+  { id:'truck', name:'トラック', desc:'にもつを とどけに いこう', max:25, acc:7.5, turn:1.35, L:6.3, W:1.86, colors:['#f2f2f2','#2f6fd6','#2fa86b','#e8453c','#f2b632'], npcColors:true,
+    wheel:{r:0.37, w:0.22, f:2.35, b:-1.15},
+    paint:[[1.4,0.45],[3.1,0.45],[3.15,0.9],[3.05,1.25],[1.4,1.25]],
+    glass:[[3.05,1.22],[1.45,1.22],[1.45,2.15],[2.78,2.18]], gw:0.92,
+    roof:[[2.78,2.14],[1.45,2.14],[1.45,2.36],[2.7,2.36]], rw:0.95,
+    cargo:[-3.15,1.3,0.75,3.0],
+    hl:[3.12,0.8,0.7], tl:[-3.16,0.85,0.8] },
+  { id:'ambulance', name:'きゅうきゅうしゃ', desc:'サイレンを ならして いそげ！', like:'van', max:30, acc:10, turn:1.6, L:5.25, W:1.88, colors:['#f6f6f4'], npcColors:true, siren:true,
+    wheel:{r:0.33, w:0.21, f:1.85, b:-1.2} },
+  { id:'firetruck', name:'しょうぼうしゃ', desc:'はしごを つんで しゅつどう', like:'truck', max:27, acc:8, turn:1.4, L:6.0, W:1.9, colors:['#d0211b'], npcColors:true, siren:true,
+    wheel:{r:0.4, w:0.24, f:2.3, b:-1.25} },
+  { id:'garbage', name:'ごみしゅうしゅうしゃ', desc:'まちを きれいに', like:'truck', max:24, acc:7, turn:1.4, L:5.8, W:1.86, colors:['#2a5db0','#3b8f4c','#f2f2f2'], npcColors:true,
+    wheel:{r:0.37, w:0.22, f:2.05, b:-1.25} },
+  { id:'bus', name:'バス', desc:'おおきくて ゆったり', max:24, acc:7.5, turn:1.25, L:10.5, W:2.49,
+    colors:['#2f8f5b','#2a64b5','#d9a31f','#c93a33','#7a8a99'],
+    wheel:{r:0.5, w:0.34, f:3.2, b:-2.2},
     paint:[[-5,0.4],[5,0.4],[5.05,1.25],[-5.05,1.25]],
     glass:[[5.03,1.2],[-5.03,1.2],[-5.02,2.55],[4.98,2.72]], gw:0.985,
     roof:[[-5.02,2.5],[5.0,2.66],[4.9,3.05],[-4.98,3.05]], rw:1,
@@ -5914,35 +5943,24 @@ const NPC_ONLY = [
     paint:[[-2.35,0.32],[2.3,0.32],[2.38,0.55],[2.3,0.85],[1.7,1.0],[-2.33,1.02],[-2.38,0.6]],
     glass:[[1.65,0.98],[-2.3,1.0],[-2.28,1.78],[0.95,1.82]], gw:0.9,
     roof:[[0.9,1.78],[-2.3,1.77],[-2.28,1.92],[0.85,1.93]], rw:0.9,
-    hl:[2.33,0.7,0.6], tl:[-2.36,0.9,0.66] },
-  { id:'truck', name:'トラック', max:24, acc:7, turn:1.3, L:6.3, W:2.0, colors:['#2f6fd6','#2fa86b','#e8453c','#f2f2f2','#f2b632'], npcColors:true,
-    wheel:{r:0.45, w:0.3, f:2.25, b:-1.9},
-    paint:[[1.4,0.45],[3.1,0.45],[3.15,0.9],[3.05,1.25],[1.4,1.25]],
-    glass:[[3.05,1.22],[1.45,1.22],[1.45,2.15],[2.78,2.18]], gw:0.92,
-    roof:[[2.78,2.14],[1.45,2.14],[1.45,2.36],[2.7,2.36]], rw:0.95,
-    cargo:[-3.15,1.3,0.75,3.0],
-    hl:[3.12,0.8,0.7], tl:[-3.16,0.85,0.8] },
-  { id:'taxi', name:'タクシー', max:32, acc:11, turn:1.8, L:4.6, W:1.78, colors:['#ffd23a','#2a4f9a','#3f8f5b','#1d1f22','#f08a24'], npcColors:true, taxi:true,
-    wheel:{r:0.32, w:0.23, f:1.42, b:-1.36},
-    paint:[[-2.3,0.3],[2.22,0.3],[2.32,0.48],[2.28,0.7],[1.2,0.84],[-1.55,0.9],[-2.28,0.9],[-2.34,0.6]],
-    glass:[[1.15,0.82],[-1.6,0.88],[-1.15,1.32],[0.2,1.34]], gw:0.88,
-    roof:[[0.18,1.3],[-1.12,1.29],[-1.05,1.42],[0.1,1.43]], rw:0.84,
-    hl:[2.28,0.62,0.6], tl:[-2.32,0.76,0.62] }
+    hl:[2.33,0.7,0.6], tl:[-2.36,0.9,0.66] }
 ];
 const ALL_SPECS = CARS.concat(NPC_ONLY);
 for (const c of CARS){ c.max *= 0.82; c.acc *= 1.75; c.turn *= 1.3; }
 
 /* Kenney Car Kit bodies (used when the model pack loaded; otherwise the built-in shapes above) */
-const KN_CAR = { sport:['sedan-sports',1.0], sedan:['sedan',1.02], kei:['hatchback-sports',0.92], keitora:['keitora',1,'jp_car_keitora',true], suv:['suv',1.0], police:['police',1.0],
-  van:['van',1.25], truck:['delivery',1.3], taxi:['taxi',1.22], pickup:['truck',1.25], luxury:['suv-luxury',1.22],
-  ambulance:['ambulance',1.3], firetruck:['firetruck',1.35], garbage:['garbage-truck',1.3] };
+const KN_CAR = { sport:['sedan-sports',1.0], sedan:['sedan',1,'jp_car_sedan',true], kei:['hatchback-sports',0.92], keitora:['keitora',1,'jp_car_keitora',true], suv:['suv',1.0], police:['police',1,'jp_car_police',true],
+  keiwagon:['keiwagon',1,'jp_car_keiwagon',true], keivan:['keivan',1,'jp_car_keivan',true], hatch:['compact',1,'jp_car_compact',true], minivan:['minivan',1,'jp_car_minivan',true],
+  truck:['truck',1,'jp_car_truck',true], taxi:['taxi',1,'jp_car_taxi',true], bus:['bus',1,'jp_car_bus',true],
+  ambulance:['ambulance',1,'jp_car_ambulance',true], firetruck:['firetruck',1,'jp_car_firetruck',true], garbage:['garbage',1,'jp_car_garbage',true],
+  van:['van',1.25], pickup:['truck',1.25], luxury:['suv-luxury',1.22] };
 NPC_ONLY.push(
   { id:'pickup', name:'ピックアップ', max:30, acc:10, turn:1.7, L:4.6, W:1.9, colors:['#5ac487','#2a4f9a','#8c1d24','#f2f2f2','#1d1f22','#c8b38a'], npcColors:true, knOnly:true },
-  { id:'luxury', name:'おおきなくるま', max:32, acc:11, turn:1.7, L:4.7, W:1.95, colors:['#1d1f22','#f2f2f2','#9aa3ad','#2a3f5a','#ffe54d'], npcColors:true, knOnly:true },
-  { id:'ambulance', name:'きゅうきゅうしゃ', max:30, acc:10, turn:1.6, L:5.2, W:2.0, colors:['#fa6b41'], npcColors:true, knOnly:true, fixed:true },
-  { id:'firetruck', name:'しょうぼうしゃ', max:26, acc:8, turn:1.4, L:5.8, W:2.1, colors:['#fa6b41'], npcColors:true, knOnly:true, fixed:true },
-  { id:'garbage', name:'ごみしゅうしゅうしゃ', max:24, acc:7, turn:1.4, L:5.6, W:2.1, colors:['#5ac487','#2f6fd6'], npcColors:true, knOnly:true });
-ALL_SPECS.push(...NPC_ONLY.slice(-5));
+  { id:'luxury', name:'おおきなくるま', max:32, acc:11, turn:1.7, L:4.7, W:1.95, colors:['#1d1f22','#f2f2f2','#9aa3ad','#2a3f5a','#ffe54d'], npcColors:true, knOnly:true }
+);
+ALL_SPECS.push(...NPC_ONLY.slice(-2));
+for (const c of ALL_SPECS) if (c.like){ const b = ALL_SPECS.find(x => x.id === c.like);   // built-in fallback shape (only used if the model pack is missing)
+  for (const k of ['paint','glass','gw','roof','rw','hl','tl','cargo']) if (c[k] === undefined && b[k] !== undefined) c[k] = b[k]; }
 /* ---------------- toy cars you unlock with coins (Kenney Toy Car Kit) ---------------- */
 const TOY_CARS = [
   { id:'toyRacer', key:'toy_racer', cost:40, name:'レーサー', desc:'かるくて くるくる まがる', max:36, acc:30, turn:2.7, L:3.4, W:2.0,
@@ -6110,7 +6128,7 @@ function regrowBroken(){
 }
 
 /* ---------------- traffic (NPC cars, left-hand traffic) ---------------- */
-const NPC_TYPES = ['sedan','kei','suv','sedan','kei','van','van','truck','truck','taxi','bus','sedan','kei','pickup','luxury','pickup','ambulance','firetruck','garbage','taxi','luxury'];
+const NPC_TYPES = ['sedan','keiwagon','hatch','minivan','keiwagon','hatch','minivan','sedan','keivan','keitora','kei','suv','truck','truck','taxi','taxi','bus','keiwagon','minivan','hatch','pickup','luxury','ambulance','firetruck','garbage','keivan','sedan'];
 const NPC_COLS = ['#f2f2f2','#1d1f22','#9aa3ad','#2a4f9a','#8c1d24','#ffd23a','#7fd0c4','#3f6b3a','#e8683c','#c8b38a','#ffffff'];
 const npcs = [];
 function makeNpc(){
@@ -6459,6 +6477,15 @@ const ENGINES = {
   sport:  {t1:'sawtooth', t2:'square',   base:58, span:200, gears:5, cut:[700,3400], drive:3,   am:0,   amMul:1,   vol:0.05},
   sedan:  {t1:'triangle', t2:'sawtooth', base:42, span:115, gears:4, cut:[320,1300], drive:0,   am:0,   amMul:1,   vol:0.055},
   keitora:{t1:'square',   t2:'square',   base:64, span:130, gears:4, cut:[520,1800], drive:0.5, am:0.4, amMul:0.7, vol:0.045},
+  keiwagon:{t1:'square',  t2:'square',   base:70, span:150, gears:3, cut:[600,2100], drive:0,   am:0.3, amMul:0.75,vol:0.04},
+  keivan: {t1:'square',   t2:'square',   base:66, span:135, gears:4, cut:[540,1900], drive:0.4, am:0.35,amMul:0.7, vol:0.045},
+  hatch:  {t1:'triangle', t2:'square',   base:50, span:135, gears:4, cut:[420,1600], drive:0,   am:0.1, amMul:0.9, vol:0.05},
+  minivan:{t1:'triangle', t2:'sawtooth', base:40, span:105, gears:4, cut:[300,1200], drive:0,   am:0,   amMul:1,   vol:0.055},
+  taxi:   {t1:'triangle', t2:'sawtooth', base:44, span:115, gears:4, cut:[320,1300], drive:0,   am:0,   amMul:1,   vol:0.055},
+  truck:  {t1:'sawtooth', t2:'square',   base:30, span:70,  gears:4, cut:[240,850],  drive:2,   am:0.4, amMul:0.45,vol:0.07},
+  garbage:{t1:'sawtooth', t2:'square',   base:29, span:65,  gears:4, cut:[230,800],  drive:2,   am:0.45,amMul:0.4, vol:0.07, whine:true},
+  firetruck:{t1:'sawtooth',t2:'square',  base:31, span:75,  gears:4, cut:[250,900],  drive:2.2, am:0.4, amMul:0.45,vol:0.07},
+  ambulance:{t1:'triangle',t2:'sawtooth',base:38, span:100, gears:4, cut:[300,1150], drive:0.5, am:0,   amMul:1,   vol:0.055},
   kei:    {t1:'square',   t2:'square',   base:72, span:160, gears:3, cut:[650,2200], drive:0,   am:0.35,amMul:0.75,vol:0.04},
   suv:    {t1:'sawtooth', t2:'sawtooth', base:33, span:85,  gears:4, cut:[280,1000], drive:1.5, am:0.5, amMul:0.5, vol:0.065},
   police: {t1:'sawtooth', t2:'triangle', base:50, span:150, gears:5, cut:[480,2400], drive:1,   am:0,   amMul:1,   vol:0.05},
