@@ -5746,9 +5746,14 @@ function wideTick(dt){
     else if (WIDE.ok){ car.x = WIDE.ok.x; car.z = WIDE.ok.z; if (onFoot) WALK.v = 0; else car.v *= -0.15; }
   } else {
     if (!car.fly || built) WIDE.ok = {x: car.x, z: car.z};
-    if ((t[0] !== W.ctr[0] || t[1] !== W.ctr[1]) && !onFoot && performance.now() > WIDE.cool){
-      const c = wideBoxXZ(rec, W.ctr[0], W.ctr[1]), d = Math.max(c[0] - car.x, car.x - c[2], c[1] - car.z, car.z - c[3]);
-      if (d > 300 || !built){ hide(); wideRebuild(t); return; } // well inside the next square, so driving along a side does not rebuild again and again
+    if (!onFoot && performance.now() > WIDE.cool){
+      if (!built){ hide(); wideRebuild(t); return; }
+      // Coming to the side of what is built, with more map kept beyond it: build again one square further that way, so the car's
+      // square becomes the back row and the next stop is about two squares on (building around the car's own square would stop every square)
+      const B = OSM.data.bounds, m = 250; let sx = 0, sy = 0;
+      for (const [dx, dy, d] of [[-1, 0, car.x - B[0]], [1, 0, B[2] - car.x], [0, -1, car.z - B[1]], [0, 1, B[3] - car.z]]){
+        if (d >= m) continue; const o = wideTileAt(rec, car.x + dx*(d + 60), car.z + dy*(d + 60)); if (WIDE.have.has(wideKey(o[0], o[1]))){ sx += dx; sy += dy; } }
+      if (sx || sy){ const c = WIDE.have.has(wideKey(t[0] + sx, t[1] + sy)) ? [t[0] + sx, t[1] + sy] : t; hide(); wideRebuild(c); return; }
     }
   }
   if ((WIDE.n++ % 6) !== 0) return;
@@ -5781,7 +5786,7 @@ function wideEdgeFetch(){
     await wait; WIDE.need = null; WIDE.needDone = null;
     if (gone()) return; // stopped by hand: what was asked for still arrives in the background
     if (!keys.some(k => WIDE.have.has(k))){ toast('この さきの ちずを とりよせられなかったよ。すこし まってから もういちど ためしてね', 5000); return; }
-    liveHide(); await wideRebuild(OSM.data.wide.ctr, 'あたらしい ちずを つないでいるよ…');
+    liveHide(); await wideRebuild(WIDE.have.has(wideKey(a[0], a[1])) ? [a[0], a[1]] : OSM.data.wide.ctr, 'あたらしい ちずを つないでいるよ…');
   }, 'この さきの ちずを とりよせられなかったよ');
 }
 // a new wide map: fetch the middle 3 x 3 squares, start playing, and fetch the rest meanwhile
