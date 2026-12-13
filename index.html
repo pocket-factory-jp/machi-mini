@@ -188,7 +188,8 @@ button.towncard:active{transform:scale(.98)}
 .way b{font-size:16px} .way small{font-size:12px;opacity:.75;line-height:1.4}
 button.way:active{background:rgba(255,255,255,.16)}
 .way .row{margin-top:6px;flex-wrap:nowrap} .way .row .ghost{flex:none;white-space:nowrap} .way #placeQ{min-width:0;flex:1 1 auto;min-height:46px}
-.chips{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-dim);margin-top:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-dim);margin-top:2px}
+.chips button,.chips span{white-space:nowrap}
 .chips button{min-height:36px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font-weight:800;font-size:13px}
 .chips button[aria-checked="true"]{background:var(--go);color:var(--go-ink)}
 .recent{display:flex;flex-direction:column;gap:6px}
@@ -295,7 +296,8 @@ button.way:active{background:rgba(255,255,255,.16)}
           <div class="way">
             <b>🔍 なまえで さがす</b><small>「きょうとえき」など → ほんものの ちずで つくる</small>
             <div class="row"><input id="placeQ" type="search" placeholder="ばしょの なまえ" enterkeyhint="search" autocomplete="off" aria-label="ばしょの なまえ"><button class="ghost real" id="placeGo">さがす</button></div>
-            <div class="chips" id="sizeChips" role="radiogroup" aria-label="ひろさ"><span>ひろさ</span><button data-size="1000">ちいさめ</button><button data-size="1500">ふつう</button><button data-size="2200">ひろい</button></div>
+            <div class="chips" id="sizeChips" role="radiogroup" aria-label="ひろさ"><span>ひろさ</span><button data-size="1000">ちいさめ</button><button data-size="1500">ふつう</button><button data-size="2200">ひろい</button><button data-size="6000" title="6km しほう。まんなかから すこしずつ とりよせるよ">6km</button><button data-size="10000" title="10km しほう。ぜんぶ とれるまで 20〜40ぷん">10km</button></div>
+            <small id="sizeHint" hidden>まんなかが とれたら すぐ あそべて、のこりは あそんでいる あいだに とりよせるよ（とちゅうで やめても つづきから）</small>
             <div id="placeList" class="placelist"></div>
           </div>
           <button class="way" id="placeHere"><b>📍 いまいる ところ</b><small>この きかいの ばしょで ほんものの ちずを つくる</small></button>
@@ -305,6 +307,7 @@ button.way:active{background:rgba(255,255,255,.16)}
         <div class="b b-rec">
           <h3>ほぞんした まち</h3>
           <div id="recentList" class="recent"></div>
+          <p class="osmhelp" id="wideInfo"></p>
           <p class="osmhelp" id="storeInfo"></p>
         </div>
         <div class="b b-look">
@@ -1211,7 +1214,7 @@ const OSM_GRASS = { grass:1, meadow:1, recreation_ground:1, village_green:1, par
 function osmEmpty(lat0, lon0){ return {lat0, lon0, bounds:null, ways:{}, trees:[], pts:[], pois:[], seen:{}}; }
 // parse one exported file and merge it into `into` (projected to metres around the first file's origin)
 function osmParse(text, into){
-  const doc = new DOMParser().parseFromString(text, 'text/xml');
+  const doc = typeof text === 'string' ? new DOMParser().parseFromString(text, 'text/xml') : text; // (wide maps hand over Overpass JSON, see osmJsonDoc)
   if (doc.getElementsByTagName('parsererror').length || !doc.getElementsByTagName('osm').length) throw new Error('not-osm');
   const nodes = new Map(), nodeEls = doc.getElementsByTagName('node');
   let mnLat = 90, mxLat = -90, mnLon = 180, mxLon = -180;
@@ -1432,7 +1435,7 @@ async function osmDemBuild(D){
     const [BX0, BZ0, BX1, BZ1] = D.bounds, E0 = BX0 - PROM, E1 = BX1 + PROM, F0 = BZ0 - PROM, F1 = BZ1 + PROM;
     const kx = 111320*Math.cos(D.lat0*Math.PI/180), kz = 110574;
     const ll = (x, z) => [D.lat0 - z/kz, D.lon0 + x/kx];
-    const cA = ll(E0, F0), cB = ll(E1, F1), use = []; const idx = await liveDemIndex(cA, cB); if (!idx.length) return null;
+    const cA = ll(E0, F0), cB = ll(E1, F1), use = []; const idx = D.wide ? wideDemIndex(D, cA, cB) : await liveDemIndex(cA, cB); if (!idx.length) return null;
     for (const r of idx){ const a = demMerc(cA[0], cA[1], r.z), b = demMerc(cB[0], cB[1], r.z);
       if (Math.max(a[0], b[0]) < r.px || Math.min(a[0], b[0]) > r.px + r.w || Math.max(a[1], b[1]) < r.py || Math.min(a[1], b[1]) > r.py + r.h) continue;
       const data = await demRegion(r); if (data) use.push({r, data}); }
@@ -2518,43 +2521,59 @@ function hull(pts){
   for (let i=P.length-1;i>=0;i--){ const q = P[i]; while (up.length >= 2 && cr(up[up.length-2], up[up.length-1], q) <= 0) up.pop(); up.push(q); }
   return lo.slice(0, -1).concat(up.slice(0, -1)).flat();
 }
-async function liveBldIndex(D){
-  const [BX0, BZ0, BX1, BZ1] = D.bounds, kx = 111320*Math.cos(D.lat0*Math.PI/180), kz = 110574, z = 16;
-  const a = tileXY(D.lat0 - BZ0/kz, D.lon0 + BX0/kx, z), b = tileXY(D.lat0 - BZ1/kz, D.lon0 + BX1/kx, z);
-  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
-  if ((x1 - x0 + 1)*(y1 - y0 + 1) > 100) return [];
-  const tiles = []; for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) tiles.push([x, y]);
-  const whole = [], edge = []; let got = 0;
-  await livePool(tiles, 6, async ([x, y]) => {
-    let L;
-    try { const res = await liveCached('https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/16/' + x + '/' + y + '.pbf'); if (!res.ok) return; L = mvtLayers(await res.arrayBuffer()).BldA; } catch (e){ return; }
-    got++; if (!L) return;
-    const E = L.extent || 4096, sc = 4096/E, ox = (x - x0)*4096, oy = (y - y0)*4096, ck = L.keys.indexOf('vt_code');
-    for (const F of L.feats){ if (F.type !== 3) continue;
-      let code = 3101; for (let i=0;i<F.tags.length;i+=2) if (F.tags[i] === ck){ const v = +L.vals[F.tags[i+1]]; if (v) code = v; }
-      const rs = mvtRings(F.geom); if (!rs.length) continue; const s0 = Math.sign(ringArea(rs[0]));
-      for (const r0 of rs){ if (Math.sign(ringArea(r0)) !== s0 || r0.length < 6) continue;
-        const r = r0.map(v => v*sc); let out = false; for (const v of r) if (v < 0 || v > 4096){ out = true; break; }
-        if (!out){ whole.push([code, r.map((v, i) => Math.round(v + (i & 1 ? oy : ox)))]); continue; }
-        const c = clipBox(r, 0, 4096); if (c.length < 6) continue;
-        edge.push([code, c.map((v, i) => v + (i & 1 ? oy : ox)), x*65536 + y]); } }
-  });
-  if (!got) return [];
+// one z16 tile's buildings (layer BldA) in tile units 0..4096: [whole, edge]; whole = [code, ring], edge = [code, ring cut at the tile's side]
+function bldTileParts(buf){
+  const L = mvtLayers(buf).BldA, whole = [], edge = []; if (!L) return [whole, edge];
+  const E = L.extent || 4096, sc = 4096/E, ck = L.keys.indexOf('vt_code');
+  for (const F of L.feats){ if (F.type !== 3) continue;
+    let code = 3101; for (let i=0;i<F.tags.length;i+=2) if (F.tags[i] === ck){ const v = +L.vals[F.tags[i+1]]; if (v) code = v; }
+    const rs = mvtRings(F.geom); if (!rs.length) continue; const s0 = Math.sign(ringArea(rs[0]));
+    for (const r0 of rs){ if (Math.sign(ringArea(r0)) !== s0 || r0.length < 6) continue;
+      const r = r0.map(v => v*sc); let out = false; for (const v of r) if (v < 0 || v > 4096){ out = true; break; }
+      if (!out){ whole.push([code, r.map(Math.round)]); continue; }
+      const c = clipBox(r, 0, 4096); if (c.length < 6) continue;
+      edge.push([code, c.map(v => Math.round(v*100)/100)]); } }
+  return [whole, edge];
+}
+// many tiles' parts ([x, y, whole, edge]) → one list in the format osmGsiBuild reads
+function bldJoin(parts, x0, y0, x1, y1){
+  const whole = [], edge = [];
+  for (const [x, y, wh, ed] of parts){ const ox = (x - x0)*4096, oy = (y - y0)*4096;
+    for (const [code, r] of wh) whole.push([code, r.map((v, i) => v + (i & 1 ? oy : ox))]);
+    for (const [code, c] of ed) edge.push([code, c.map((v, i) => v + (i & 1 ? oy : ox)), x*65536 + y]); }
   // buildings cut by a tile edge: join the pieces that touch across it
   const bx = edge.map(([, p]) => { let a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9; for (let i=0;i<p.length;i+=2){ a0 = Math.min(a0, p[i]); a1 = Math.max(a1, p[i]); b0 = Math.min(b0, p[i+1]); b1 = Math.max(b1, p[i+1]); } return [a0, a1, b0, b1]; });
   const par = edge.map((_, i) => i), root = i => par[i] === i ? i : (par[i] = root(par[i]));
-  // only pieces from different tiles: neighbours on the same side of the edge are separate houses (joining them made huge blobs in dense towns)
-  for (let i=0;i<edge.length;i++) for (let j=i+1;j<edge.length;j++){ const A = bx[i], B = bx[j]; if (edge[i][2] === edge[j][2]) continue;
-    if (A[0] > B[1] + 1 || B[0] > A[1] + 1 || A[2] > B[3] + 1 || B[2] > A[3] + 1) continue;
-    const ov = Math.min(A[1], B[1]) - Math.max(A[0], B[0]), oz = Math.min(A[3], B[3]) - Math.max(A[2], B[2]);
-    if (ov > 1 && oz > 1) continue; // overlapping, not side by side
-    par[root(i)] = root(j); }
+  // only pieces from different tiles: neighbours on the same side of the edge are separate houses (joining them made huge blobs in dense towns).
+  // pieces are sorted along x first, so a wide area does not compare every pair
+  const ord = edge.map((_, i) => i).sort((i, j) => bx[i][0] - bx[j][0]);
+  for (let a=0;a<ord.length;a++){ const i = ord[a], A = bx[i];
+    for (let b=a+1;b<ord.length;b++){ const j = ord[b], B = bx[j]; if (B[0] > A[1] + 1) break; if (edge[i][2] === edge[j][2]) continue;
+      if (A[2] > B[3] + 1 || B[2] > A[3] + 1) continue;
+      const ov = Math.min(A[1], B[1]) - Math.max(A[0], B[0]), oz = Math.min(A[3], B[3]) - Math.max(A[2], B[2]);
+      if (ov > 1 && oz > 1) continue; // overlapping, not side by side
+      par[root(i)] = root(j); } }
   const groups = {}; edge.forEach((e, i) => (groups[root(i)] = groups[root(i)] || []).push(e));
   for (const g of Object.values(groups)){
     const pts = g.length === 1 ? g[0][1] : hull(g.flatMap(e => e[1]));
     if (pts.length >= 6) whole.push([Math.max(...g.map(e => e[0])), pts.map(Math.round)]); }
   const arr = [whole.length]; for (const [code, p] of whole){ arr.push(code, p.length/2); for (const v of p) arr.push(v); }
   return [{name: 'live', tx: x0, ty: y0, w: (x1 - x0 + 1)*4096, h: (y1 - y0 + 1)*4096, data: Int32Array.from(arr)}];
+}
+async function liveBldIndex(D){
+  if (D.wide) return wideBldIndex(D);
+  const [BX0, BZ0, BX1, BZ1] = D.bounds, kx = 111320*Math.cos(D.lat0*Math.PI/180), kz = 110574, z = 16;
+  const a = tileXY(D.lat0 - BZ0/kz, D.lon0 + BX0/kx, z), b = tileXY(D.lat0 - BZ1/kz, D.lon0 + BX1/kx, z);
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  if ((x1 - x0 + 1)*(y1 - y0 + 1) > 100) return [];
+  const tiles = []; for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) tiles.push([x, y]);
+  const parts = []; let got = 0;
+  await livePool(tiles, 6, async ([x, y]) => {
+    try { const res = await liveCached('https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/16/' + x + '/' + y + '.pbf'); if (!res.ok) return;
+      const [wh, ed] = bldTileParts(await res.arrayBuffer()); got++; parts.push([x, y, wh, ed]); } catch (e){ return; }
+  });
+  if (!got) return [];
+  return bldJoin(parts, x0, y0, x1, y1);
 }
 
 /* the place search on the start screen */
@@ -2607,6 +2626,7 @@ async function liveGo(lat, lon, size, name){
   size = size || PLACE.size || 1500;
   const have = await osmDB.find(lat, lon, size);
   if (have) return savedOpen(have.id);
+  if (size >= 3000) return wideGo(lat, lon, size, name); // too big for one piece: square by square
   return liveRun('ほんものの ちずを とりよせちゅう…', async (signal, gone) => {
     OSM.cropped = 0;
     const D = await liveTown(lat, lon, size, null, signal); if (gone()) return;
@@ -5259,8 +5279,8 @@ function osmNearestRoad(x, z, h){
    'town' / 'cur' says which one is on the table ({ref: id}; older versions kept the whole town there, which is moved into
    the list the first time), 'maps' holds the towns, 'meta' a small card for each (name, size, date, thumbnail) */
 const osmDB = (() => { let p = null;
-  const open = () => p || (p = new Promise((res, rej) => { try { const q = indexedDB.open('minicar-osm', 2);
-    q.onupgradeneeded = () => { const db = q.result; for (const n of ['town', 'maps', 'meta']) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n); };
+  const open = () => p || (p = new Promise((res, rej) => { try { const q = indexedDB.open('minicar-osm', 3);
+    q.onupgradeneeded = () => { const db = q.result; for (const n of ['town', 'maps', 'meta', 'tiles']) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n); };
     q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); q.onblocked = () => rej(new Error('blocked')); } catch (e){ rej(e); } }));
   const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const done = t => new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abort')); });
@@ -5271,7 +5291,9 @@ const osmDB = (() => { let p = null;
   // A later kind (e.g. a very big map kept square by square) gets its own reader in READ; towns saved before keep opening with theirs
   const SAVE_FMT = 1;
   const READ = {
-    async whole(db, id){ return await req(db.transaction('maps').objectStore('maps').get(id)); }
+    async whole(db, id){ return await req(db.transaction('maps').objectStore('maps').get(id)); },
+    // 'tiles' = a wide map: 'maps' holds only where it is and which squares it wants, the squares are shared in 'tiles' (see wideAssemble)
+    async tiles(db, id){ const rec = await req(db.transaction('maps').objectStore('maps').get(id)); if (!rec) return null; await wideHaveLoad(); return await wideAssemble(rec); }
   };
   function cardOf(D, old){
     const L = D.live || null, c = Object.assign({}, old || {});
@@ -5299,6 +5321,7 @@ const osmDB = (() => { let p = null;
     // keep this town (a new one gets its own place in the list, joining a neighbour grows the same one)
     async set(D){ try { const db = await open();
       if (!D){ const t = db.transaction('town', 'readwrite'); t.objectStore('town').delete('cur'); await done(t); return true; }
+      if (D.wide){ await api.touch(D.sid); return true; } // a wide map is kept square by square, never as one town
       if (!D.sid) D.sid = newId();
       const old = await req(db.transaction('meta').objectStore('meta').get(D.sid));
       const t = db.transaction(['town', 'maps', 'meta'], 'readwrite');
@@ -5316,9 +5339,21 @@ const osmDB = (() => { let p = null;
       if (!read || (m && m.fmt > SAVE_FMT && kind === 'whole')){ toast('この まちは あたらしい ばんの ゲームで ほぞんされたので ひらけないよ<br>ページを よみこみなおしてね', 5000); return null; }
       const D = await read(db, id); if (!D) return null; D.sid = id; if (m && m.custom) D.title = m.name; return D; } catch (e){ return null; } },
     async del(id){ try { const db = await open(); const cur = await req(db.transaction('town').objectStore('town').get('cur'));
-      const t = db.transaction(['town', 'maps', 'meta'], 'readwrite'); t.objectStore('maps').delete(id); t.objectStore('meta').delete(id);
+      // a wide map: its squares go too, except the ones another wide map also wants
+      const m = await req(db.transaction('meta').objectStore('meta').get(id)); let drop = [];
+      if (m && m.kind === 'tiles'){ const all = await req(db.transaction('maps').objectStore('maps').getAll()), keep = new Set(); let mine = null;
+        for (const r of all){ if (!r || r.kind !== 'tiles') continue; if (r.id === id) mine = r; else for (const k of r.want || []) keep.add(k); }
+        drop = ((mine && mine.want) || []).filter(k => !keep.has(k)); }
+      const t = db.transaction(['town', 'maps', 'meta', 'tiles'], 'readwrite'); t.objectStore('maps').delete(id); t.objectStore('meta').delete(id);
+      for (const k of drop) t.objectStore('tiles').delete(k);
       if (cur && cur.ref === id) t.objectStore('town').delete('cur');
-      await done(t); return true; } catch (e){ return false; } },
+      await done(t); if (m && m.kind === 'tiles') wideDropped(id, drop); return true; } catch (e){ return false; } },
+    // wide maps: the shared squares, and a map's own small record with its card
+    async tileKeys(){ try { const db = await open(); return await req(db.transaction('tiles').objectStore('tiles').getAllKeys()); } catch (e){ return []; } },
+    async tilePut(rec){ const db = await open(); const t = db.transaction('tiles', 'readwrite'); t.objectStore('tiles').put(rec, rec.k); await done(t); persist(); },
+    async tileGet(keys){ const db = await open(); const st = db.transaction('tiles').objectStore('tiles'); return await Promise.all(keys.map(k => req(st.get(k)))); },
+    async mapPut(rec, D){ try { const db = await open(); const old = await req(db.transaction('meta').objectStore('meta').get(rec.id));
+      const t = db.transaction(['maps', 'meta'], 'readwrite'); t.objectStore('maps').put(rec, rec.id); t.objectStore('meta').put(wideCard(rec, D, old), rec.id); await done(t); return true; } catch (e){ console.warn('osmDB', e); return false; } },
     async rename(id, name){ try { const db = await open(); const m = await req(db.transaction('meta').objectStore('meta').get(id)); if (!m) return false;
       m.name = name; m.custom = 1; const t = db.transaction('meta', 'readwrite'); t.objectStore('meta').put(m, id); await done(t); return true; } catch (e){ return false; } },
     // which saved town is this place (same middle and size)?
@@ -5326,18 +5361,452 @@ const osmDB = (() => { let p = null;
   };
   return api;
 })();
+/* ---------------- wide maps: fetched and kept square by square, and only the squares around the car are built ----------------
+   The squares are the z15 web-map tiles (about 1 km, the same everywhere, so two maps that overlap share them).
+   A square is kept in IndexedDB 'tiles' under '15/x/y':
+     { k, v:1, t: when fetched, src:'overpass', bytes,
+       osm: the parsed map in metres around the square's middle, as JSON {lat0, lon0, b, ways, trees, pts, pois, sites}
+            (areas are cut at the square's sides and marked cl:1; roads, rails and rivers are whole and may reach outside),
+       dem: 256 x 256 heights of the 国土地理院 tile, Int16 in 0.1 m (-32768 = none), each value minus the one before it,
+       bld: JSON [[x16, y16, whole, edge], ...] from bldTileParts for the four z16 building tiles }
+   osm / dem / bld are {z:1, d:ArrayBuffer} when gzipped (z:0 = as is). A file of ready-made squares made somewhere else
+   can use the same records. A saved wide map ('maps', kind 'tiles') is only {lat0, lon0, name, size, want: [keys], ctr, pos}. */
+const WZ = 15, WIDE_DAY = 0.8e9; // stop for the day at 80 % of Overpass's 1 GB a day
+const WIDE = { rec:null, have:new Set(), loaded:false, port:null, run:null, busy:false, cool:0, ok:null, ask:null, need:null, needDone:null, stale:false, wl:null, n:0, n2:0, note:'' };
+const wideKey = (x, y) => WZ + '/' + x + '/' + y;
+const wideXY = k => { const a = k.split('/'); return [+a[1], +a[2]]; };
+function wideTileBox(x, y){ // [south, west, north, east]
+  const n = Math.pow(2, WZ), lat = v => Math.atan(Math.sinh(Math.PI*(1 - 2*v/n)))*180/Math.PI;
+  return [lat(y + 1), x/n*360 - 180, lat(y), (x + 1)/n*360 - 180];
+}
+// Overpass JSON → the few DOM calls osmParse makes, so the same parser runs in a worker (no DOMParser there)
+function osmJsonDoc(j, b){
+  const none = [], by = {node: [], way: [], relation: []};
+  const get = function(k){ const v = this.a[k]; return v == null ? null : String(v); };
+  const el = (tagName, a, children) => ({tagName, a, children, getAttribute: get});
+  const tags = t => { const out = []; if (t) for (const k in t) out.push(el('tag', {k, v: t[k]}, none)); return out; };
+  for (const e of j.elements || []){
+    if (e.type === 'node') by.node.push(el('node', e, e.tags ? tags(e.tags) : none));
+    else if (e.type === 'way'){ const ch = tags(e.tags); for (const r of e.nodes || []) ch.push(el('nd', {ref: r}, none)); by.way.push(el('way', e, ch)); }
+    else if (e.type === 'relation'){ const ch = tags(e.tags); for (const m of e.members || []) ch.push(el('member', m, none)); by.relation.push(el('relation', e, ch)); }
+  }
+  by.osm = [1]; by.bounds = [el('bounds', {minlat: b[0], minlon: b[1], maxlat: b[2], maxlon: b[3]}, none)];
+  return {getElementsByTagName: n => by[n] || none};
+}
+// the fetching side. It runs in a worker, so a tab in the background keeps going and the game does not stutter
+// (without workers the same code runs on the page). post(message, transferables)
+function wideEngine(post0){
+  let tag = 0; const post = (m, t) => { m.n = tag; post0(m, t); };
+  const GSI = 'https://cyberjapandata.gsi.go.jp/xyz/';
+  let gen = 0, q = [], front = [], again = [], first = 0, used = 0, limit = Infinity, eps = [], active = 0, tried = {};
+  const ctls = new Set();
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const pack = async u8 => {
+    if (typeof CompressionStream === 'undefined') return {z: 0, d: u8.buffer};
+    return {z: 1, d: await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()};
+  };
+  async function get(url, opts, ms){
+    const c = new AbortController(), tm = setTimeout(() => c.abort(), ms); ctls.add(c);
+    try { return await fetch(url, Object.assign({signal: c.signal}, opts)); } finally { clearTimeout(tm); ctls.delete(c); }
+  }
+  // the square's map. Also the big woods and lakes the middle of the square lies inside (they have no point in the square itself)
+  async function overpass(b, my){
+    const bb = b.map(v => v.toFixed(5)).join(','), mid = ((b[0] + b[2])/2).toFixed(5) + ',' + ((b[1] + b[3])/2).toFixed(5);
+    const ql = '[out:json][timeout:90];is_in(' + mid + ')->.ar;(node[~"."~"."](' + bb + ');way(' + bb + ');rel[type~"^(multipolygon|building)$"](' + bb + ');'
+      + 'way(pivot.ar)[~"^(natural|landuse|leisure)$"~"."];rel(pivot.ar)[type=multipolygon][~"^(natural|landuse|leisure)$"~"."];)->.a;.a out body;(.a;>;)->.c;(.c; - .a;);out skel qt;';
+    let last = null;
+    for (let k=0;k<5;k++){
+      if (my !== gen) throw new Error('stop');
+      const ep = eps[k === 2 && eps.length > 1 ? 1 : 0];
+      let busy = false;
+      try {
+        const res = await get(ep, {method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, 120000);
+        if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504){ busy = true; throw new Error('overpass ' + res.status); }
+        if (!res.ok) throw new Error('overpass ' + res.status);
+        const text = await res.text(); let j = null; try { j = JSON.parse(text); } catch (e){}
+        if (j && j.error && /banned/.test(j.error)) throw new Error('banned');
+        if (!j || !j.elements) throw new Error('overpass-error');
+        if (/runtime error/.test(j.remark || '')){ busy = true; throw new Error('overpass-busy'); }
+        return {j, bytes: text.length};
+      } catch (e){ if (my !== gen) throw new Error('stop'); if (e.message === 'banned') throw e; last = e; }
+      // a busy server: wait before asking again, longer each time
+      const w = busy ? 30 + k*15 : 6; post({ev: 'wait', s: w, busy}); await sleep(w*1000);
+    }
+    throw last || new Error('overpass');
+  }
+  function light(j, b){
+    let D = null;
+    if ((j.elements || []).some(e => e.type === 'node')){ try { D = osmParse(osmJsonDoc(j, b), null); } catch (e){ if (e.message !== 'empty') throw e; } }
+    if (!D){ const lat0 = (b[0] + b[2])/2, lon0 = (b[1] + b[3])/2, hx = (b[3] - b[1])/2*111320*Math.cos(lat0*Math.PI/180), hz = (b[2] - b[0])/2*110574;
+      D = osmEmpty(lat0, lon0); D.bounds = [-hx, -hz, hx, hz]; }
+    const [x0, z0, x1, z1] = D.bounds, ways = {}, r1 = v => Math.round(v*10)/10;
+    const out = p => { for (let i=0;i<p.length;i+=2) if (p[i] < x0 || p[i] > x1 || p[i+1] < z0 || p[i+1] > z1) return true; return false; };
+    for (const id in D.ways){ const w = D.ways[id];
+      if (w.k === 'grass' || w.k === 'water' || w.k === 'pave'){
+        if (out(w.p) || (w.holes || []).some(out)){
+          const p = clipRect(w.p, x0, z0, x1, z1).map(r1); if (p.length < 6) continue;
+          const holes = (w.holes || []).map(h => clipRect(h, x0, z0, x1, z1).map(r1)).filter(h => h.length >= 6);
+          w.p = p; if (holes.length) w.holes = holes; else delete w.holes; w.cl = 1; } }
+      ways[id] = w; }
+    return {lat0: D.lat0, lon0: D.lon0, b: D.bounds, ways, trees: D.trees, pts: D.pts || [], pois: D.pois || [], sites: D.sites || []};
+  }
+  async function png(set, z, x, y){
+    try {
+      const res = await get(GSI + set + '/' + z + '/' + x + '/' + y + '.png', {}, 20000); if (!res.ok) return null;
+      const bm = await createImageBitmap(await res.blob(), {premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+      const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), {width: 256, height: 256});
+      const cx = cv.getContext('2d', {willReadFrequently: true}); cx.drawImage(bm, 0, 0);
+      const px = cx.getImageData(0, 0, 256, 256).data, o = new Float32Array(65536);
+      for (let i=0;i<65536;i++){ const v = px[i*4]*65536 + px[i*4+1]*256 + px[i*4+2]; o[i] = v === 8388608 ? NaN : (v < 8388608 ? v : v - 16777216)*0.01; }
+      return o;
+    } catch (e){ return null; }
+  }
+  async function dem(x, y){
+    let t = await png('dem5a_png', 15, x, y), hole = !t;
+    if (t) for (let i=0;i<65536;i+=97) if (t[i] !== t[i]){ hole = true; break; }
+    if (hole){ const c = await png('dem_png', 14, x >> 1, y >> 1); // gaps from the 10 m grid (one quarter of its tile)
+      if (c){ const ox = (x & 1)*128, oy = (y & 1)*128; if (!t) t = new Float32Array(65536).fill(NaN);
+        for (let j=0;j<256;j++) for (let i=0;i<256;i++){ const k = j*256 + i; if (t[k] !== t[k]) t[k] = c[(oy + (j >> 1))*256 + ox + (i >> 1)]; } } }
+    if (!t) return null;
+    const e = new Int16Array(65536); let prev = 0;
+    for (let i=0;i<65536;i++){ const v = t[i], s = v === v ? Math.max(-32767, Math.min(32767, Math.round(v*10))) : -32768; e[i] = s - prev; prev = s; }
+    return pack(new Uint8Array(e.buffer));
+  }
+  async function bld(x, y){
+    const parts = [];
+    for (const [X, Y] of [[2*x, 2*y], [2*x + 1, 2*y], [2*x, 2*y + 1], [2*x + 1, 2*y + 1]]){
+      try { const res = await get(GSI + 'optimal_bvmap-v1/16/' + X + '/' + Y + '.pbf', {}, 20000); if (!res.ok) continue;
+        const [wh, ed] = bldTileParts(await res.arrayBuffer()); if (wh.length || ed.length) parts.push([X, Y, wh, ed]); } catch (e){}
+    }
+    return parts.length ? pack(new TextEncoder().encode(JSON.stringify(parts))) : null;
+  }
+  async function tile(x, y, my){
+    const b = wideTileBox(x, y), t0 = Date.now();
+    const [ov, d, bl] = await Promise.all([overpass(b, my), dem(x, y), bld(x, y)]);
+    const osm = await pack(new TextEncoder().encode(JSON.stringify(light(ov.j, b))));
+    const rec = {k: WZ + '/' + x + '/' + y, v: 1, t: Date.now(), src: 'overpass', osm, dem: d, bld: bl};
+    rec.bytes = osm.d.byteLength + (d ? d.d.byteLength : 0) + (bl ? bl.d.byteLength : 0);
+    return {rec, got: ov.bytes, ms: Date.now() - t0};
+  }
+  function end(why){ gen++; active = 0; q = []; front = []; again = []; for (const c of ctls) c.abort(); post({ev: 'end', why}); }
+  async function runner(my, second){
+    active++;
+    while (my === gen){
+      if (second && first <= 0) break; // two at a time only for the first squares, then one
+      let k = front.shift() || q.shift();
+      if (!k && again.length && active === 1){ q = again; again = []; k = q.shift(); } // squares that failed get one more try at the end
+      if (!k) break;
+      if (used >= limit){ end('quota'); return; }
+      first--;
+      try { const r = await tile(k[0], k[1], my); if (my !== gen) return; used += r.got;
+        post({ev: 'tile', rec: r.rec, got: r.got, ms: r.ms}, [r.rec.osm.d].concat(r.rec.dem ? [r.rec.dem.d] : [], r.rec.bld ? [r.rec.bld.d] : [])); }
+      catch (e){ if (my !== gen) return; if (e.message === 'banned'){ end('banned'); return; }
+        const key = k[0] + '/' + k[1], fin = !!tried[key]; tried[key] = 1; if (!fin) again.push(k);
+        post({ev: 'fail', k: WZ + '/' + key, fin, err: String(e && e.message || e)}); }
+      await sleep(1200); // a breath between questions, to be kind to the map server
+    }
+    if (my !== gen) return;
+    active--; if (!active) end('done');
+  }
+  return m => {
+    if (m.cmd === 'run'){ gen++; tag = m.n; for (const c of ctls) c.abort(); q = m.q.slice(); front = []; again = []; tried = {}; first = m.first || 0; used = 0; limit = m.limit; eps = m.eps; active = 0;
+      runner(gen, false); if (first > 1 && q.length > 1) runner(gen, true); }
+    else if (m.cmd === 'front'){ const has = new Set(m.q.map(k => k[0] + '/' + k[1])); q = q.filter(k => !has.has(k[0] + '/' + k[1])); front.push(...m.q); if (!active) runner(gen, false); }
+    else if (m.cmd === 'stop'){ if (active || q.length || front.length) end('stop'); }
+  };
+}
+function widePort(){
+  if (WIDE.port) return WIDE.port;
+  const on = m => { wideOnMsg(m).catch(e => console.warn('wide', e)); };
+  try {
+    const src = ['const OSM = {}, WZ = ' + WZ + ', OSM_ROAD = ' + JSON.stringify(OSM_ROAD) + ', OSM_PATH = ' + JSON.stringify(OSM_PATH) + ', OSM_GRASS = ' + JSON.stringify(OSM_GRASS) + ', OSM_ICON_ALONE = ' + JSON.stringify(OSM_ICON_ALONE) + ';',
+      'const OSM_BUSE = ' + OSM_BUSE + ';', 'const OSM_SITE = ' + OSM_SITE + ';', 'const ringArea = ' + ringArea + ';',
+      osmEmpty, osmParse, osmIcon, osmLanduse, pointInPoly, clipRect, clipBox, mvtLayers, mvtRings, bldTileParts, osmJsonDoc, wideTileBox, wideEngine,
+      'const E = wideEngine((m, t) => postMessage(m, t || [])); onmessage = e => E(e.data);'].map(String).join('\n');
+    const w = new Worker(URL.createObjectURL(new Blob([src], {type: 'text/javascript'})));
+    w.onmessage = e => on(e.data); w.onerror = e => console.warn('wide worker', e.message);
+    WIDE.port = m => w.postMessage(m);
+  } catch (e){ console.warn('wide: no worker', e); WIDE.port = wideEngine(m => setTimeout(() => on(m), 0)); }
+  return WIDE.port;
+}
+// how much has been asked of the map server today
+function wideDay(add){
+  const d = new Date(), day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); let s = store.get('ovDay', null);
+  if (!s || s.d !== day) s = {d: day, b: 0};
+  if (add){ s.b += add; store.set('ovDay', s); }
+  return s.b;
+}
+const wideDayLeft = () => Math.max(0, WIDE_DAY - wideDay(0));
+async function wideWake(on){
+  try { if (on){ if (!WIDE.wl && navigator.wakeLock){ const l = WIDE.wl = await navigator.wakeLock.request('screen'); l.addEventListener('release', () => { if (WIDE.wl === l) WIDE.wl = null; }); } }
+    else if (WIDE.wl){ const l = WIDE.wl; WIDE.wl = null; l.release(); } } catch (e){}
+}
+async function wideHaveLoad(){ if (WIDE.loaded) return; WIDE.have = new Set(await osmDB.tileKeys()); WIDE.loaded = true; }
+const wideMissing = rec => rec.want.filter(k => !WIDE.have.has(k));
+// the squares that cover a place, from the middle outwards
+function wideTilesFor(lat, lon, size){
+  const b = liveBox(lat, lon, size), a = tileXY(b[2], b[1], WZ), c = tileXY(b[0], b[3], WZ), m = tileXY(lat, lon, WZ), out = [];
+  for (let y=a[1];y<=c[1];y++) for (let x=a[0];x<=c[0];x++) out.push([x, y]);
+  const ring = t => Math.max(Math.abs(t[0] - m[0]), Math.abs(t[1] - m[1]));
+  out.sort((p, r) => ring(p) - ring(r) || Math.atan2(p[1] - m[1], p[0] - m[0]) - Math.atan2(r[1] - m[1], r[0] - m[0]));
+  return out.map(t => wideKey(t[0], t[1]));
+}
+// start or go on fetching what this map still lacks (`pri` first)
+function wideResume(pri){
+  const rec = WIDE.rec; if (!rec) return false;
+  pri = (pri || []).filter(k => !WIDE.have.has(k));
+  const rest = wideMissing(rec).filter(k => !pri.includes(k)), all = pri.concat(rest);
+  if (!all.length){ wideChip(); return false; }
+  if (wideDayLeft() <= 0){ WIDE.note = 'quota'; wideChip(); toast('きょうは たくさん とりよせたので ここまで。つづきは あした とれるよ', 5000); return false; }
+  WIDE.note = '';
+  if (WIDE.run && WIDE.run.id === rec.id){ if (pri.length) widePort()({cmd: 'front', q: pri.map(wideXY)}); WIDE.run.total = WIDE.run.done + all.length; }
+  else { WIDE.run = {id: rec.id, n: ++WIDE.n2, total: all.length, done: 0, fail: 0, ms: 0, wait: 0};
+    widePort()({cmd: 'run', n: WIDE.run.n, q: all.map(wideXY), first: pri.length, limit: wideDayLeft(), eps: LIVE_OVERPASS}); wideWake(true); }
+  wideChip(); return true;
+}
+function wideStop(){ if (!WIDE.run) return; widePort()({cmd: 'stop'}); WIDE.run = null; wideWake(false); if (WIDE.rec) osmDB.mapPut(WIDE.rec); wideChip(); }
+function wideNeedTick(k){ if (WIDE.need){ WIDE.need.delete(k); if (!WIDE.need.size && WIDE.needDone){ const f = WIDE.needDone; WIDE.needDone = null; f(); } } }
+async function wideOnMsg(m){
+  const run = WIDE.run && WIDE.run.n === m.n ? WIDE.run : null, rec = WIDE.rec;
+  if (m.ev === 'tile'){
+    try { await osmDB.tilePut(m.rec); }
+    catch (e){ console.warn('wide save', e); wideStop(); toast(e && e.name === 'QuotaExceededError' ? 'ほぞんする ばしょが いっぱいで、ちずの つづきを ほぞん できなかったよ<br>「ほぞんした まち」から いらない まちを けしてね' : 'ちずを ほぞん できなかったよ', 6000); return; }
+    WIDE.have.add(m.rec.k); wideDay(m.got);
+    if (run){ run.done++; run.ms += m.ms; run.wait = 0; }
+    if (rec && rec.want.includes(m.rec.k)){ rec.bytes = (rec.bytes || 0) + m.rec.bytes; if (run && run.done % 8 === 0) osmDB.mapPut(rec); }
+    // a new square next to the built ones: it is joined on when the car comes near (see wideTick)
+    const W = OSM.on && OSM.data && OSM.data.wide; if (W && rec && W.id === rec.id){ const t = wideXY(m.rec.k); if (Math.abs(t[0] - W.ctr[0]) <= 1 && Math.abs(t[1] - W.ctr[1]) <= 1 && !W.keys.includes(m.rec.k)) WIDE.stale = true; }
+    wideNeedTick(m.rec.k); wideChip();
+  } else if (m.ev === 'fail'){ if (m.fin){ if (run) run.fail++; wideNeedTick(m.k); } wideChip(); }
+  else if (m.ev === 'wait'){ if (run) run.wait = m.busy ? 2 : 1; wideChip(); }
+  else if (m.ev === 'end'){
+    if (!run) return; // a run that was stopped or replaced
+    WIDE.run = null; wideWake(false); WIDE.note = m.why === 'quota' ? 'quota' : m.why === 'banned' ? 'banned' : '';
+    if (WIDE.need){ WIDE.need.clear(); if (WIDE.needDone){ const f = WIDE.needDone; WIDE.needDone = null; f(); } }
+    if (rec) osmDB.mapPut(rec);
+    if (m.why === 'done' && rec) toast(wideMissing(rec).length ? 'ちずの とりよせが おわったよ（とれなかった ところは「つづきから とる」で もういちど）' : '🗺 ひろい ちずが ぜんぶ とれたよ！', 4500);
+    else if (m.why === 'quota') toast('きょうは たくさん とりよせたので ここまで。つづきは あした とれるよ', 6000);
+    else if (m.why === 'banned') toast('この ブラウザからは ちずの サーバーに ことわられたよ。Chrome などの ブラウザで ひらいてね', 8000);
+    wideChip(); if (S.sheet === 'town') recentRender();
+  }
+}
+/* the small sign that says how the fetching is going (and the button to go on after a stop) */
+const wideChip_ = (() => {
+  const st = document.createElement('style');
+  st.textContent = '#wideChip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 30px);z-index:40;min-height:34px;padding:4px 14px;border-radius:18px;border:0;font-size:13px;font-weight:800;line-height:1.3;color:#fff;background:rgba(30,60,110,.88);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}'
+    + '#wideChip[hidden]{display:none}#wideChip.go{background:rgba(40,120,70,.95);cursor:pointer}#wideChip:disabled{opacity:1}';
+  document.head.appendChild(st);
+  const b = document.createElement('button'); b.id = 'wideChip'; b.hidden = true; document.body.appendChild(b);
+  b.onclick = () => { if (!WIDE.run) wideResume(); };
+  new MutationObserver(() => wideChip()).observe(document.getElementById('liveLoad'), {attributes: true, attributeFilter: ['hidden']});
+  return b;
+})();
+function wideChip(){
+  const el = wideChip_, rec = WIDE.rec, info = document.getElementById('wideInfo'); let txt = '', go = false;
+  if (rec && WIDE.loaded){
+    const n = rec.want.length, miss = wideMissing(rec).length, run = WIDE.run && WIDE.run.id === rec.id ? WIDE.run : null;
+    if (run){ const left = Math.max(0, run.total - run.done - run.fail), per = run.done ? run.ms/run.done/1000 + 1.2 : 12, min = Math.max(1, Math.round(left*per/60));
+      txt = '🗺 ちずを とりよせちゅう ' + (n - miss) + '/' + n + 'マス' + (run.wait === 2 ? '・サーバーが こんでいるので まっているよ' : left ? '・あと やく ' + min + 'ふん' : ''); }
+    else if (miss){ go = WIDE.note !== 'quota' && WIDE.note !== 'banned';
+      txt = WIDE.note === 'quota' ? '🗺 きょうは ここまで（' + (n - miss) + '/' + n + 'マス）つづきは あした' : '🗺 つづきから とる（' + (n - miss) + '/' + n + 'マス）'; }
+  }
+  el.hidden = !txt || !$('#liveLoad').hidden; el.textContent = txt; el.classList.toggle('go', go); el.disabled = !go;
+  if (info){ info.textContent = '';
+    if (txt){ info.textContent = txt.replace('🗺 ', '') + '　';
+      if (WIDE.run || go){ const b = document.createElement('button'); b.className = 'linkish'; b.textContent = WIDE.run ? 'とめる' : 'つづきから とる';
+        b.onclick = () => { if (WIDE.run){ wideStop(); toast('とりよせを とめたよ。「つづきから とる」で いつでも つづけられるよ', 3500); } else wideResume(); }; info.appendChild(b); } } }
+}
+async function wideUnpack(f){
+  if (!f) return null; const u = new Uint8Array(f.d); if (!f.z) return u;
+  return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+function wideCard(rec, D, old){
+  const c = Object.assign({}, old || {});
+  c.id = rec.id; c.kind = 'tiles'; c.fmt = 1; c.t = Date.now(); if (!c.custom) c.name = rec.name;
+  c.lat = rec.lat0; c.lon = rec.lon0; c.size = rec.size; c.live = 1; c.w = c.h = rec.size; c.bytes = rec.bytes || 0;
+  c.nW = rec.want.length; c.nT = WIDE.loaded ? rec.want.length - wideMissing(rec).length : c.nT || 0;
+  if (D) c.thumb = townThumbURL(D);
+  return c;
+}
+const wideProj = rec => { const kx = 111320*Math.cos(rec.lat0*Math.PI/180), kz = 110574; return {kx, kz}; };
+function wideTileAt(rec, x, z){ const {kx, kz} = wideProj(rec); return tileXY(rec.lat0 - z/kz, rec.lon0 + x/kx, WZ); }
+function wideBoxXZ(rec, x, y){ const {kx, kz} = wideProj(rec), b = wideTileBox(x, y); return [(b[1] - rec.lon0)*kx, -(b[2] - rec.lat0)*kz, (b[3] - rec.lon0)*kx, -(b[0] - rec.lat0)*kz]; }
+// the town for the table: the square `ctr` and the eight around it, from what is kept (squares not fetched yet are left out)
+async function wideAssemble(rec, ctr, pos){
+  ctr = ctr || rec.ctr || tileXY(rec.lat0, rec.lon0, WZ);
+  const keys = []; for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) keys.push(wideKey(ctr[0] + dx, ctr[1] + dy));
+  const got = await osmDB.tileGet(keys); if (!got[4]) return null;
+  const D = osmEmpty(rec.lat0, rec.lon0), {kx, kz} = wideProj(rec); D.v = 3; D.sites = []; D.sid = rec.id;
+  D.live = {name: rec.name, lat: rec.lat0, lon: rec.lon0, size: rec.size};
+  D.wide = {id: rec.id, rec, ctr: [ctr[0], ctr[1]], keys: [], dem: {}, bld: [], pos: pos || rec.pos || {x: 0, z: 0}};
+  const dec = new TextDecoder(); let b = null;
+  // unpack everything at once (one after the other, every step waits for a frame of the game)
+  const raw = await Promise.all(got.map(T => T ? Promise.all([wideUnpack(T.osm), wideUnpack(T.dem), wideUnpack(T.bld)]) : null));
+  for (let i=0;i<9;i++){ const T = got[i]; if (!T) continue;
+    const t = wideXY(keys[i]), bx = wideBoxXZ(rec, t[0], t[1]);
+    b = b ? [Math.min(b[0], bx[0]), Math.min(b[1], bx[1]), Math.max(b[2], bx[2]), Math.max(b[3], bx[3])] : bx;
+    const L = JSON.parse(dec.decode(raw[i][0]));
+    // the square's own metres → this map's metres
+    const sx = kx/(111320*Math.cos(L.lat0*Math.PI/180)), ox = (L.lon0 - rec.lon0)*kx, oz = -(L.lat0 - rec.lat0)*kz;
+    const X = v => Math.round((v*sx + ox)*10)/10, Z = v => Math.round((v + oz)*10)/10;
+    const tp = p => { const o = new Array(p.length); for (let j=0;j<p.length;j+=2){ o[j] = X(p[j]); o[j+1] = Z(p[j+1]); } return o; };
+    for (const id in L.ways){ const w = L.ways[id], key = w.cl ? id + '@' + keys[i] : id; if (D.ways[key]) continue; // a road over two squares is in both: once is enough
+      w.p = tp(w.p); if (w.holes) w.holes = w.holes.map(tp); D.ways[key] = w; }
+    const tr = tp(L.trees || []); for (const v of tr) D.trees.push(v);
+    for (const q of L.pts || []){ q.x = X(q.x); q.z = Z(q.z); D.pts.push(q); }
+    for (const q of L.pois || []){ q.x = X(q.x); q.z = Z(q.z); D.pois.push(q); }
+    for (const q of L.sites || []){ q.p = tp(q.p); D.sites.push(q); }
+    if (raw[i][1]){ const e = new Int16Array(raw[i][1].slice().buffer), h = new Float32Array(65536); let acc = 0;
+      for (let j=0;j<65536;j++){ acc = (acc + e[j]) << 16 >> 16; h[j] = acc === -32768 ? NaN : acc*0.1; } D.wide.dem[keys[i]] = h; }
+    if (raw[i][2]) for (const part of JSON.parse(dec.decode(raw[i][2]))) D.wide.bld.push(part);
+    D.wide.keys.push(keys[i]);
+  }
+  D.bounds = b.map(Math.round);
+  return D;
+}
+// the kept heights and building outlines, in the shapes osmDemBuild / osmGsiBuild read
+function wideDemIndex(D, cA, cB){
+  const a = tileXY(cA[0], cA[1], WZ), b = tileXY(cB[0], cB[1], WZ);
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  const W = (x1 - x0 + 1)*256, H = (y1 - y0 + 1)*256; if (W*H > 64*65536) return [];
+  const data = new Float32Array(W*H).fill(NaN); let got = 0;
+  for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++){ const t = D.wide.dem[wideKey(x, y)]; if (!t) continue; got++;
+    const bx = (x - x0)*256, by = (y - y0)*256; for (let j=0;j<256;j++) data.set(t.subarray(j*256, j*256 + 256), (by + j)*W + bx); }
+  return got ? [{name: 'wide', z: WZ, px: x0*256, py: y0*256, w: W, h: H, data}] : [];
+}
+function wideBldIndex(D){
+  const ps = D.wide.bld; if (!ps.length) return [];
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of ps){ x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  return bldJoin(ps, x0, y0, x1, y1);
+}
+// called whenever a town is put on the table (or taken off): which wide map is this, and what does it still lack?
+function wideAttach(D){
+  const W = D && D.wide; WIDE.stale = false; WIDE.ok = null; WIDE.ask = null;
+  if (!W){ if (WIDE.rec){ wideStop(); WIDE.rec = null; wideChip(); } return; }
+  if (WIDE.rec && WIDE.rec.id !== W.id) wideStop();
+  WIDE.rec = W.rec;
+  wideHaveLoad().then(() => { WIDE.stale = false; wideChip(); });
+}
+// put the car where it was (after a rebuild) or on the road nearest to the map's starting point
+function widePlace(pos){
+  if (pos.exact){ car.x = pos.x; car.z = pos.z; car.h = pos.h; }
+  else { const q = osmNearestRoad(pos.x, pos.z, pos.h == null ? null : pos.h); if (q){ car.x = q.x; car.z = q.z; car.h = q.h; } }
+  car.y = groundHeight(car.x, car.z); car.v = pos.v || 0; camState.init = false; placeCar();
+}
+function wideSavePos(){
+  const W = OSM.on && OSM.data && OSM.data.wide, rec = WIDE.rec; if (!W || !rec || rec.id !== W.id || WIDE.busy) return;
+  rec.ctr = W.ctr; rec.pos = {x: Math.round(car.x*10)/10, z: Math.round(car.z*10)/10, h: car.h}; osmDB.mapPut(rec);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) wideSavePos(); else if (WIDE.run) wideWake(true); });
+window.addEventListener('pagehide', wideSavePos);
+// build the town again around another square (the game stands still for a few seconds)
+async function wideRebuild(ctr, msg){
+  const rec = WIDE.rec; if (WIDE.busy || !rec || !$('#liveLoad').hidden) return false;
+  WIDE.busy = true; let ok = false;
+  const keep = {x: car.x, z: car.z, h: car.h, v: WALK.on ? 0 : car.v, exact: 1}, title = OSM.data && OSM.data.title, stopBt = $('#liveStop');
+  stopBt.hidden = true; liveShow(msg || 'となりの まちを つないでいるよ…'); wideChip();
+  try {
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30)));
+    const D = await wideAssemble(rec, ctr, keep); if (!D) throw new Error('no middle square');
+    if (title) D.title = title;
+    await osmEnter(D, null);
+    rec.ctr = D.wide.ctr; rec.pos = {x: keep.x, z: keep.z, h: keep.h}; osmDB.mapPut(rec, D); ok = true;
+  } catch (e){ console.warn('wide rebuild', e); WIDE.cool = performance.now() + 15000; toast('となりの まちを つなげなかったよ', 3000); }
+  finally { liveHide(); stopBt.hidden = false; WIDE.busy = false; wideChip(); }
+  return ok;
+}
+// every frame on a wide map: move the built squares with the car, stop at the end of the kept map and offer to fetch more
+function wideTick(dt){
+  const el = document.getElementById('osmNext'), W = OSM.data.wide, rec = WIDE.rec;
+  const hide = () => { if (el && !el.hidden) el.hidden = true; };
+  if (!rec || rec.id !== W.id || WIDE.busy || !WIDE.loaded || S.mode !== 'drive' || ROOM.on || RIDE.on){ hide(); return; }
+  const t = wideTileAt(rec, car.x, car.z), key = wideKey(t[0], t[1]), built = W.keys.includes(key), onFoot = WALK.on;
+  if (!WIDE.have.has(key) || (!built && (onFoot || performance.now() < WIDE.cool))){
+    // no map here: an aeroplane turns back, everything else stops at the last place that had one
+    if (car.fly){ const o = WIDE.ok || {x: (LY.BX0 + LY.BX1)/2, z: (LY.BZ0 + LY.BZ1)/2}; car.h += angDiff(car.h, Math.atan2(o.x - car.x, o.z - car.z))*Math.min(1, dt*1.4); }
+    else if (WIDE.ok){ car.x = WIDE.ok.x; car.z = WIDE.ok.z; if (onFoot) WALK.v = 0; else car.v *= -0.15; }
+  } else {
+    if (!car.fly || built) WIDE.ok = {x: car.x, z: car.z};
+    if ((t[0] !== W.ctr[0] || t[1] !== W.ctr[1]) && !onFoot && performance.now() > WIDE.cool){
+      const c = wideBoxXZ(rec, W.ctr[0], W.ctr[1]), d = Math.max(c[0] - car.x, car.x - c[2], c[1] - car.z, car.z - c[3]);
+      if (d > 120 || !built){ hide(); wideRebuild(t); return; }
+    }
+  }
+  if ((WIDE.n++ % 6) !== 0) return;
+  if (WIDE.stale && !onFoot && performance.now() > WIDE.cool){ // fetched squares that are not on the table yet: join them when the car is near
+    let near = false, any = false;
+    for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){ const k = wideKey(W.ctr[0] + dx, W.ctr[1] + dy); if (!WIDE.have.has(k) || W.keys.includes(k)) continue; any = true;
+      const c = wideBoxXZ(rec, W.ctr[0] + dx, W.ctr[1] + dy); if (Math.max(c[0] - car.x, car.x - c[2], c[1] - car.z, car.z - c[3]) < 250) near = true; }
+    if (!any) WIDE.stale = false; else if (near){ hide(); wideRebuild(W.ctr); return; }
+  }
+  // near a side with nothing kept beyond it: offer to fetch
+  const c = wideBoxXZ(rec, t[0], t[1]), m = 80; let ask = null;
+  for (const [dx, dy, d] of [[-1, 0, car.x - c[0]], [1, 0, c[2] - car.x], [0, -1, car.z - c[1]], [0, 1, c[3] - car.z]])
+    if (d < m && !WIDE.have.has(wideKey(t[0] + dx, t[1] + dy)) && (!ask || d < ask[2])) ask = [dx, dy, d];
+  WIDE.ask = ask ? [t[0] + ask[0], t[1] + ask[1], ask[0], ask[1]] : null;
+  const fetching = WIDE.need && WIDE.need.size, show = !!ask && !fetching && WIDE.note !== 'banned';
+  if (el){ if (show){ const txt = wideDayLeft() <= 0 ? 'ちずは ここまで（つづきは あした とれるよ）' : 'この さきの ちずを とりに いく？'; if (el.textContent !== txt) el.textContent = txt; }
+    if (show !== !el.hidden) el.hidden = !show; }
+}
+// "fetch the map beyond here": the square ahead and the two beside it
+function wideEdgeFetch(){
+  const a = WIDE.ask, rec = WIDE.rec; if (!a || !rec) return;
+  if (wideDayLeft() <= 0){ toast('きょうは たくさん とりよせたので ここまで。つづきは あした とれるよ', 4000); return; }
+  const keys = []; for (const s of [0, -1, 1]){ const k = wideKey(a[0] + (a[2] ? 0 : s), a[1] + (a[3] ? 0 : s)); if (!WIDE.have.has(k)) keys.push(k); }
+  for (const k of keys) if (!rec.want.includes(k)) rec.want.push(k);
+  osmDB.mapPut(rec);
+  return liveRun('この さきの ちずを とりよせちゅう…', async (signal, gone) => {
+    WIDE.need = new Set(keys);
+    const wait = new Promise(res => { WIDE.needDone = res; signal.addEventListener('abort', res); });
+    if (!wideResume(keys)){ WIDE.need = null; WIDE.needDone = null; return; }
+    await wait; WIDE.need = null; WIDE.needDone = null;
+    if (gone()) return; // stopped by hand: what was asked for still arrives in the background
+    if (!keys.some(k => WIDE.have.has(k))){ toast('この さきの ちずを とりよせられなかったよ。すこし まってから もういちど ためしてね', 5000); return; }
+    liveHide(); await wideRebuild(OSM.data.wide.ctr, 'あたらしい ちずを つないでいるよ…');
+  }, 'この さきの ちずを とりよせられなかったよ');
+}
+// a new wide map: fetch the middle 3 x 3 squares, start playing, and fetch the rest meanwhile
+async function wideGo(lat, lon, size, name){
+  return liveRun('ひろい ちずを とりよせちゅう…', async (signal, gone) => {
+    await wideHaveLoad(); wideStop();
+    const want = wideTilesFor(lat, lon, size), first = want.slice(0, 9);
+    const rec = {id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), kind: 'tiles', v: 1, lat0: lat, lon0: lon, name: name || 'ほんものの まち', size, want, ctr: tileXY(lat, lon, WZ), pos: null, bytes: 0};
+    const prev = WIDE.rec, giveUp = async msg => { wideStop(); WIDE.rec = OSM.on && OSM.data && OSM.data.wide ? prev : null; wideChip(); if (!gone() && msg) toast(msg, 5000); if (!want.some(k => WIDE.have.has(k))) await osmDB.del(rec.id); };
+    if (!await osmDB.mapPut(rec)){ toast('この まちは ほぞん できなかったよ', 4000); return; }
+    WIDE.rec = rec; WIDE.need = new Set(first.filter(k => !WIDE.have.has(k)));
+    const tell = setInterval(() => { if (WIDE.need) liveStage('ひろい ちずを とりよせちゅう…（まんなかの ' + (first.length - WIDE.need.size) + '/' + first.length + 'マス）'); }, 500);
+    try {
+      if (WIDE.need.size){
+        const wait = new Promise(res => { WIDE.needDone = res; signal.addEventListener('abort', res); });
+        if (!wideResume(first)){ await giveUp(''); return; }
+        await wait;
+      } else wideResume(first);
+    } finally { clearInterval(tell); WIDE.need = null; WIDE.needDone = null; }
+    if (gone()){ await giveUp(''); return; }
+    if (!WIDE.have.has(first[0])){ await giveUp(WIDE.note === 'banned' ? '' : 'ちずを とりよせられなかったよ。すこし まってから もういちど ためしてね'); return; }
+    liveStage('さかみちと たてものを しらべちゅう…');
+    const D = await wideAssemble(rec); if (gone()){ await giveUp(''); return; }
+    if (!D || !Object.values(D.ways).some(w => w.k === 'road')){ await giveUp('この ばしょには どうろが ないみたい'); return; }
+    await osmEnter(D, 'ひろい ちずの まんなかが できたよ！<br>のこりは あそんでいる あいだに とりよせるよ'); if (gone()) return;
+    await osmDB.mapPut(rec, D); osmDB.touch(rec.id); $('#placeList').innerHTML = ''; recentAdd(D.live); sheetClose();
+  }, 'ちずを とりよせられなかったよ。すこし まってから もういちど ためしてね');
+}
+
+function wideDropped(id, keys){ for (const k of keys) WIDE.have.delete(k); if (WIDE.rec && WIDE.rec.id === id){ if (WIDE.run){ widePort()({cmd: 'stop'}); WIDE.run = null; wideWake(false); } WIDE.rec = null; wideChip(); } }
+
 async function osmEnter(D, msg){
-  OSM.data = D; OSM.on = true;
+  OSM.data = D; OSM.on = true; wideAttach(D);
   [OSM.elev, OSM.gsi] = await Promise.all([osmDemBuild(D), osmGsiBuild(D)]);
   if (typeof liveStage === 'function' && !$('#liveLoad').hidden){ liveStage('まちを くみたてちゅう…'); await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); }
   buildOsmCity(S.seed); resetCar(true); placeCar(); respawnActors(); kbUpdate(true);
   document.body.classList.add('osm');
   if (msg) toast(msg + (OSM.elev ? '<br>さかみちも ほんものの たかさだよ' : '') + (OSM.gsi && OSM.gsi.length ? '<br>こくどちりいんの ちずから たてものを ' + OSM.gsi.length + ' こ たしたよ' : ''), 4200);
+  if (D.wide && D.wide.pos) widePlace(D.wide.pos);
   townRender();
   if (!(D.v >= 3)) setTimeout(() => toast('がっこうや こうじょう、たんぼも みるには、ちずファイルを もういちど えらんでね', 5000), 4000);
 }
 function osmLeave(){
-  OSM.on = false; OSM.data = null; OSM.elev = null; OSM.gsi = null; osmDB.set(null); document.body.classList.remove('osm');
+  OSM.on = false; OSM.data = null; OSM.elev = null; OSM.gsi = null; wideAttach(null); osmDB.set(null); document.body.classList.remove('osm');
   S.seed = (Math.random()*1e9)|0; buildCity(S.seed); resetCar(true); placeCar(); respawnActors(); kbUpdate(true);
   townRender(); toast('くうそうの まちが できたよ', 1800);
 }
@@ -5383,7 +5852,9 @@ function osmEdgeCheck(dt){
       burst(car.x - Math.sin(car.h)*1.2, car.y + 0.2, car.z - Math.cos(car.h)*1.2, 5, ['#d8f1ff','#ffffff','#8fd0f2'], {speed:3 + Math.abs(car.v)*0.08, up:4.5, size:0.24, grav:14, jit:1.6, floor:0});
       if (audio.ctx && Math.random() < 0.35 && typeof noiseHit === 'function') noiseHit(audio.white, 'bandpass', 900 + Math.random()*600, 0.05, 0.25); }
   }
+  if (OSM.on && OSM.data && OSM.data.wide){ wideTick(dt); return; }
   const el = document.getElementById('osmNext'); if (!el) return;
+  if (el.textContent !== 'となりの まちを つなげる') el.textContent = 'となりの まちを つなげる';
   let show = false;
   if (OSM.on && S.mode === 'drive' && city && city.osm){ const m = 30; show = car.x < LY.BX0 + m || car.x > LY.BX1 - m || car.z < LY.BZ0 + m || car.z > LY.BZ1 - m; }
   if (show !== !el.hidden) el.hidden = !show;
@@ -6971,7 +7442,7 @@ $('#prevCar').onclick = () => changeCar(-1);
 $('#nextCar').onclick = () => changeCar(1);
 $('#autoBtn').onclick = () => { S.auto = !S.auto; store.set('auto', S.auto); renderSelect(); };
 $('#osmBtn').onclick = () => osmPick(false);
-$('#osmNext').onclick = () => liveNext();
+$('#osmNext').onclick = () => OSM.data && OSM.data.wide ? wideEdgeFetch() : liveNext();
 $('#placeGo').onclick = () => liveSearch();
 $('#placeQ').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing){ e.preventDefault(); liveSearch(); } });
 $('#placeHere').onclick = () => liveHere();
@@ -7010,7 +7481,7 @@ function sheetOpen(p){
   el.querySelector('.spanel').classList.toggle('narrow', p !== 'town');
   $('#sheetTitle').textContent = SHEET_T[p]; S.sheet = p;
   if (S.mode === 'drive'){ S.paused = true; keys.clear(); for (const k in touch) touch[k] = false; hornRelease(); }
-  if (p === 'town'){ townRender(); recentRender(); }
+  if (p === 'town'){ townRender(); recentRender(); wideChip(); }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 function sheetClose(){ const el = $('#sheet'); if (el.hidden) return; el.hidden = true; S.sheet = null; S.paused = false; }
@@ -7019,11 +7490,11 @@ $('#resumeBtn').onclick = sheetClose;
 $('#pauseBtn').onclick = e => { e.currentTarget.blur(); sheetOpen('pause'); };
 $('#pauseTown').onclick = () => sheetOpen('town'); $('#pauseSet').onclick = () => sheetOpen('set');
 $('#townCard').onclick = () => sheetOpen('town'); $('#setBtn').onclick = () => sheetOpen('set'); $('#helpBtn').onclick = () => sheetOpen('help');
-const PLACE = { size: [1000, 1500, 2200].includes(store.get('placeSize', 1500)) ? store.get('placeSize', 1500) : 1500 };
-function sizeName(n){ return n <= 1000 ? 'ちいさめ' : n >= 2200 ? 'ひろい' : 'ふつう'; }
+const PLACE = { size: [1000, 1500, 2200, 6000, 10000].includes(store.get('placeSize', 1500)) ? store.get('placeSize', 1500) : 1500 };
+function sizeName(n){ return n >= 3000 ? Math.round(n/1000) + 'km しほう' : n <= 1000 ? 'ちいさめ' : n >= 2200 ? 'ひろい' : 'ふつう'; }
 document.querySelectorAll('#sizeChips button').forEach(b => { b.setAttribute('role', 'radio');
   b.onclick = () => { PLACE.size = +b.dataset.size; store.set('placeSize', PLACE.size); sizeChips(); }; });
-function sizeChips(){ document.querySelectorAll('#sizeChips button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.size === PLACE.size))); }
+function sizeChips(){ document.querySelectorAll('#sizeChips button').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.size === PLACE.size))); const h = $('#sizeHint'); if (h) h.hidden = PLACE.size < 3000; }
 sizeChips();
 // what town is on the table now: name, real or made-up, size, slopes, aerial photo
 function townInfo(){
@@ -7095,7 +7566,7 @@ async function recentRender(){
     go.innerHTML = (m.thumb ? '<img alt="">' : '<i>🗺</i>') + '<span class="st"><span></span><small></small></span>';
     if (m.thumb) go.querySelector('img').src = m.thumb;
     go.querySelector('.st span').textContent = m.name;
-    go.querySelector('.st small').textContent = (here ? 'いま ここ・' : (d.getMonth() + 1) + '/' + d.getDate() + '・') + (m.w && m.h ? (m.w/1000).toFixed(1) + '×' + (m.h/1000).toFixed(1) + 'km' : '') + (m.bytes ? '・' + mbOf(m.bytes) : '');
+    go.querySelector('.st small').textContent = (here ? 'いま ここ・' : (d.getMonth() + 1) + '/' + d.getDate() + '・') + (m.w && m.h ? (m.w/1000).toFixed(1) + '×' + (m.h/1000).toFixed(1) + 'km' : '') + (m.kind === 'tiles' && m.nW ? '・' + (m.nT || 0) + '/' + m.nW + 'マス' : '') + (m.bytes ? '・' + mbOf(m.bytes) : '');
     go.onclick = () => here ? sheetClose() : savedOpen(m.id);
     const ren = document.createElement('button'); ren.className = 'sbtn'; ren.textContent = '✏'; ren.title = 'なまえを かえる'; ren.setAttribute('aria-label', 'なまえを かえる');
     ren.onclick = () => {
@@ -7430,6 +7901,7 @@ function hideMesh(kind){ const m = new THREE.Mesh(hideGeo(kind.id), PROP_MAT); m
 function hideHash(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function hideKey(){
   const D = OSM.on && OSM.data; if (!D) return 'S' + S.seed;
+  if (D.wide) return 'W' + D.wide.id + ',' + D.wide.ctr.join(',');
   const L = D.live; if (L && isFinite(L.lat)) return 'L' + L.lat.toFixed(4) + ',' + L.lon.toFixed(4) + ',' + (L.size || 1500);
   return 'F' + (D.bounds || []).map(v => Math.round(v)).join(',') + ',' + Object.keys(D.ways || {}).length;
 }
@@ -7594,7 +8066,7 @@ addEventListener('resize', onResize);
 let last = performance.now(), mapTick = 0;
 function frame(now){
   requestAnimationFrame(frame);
-  const paused = S.paused && S.mode === 'drive';
+  const paused = (S.paused || WIDE.busy) && S.mode === 'drive';
   const dt = paused ? 0 : Math.min(0.05, (now - last)/1000); last = now;
   const pad = readPad();
   const input = {steer:0, gas:0, brake:0, analog:false};
@@ -7647,6 +8119,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
