@@ -138,7 +138,9 @@ body.inroom #mapwrap,body.inroom #addr{visibility:hidden}
 body.touch #walkHint{bottom:calc(env(safe-area-inset-bottom,0px) + 158px)}
 #tWalk{right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 156px);width:96px;height:56px;border-radius:18px;background:rgba(47,111,214,.7);font-size:16px}
 body.walking #tGas{background:rgba(255,190,40,.65)}
-@media (max-width:520px){ #tWalk{bottom:calc(env(safe-area-inset-bottom,0px) + 214px);width:80px;height:52px} body.touch #walkHint{bottom:calc(env(safe-area-inset-bottom,0px) + 280px)} body.touch #doorBtn{bottom:calc(env(safe-area-inset-bottom,0px) + 124px);padding:8px 16px;font-size:16px} }
+#tJump{display:none;right:calc(max(16px,env(safe-area-inset-right,0px)) + 116px);bottom:calc(env(safe-area-inset-bottom,0px) + 186px);width:64px;height:64px;font-size:12.5px;background:rgba(150,80,220,.6)}
+body.walking:not(.inroom):not(.atdoor):not(.riding) #tJump{display:grid}
+@media (max-width:520px){ #tJump{right:calc(max(16px,env(safe-area-inset-right,0px)) + 104px);bottom:calc(env(safe-area-inset-bottom,0px) + 140px);width:62px;height:62px;font-size:11.5px} #tWalk{bottom:calc(env(safe-area-inset-bottom,0px) + 214px);width:80px;height:52px} body.touch #walkHint{bottom:calc(env(safe-area-inset-bottom,0px) + 280px)} body.touch #doorBtn{bottom:calc(env(safe-area-inset-bottom,0px) + 124px);padding:8px 16px;font-size:16px} }
 body.touch #walkBtn{display:none}
 body.touch #pad{display:block}
 .touchonly{display:none}
@@ -252,6 +254,7 @@ button.way:active{background:rgba(255,255,255,.16)}
     <div class="tb" id="tRight" data-k="right" aria-label="みぎ"><svg viewBox="0 0 10 10"><path d="M3 1 L8 5 L3 9 Z" fill="#fff"/></svg></div>
     <div class="tb" id="tHorn" data-k="horn">プップー</div>
     <div class="tb" id="tWalk">おりる</div>
+    <div class="tb" id="tJump">ジャンプ</div>
     <div class="tb" id="tBrake" data-k="brake">ブレーキ</div>
     <div class="tb" id="tGas" data-k="gas">アクセル</div>
   </div>
@@ -318,14 +321,14 @@ button.way:active{background:rgba(255,255,255,.16)}
           <dt><kbd>↓</kbd><kbd>S</kbd></dt><dd>ブレーキ・バック</dd>
           <dt><kbd>←</kbd><kbd>→</kbd></dt><dd>ハンドル</dd>
           <dt><kbd>Space</kbd></dt><dd>クラクション／ドアの まえで はいる</dd>
-          <dt><kbd>E</kbd></dt><dd>くるまを おりる・のる（あるく ときは <kbd>Shift</kbd> で はしる）</dd>
+          <dt><kbd>E</kbd></dt><dd>くるまを おりる・のる（あるく ときは <kbd>Shift</kbd> で はしる、<kbd>J</kbd> で ジャンプ）</dd>
           <dt><kbd>C</kbd></dt><dd>カメラ</dd>
           <dt><kbd>R</kbd></dt><dd>みちに もどる</dd>
           <dt><kbd>M</kbd></dt><dd>ちずの おおきさ</dd>
           <dt><kbd>B</kbd> <kbd>N</kbd></dt><dd>BGM・おとを けす</dd>
           <dt><kbd>Esc</kbd></dt><dd>メニュー（とまる）</dd>
         </dl>
-        <p class="keyonly keys2">ゲームパッド：スティックで ハンドル、RT/A で アクセル、LT/B で ブレーキ、Y で おりる・のる、LB で カメラ、START で メニュー</p>
+        <p class="keyonly keys2">ゲームパッド：スティックで ハンドル、RT/A で アクセル、LT/B で ブレーキ、Y で おりる・のる（あるく ときは B で ジャンプ）、LB で カメラ、START で メニュー</p>
         <h3>クレジット</h3>
         <p class="keys2">3Dモデル・こうかおん：Kenney（kenney.nl・CC0）<br>ちず：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a><br>たかさ・たてもの・こうくうしゃしん：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a></p>
       </div>
@@ -3224,7 +3227,7 @@ function walkOut(){
   doorSound(); burst(car.x, car.y + 0.4, car.z, 8, ['#ffffff', '#e9e4d8'], {speed:1.5, up:1.2, size:0.2, life:0.6});
   walkUi();
   if (!WALK.tip){ WALK.tip = true;
-    toast(isTouch ? 'あるいて いけるよ！<br>「あるく」を おしつづけると はしるよ' : 'あるいて いけるよ！ ↑ あるく　Shift はしる　Space あいさつ<br>じんじゃ・おてら・おみせ・こうえんでは Space で とくべつな ことが できるよ　E くるまに のる', 6500); }
+    toast(isTouch ? 'あるいて いけるよ！<br>「あるく」を おしつづけると はしるよ　「ジャンプ」で ぴょん！' : 'あるいて いけるよ！ ↑ あるく　Shift はしる　J ジャンプ　Space あいさつ<br>じんじゃ・おてら・おみせ・こうえんでは Space で とくべつな ことが できるよ　E くるまに のる', 6500); }
 }
 function walkIn(force){
   if (!WALK.on) return;
@@ -3254,6 +3257,12 @@ function walkUi(){
 }
 
 /* ---- moving on foot ---- */
+const JUMP_V = 8, JUMP_G = 22;   // about 1.45 m high, 0.73 s in the air
+function walkJump(){
+  if (S.mode !== 'drive' || !WALK.on || RIDE.on || ROOM.on || ROOM.busy || WALK.act || S.paused) return;
+  WALK.jumpQ = clock;   // jumps on the next step (or right after landing, if pressed just before)
+}
+function jumpSound(){ if (!audio.ctx) return; tone(300, 'square', 0.05, 0.16, 760); tone(600, 'triangle', 0.04, 0.18, 1300); }
 const _wr = {x:0, z:0, nx:0, nz:0, hit:false};
 function walkPush(ox, oz, r){ const dx = car.x - ox, dz = car.z - oz, d = Math.hypot(dx, dz); if (d >= r) return false; const k = (r - d)/(d || 1e-3); car.x += (d > 1e-3 ? dx : 1)*k; car.z += (d > 1e-3 ? dz : 0)*k; return true; }
 function walkStep(dt, input){
@@ -3280,10 +3289,14 @@ function walkStep(dt, input){
     for (let i = 0; i < k; i++){ const off = -m.spec.L/2 + r2 + (m.spec.L - 2*r2)*(i/(k - 1)); if (walkPush(m.x + mfx*off, m.z + mfz*off, r2 + 0.3) && clock - (W.bumpT || 0) > 0.8){ W.bumpT = clock; bump(3); } } }
   for (const pd of peds) if (pd.alive) walkPush(pd.x, pd.z, 0.62);
   { const T = city.TB; car.x = clamp(car.x, T.x0 + 1.5, T.x1 - 1.5); car.z = clamp(car.z, T.z0 + 1.5, T.z1 - 1.5); }
-  // ground, and falling off a step
+  // ground, jumping, and falling off a step
   const g = groundHeight(car.x, car.z, car.y);
-  if (car.y > g + 0.35 || car.vy > 0){ car.vy -= 22*dt; car.y += car.vy*dt; if (car.y <= g){ car.y = g; if (car.vy < -7) bump(2.5); car.vy = 0; } }
-  else { car.y = g; car.vy = 0; }
+  if (W.jumpQ && clock - W.jumpQ > 0.15) W.jumpQ = 0;
+  if (W.jumpQ && !W.act && car.y <= g + 0.35 && car.vy <= 0){ W.jumpQ = 0; W.jumping = true; car.y = Math.max(car.y, g); car.vy = JUMP_V; initAudio(); jumpSound();
+    burst(car.x, car.y + 0.1, car.z, 5, ['#ffffff', '#e9e4d8'], {speed:1.2, up:0.6, size:0.14, life:0.4}); }
+  if (car.y > g + 0.35 || car.vy > 0){ car.vy -= JUMP_G*dt; car.y += car.vy*dt; W.air = true;
+    if (car.y <= g){ car.y = g; if (car.vy < (W.jumping ? -11 : -7)) bump(2.5); else stepSound(surfAt(car.x, car.z)); car.vy = 0; W.air = W.jumping = false; } }
+  else { car.y = g; car.vy = 0; W.air = W.jumping = false; }
   car.v = W.v; car.air = false; car.pitch = car.roll = 0; car.fly = false;
   // footsteps
   const ph0 = W.phase; W.phase += Math.abs(W.v)*dt*(W.v > 6 ? 2.0 : 2.5);
@@ -3297,8 +3310,11 @@ function walkPose(dt){
   o.root.position.set(car.x, car.y + 0.02 + bob, car.z); o.root.rotation.set(0, car.h, 0);
   o.legs[0].rotation.x = sw; o.legs[1].rotation.x = -sw; o.arms[0].rotation.set(-sw*1.1, 0, 0.08); o.arms[1].rotation.set(sw*1.1, 0, -0.08);
   o.body.rotation.set(W.v > 6 ? 0.18 : W.v > 0.5 ? 0.06 : 0, 0, 0); o.head.rotation.set(0, 0, 0);
+  if (W.air && W.jumping){ const up = clamp(car.vy/JUMP_V, -1, 1);   // tuck the legs, arms up
+    o.legs[0].rotation.x = -0.55; o.legs[1].rotation.x = 0.35; o.arms[0].rotation.set(-2.4 - up*0.4, 0, 0.35); o.arms[1].rotation.set(-2.4 - up*0.4, 0, -0.35); o.body.rotation.set(-0.08, 0, 0); }
   if (W.act) W.act.pose(o, W.act.t);
-  o.blob.position.set(car.x, groundHeight(car.x, car.z) + 0.04, car.z); const alt = car.y - groundHeight(car.x, car.z); o.blob.material.opacity = clamp(1 - alt/4, 0.2, 1);
+  const gb = groundHeight(car.x, car.z, car.y);
+  o.blob.position.set(car.x, gb + 0.04, car.z); const alt = car.y - gb; o.blob.material.opacity = clamp(1 - alt/4, 0.2, 1);
   walkFxUpdate(dt);
   walkPropsUpdate(dt);
 }
@@ -4533,7 +4549,10 @@ function buildOsmCity(seed){
     const makeInst = (geo, list, mat, shadow) => { if (!list.length) return; const CHs = 220, by = new Map();
       for (const q of list){ const k = Math.floor(q[0]/CHs) + ',' + Math.floor(q[2]/CHs); let a = by.get(k); if (!a){ a = []; by.set(k, a); } a.push(q); }
       for (const [k, qs] of by){ const im = new THREE.InstancedMesh(geo, mat, qs.length); im.frustumCulled = false; im.receiveShadow = true; im.castShadow = !!shadow && !LITE;
-        qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(q[4] || 0, q[3], 0); o3.scale.set(q[6] || 1, q[7] || 1, q[5] || 1); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); tc.set(q[8] || '#ffffff'); im.setColorAt(n, tc); });
+        let track = false;
+        qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(q[4] || 0, q[3], 0); o3.scale.set(q[6] || 1, q[7] || 1, q[5] || 1); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); tc.set(q[8] || '#ffffff'); im.setColorAt(n, tc);
+          if (q.g){ (q.g.refs || (q.g.refs = [])).push(im, n); track = true; } });
+        if (track) im.userData.orig = im.instanceMatrix.array.slice();   // woods trees can be knocked down and grow back
         const [kx, kz] = k.split(',').map(Number); im.userData.sphere = new THREE.Sphere(new THREE.Vector3((kx+0.5)*CHs, 6, (kz+0.5)*CHs), CHs*0.72 + 14);
         denseMeshes.push(im); group.add(im); } };
     // a straight piece from (x0,z0) to (x1,z1) following the ground
@@ -4629,8 +4648,9 @@ function buildOsmCity(seed){
           else if (v < 0.13){ k = 'matsu'; c = pick(DR, PINE); m = 1.15; }
           else { k = v < 0.6 ? 'zoki_a' : 'zoki_c'; c = pick(DR, GREENS); m = 0.86; }
           if (LITE) k = {sugi_b:'sugi_a', zoki_c:'zoki_a', hinoki:'sugi_a'}[k] || k;   // phones: fewer kinds, fewer draw calls
-          const q = s*m; put(k, [qx, y, qz, DR()*6.28, 0, q, q, q*tall, c]);
-          grid.add({t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8}); }
+          const q = s*m, it = [qx, y, qz, DR()*6.28, 0, q, q, q*tall, c];
+          it.g = {t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8, kind:'tree', wood:c, wh:q*5*tall, soft:1};
+          put(k, it); grid.add(it.g); }
         const woodMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9});
         woodMat.onBeforeCompile = sh => {
           sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float pmask;')
@@ -4660,9 +4680,10 @@ function buildOsmCity(seed){
         for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){
           const qx = x + (DR() - 0.5)*sp*0.8, qz = z + (DR() - 0.5)*sp*0.8; if (!woodAt(qx, qz)) continue;
           const y = osmElev(qx, qz), s = (0.8 + DR()*0.5)*(sp/5.5)**0.5*1.15;
-          if (DR() < 0.35){ cone.push([qx, y, qz, DR()*6.28, 0, s, s, s*(1 + DR()*0.3), pick(DR, CEDAR)]); }
-          else round.push([qx, y, qz, DR()*6.28, 0, s, s, s*(0.85 + DR()*0.3), pick(DR, GREENS)]);
-          grid.add({t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8}); }
+          const cn1 = DR() < 0.35, it = cn1 ? [qx, y, qz, DR()*6.28, 0, s, s, s*(1 + DR()*0.3), pick(DR, CEDAR)] : [qx, y, qz, DR()*6.28, 0, s, s, s*(0.85 + DR()*0.3), pick(DR, GREENS)];
+          (cn1 ? cone : round).push(it);
+          it.g = {t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8, kind:'tree', wood:it[8], wh:s*5, soft:1};
+          grid.add(it.g); }
         const woodMat = new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.9, flatShading:true});
         const blob = new THREE.IcosahedronGeometry(2.6, 0); blob.scale(1, 0.95, 1); blob.translate(0, 3.6, 0);
         const trunk = new THREE.CylinderGeometry(0.22, 0.3, 1.6, 5); trunk.translate(0, 0.8, 0);
@@ -6200,6 +6221,9 @@ function starPop(x, y, z, extra){
 /* ---------------- breakable trees and lamps ---------------- */
 let clock = 0;
 function setInst(o, src){
+  if (o.refs){ for (let r = 0; r < o.refs.length; r += 2){ const im = o.refs[r], n = o.refs[r+1];
+      if (src) im.instanceMatrix.array.set(im.userData.orig.subarray(n*16, n*16+16), n*16); else im.setMatrixAt(n, ZERO); im.instanceMatrix.needsUpdate = true; }
+    return; }
   const e = city.inst[o.key]; if (!e) return;
   const im = e.meshes[e.where[o.i*2]], n = e.where[o.i*2+1];
   if (src) im.instanceMatrix.array.set(im.userData.orig.subarray(n*16, n*16+16), n*16); else im.setMatrixAt(n, ZERO);
@@ -6217,7 +6241,7 @@ function cullChunks(){
 function breakObj(o){
   const all = o.group || [o]; all.forEach(c => { c.dead = true; c.deadAt = clock; }); city.broken.push(o);
   setInst(o, false);
-  const d = PROPS[o.key], vx = Math.sin(car.h)*car.v*0.35, vz = Math.cos(car.h)*car.v*0.35;
+  const d = o.wood ? {h2: Math.min(7, o.wh || 5), debris: [o.wood, o.wood, '#6a8a3a', '#5b4033']} : PROPS[o.key], vx = Math.sin(car.h)*car.v*0.35, vz = Math.cos(car.h)*car.v*0.35;
   const x = all.reduce((a,c) => a + c.x, 0)/all.length, z = all.reduce((a,c) => a + c.z, 0)/all.length, y0 = rasterH(x, z);
   if (o.kind === 'tree'){
     const hh = d.h2 || 4, leaves = d.debris.slice(0, -1), bark = d.debris[d.debris.length-1];
@@ -6510,6 +6534,7 @@ addEventListener('keydown', e => {
   } else {
     if (e.code==='KeyC') toggleCam();
     if (e.code==='KeyE') walkToggle();
+    if (e.code==='KeyJ') walkJump();
     if (e.code==='KeyM') mapCycle();
     if (e.code==='KeyR') resetCar(false);
     if (e.code==='KeyN') toggleMute();
@@ -6536,7 +6561,7 @@ function readPad(){
     const b = i => p.buttons[i] ? p.buttons[i].value || (p.buttons[i].pressed ? 1 : 0) : 0;
     const pr = i => !!(p.buttons[i] && p.buttons[i].pressed);
     let steer = -st; if (pr(14)) steer = 1; if (pr(15)) steer = -1;
-    const gas = Math.max(b(7), b(0)), brake = Math.max(b(6), b(1));
+    const gas = Math.max(b(7), b(0)), brake = Math.max(b(6), WALK.on && !ROOM.on ? 0 : b(1));
     if (Math.abs(steer) > 0.01 || gas > 0.05 || brake > 0.05) out.active = true;
     out.steer = steer; out.gas = gas; out.brake = brake; out.run = pr(5) || pr(10);
     const ek = (name, now, fn) => { const k = p.index+':'+name; if (now && !padPrev[k]) fn(); padPrev[k] = now; };
@@ -6546,7 +6571,7 @@ function readPad(){
       ek('U', pr(12), () => changeColor(1)); ek('D', pr(13), () => changeColor(-1));
       ek('A', pr(0), startDrive); ek('St', pr(9), startDrive);
     } else {
-      ek('Y', pr(3), walkToggle); ek('LB', pr(4), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), () => sheetOpen('pause'));
+      ek('Y', pr(3), walkToggle); ek('Bj', pr(1), () => { if (WALK.on && !ROOM.on) walkJump(); }); ek('LB', pr(4), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), () => sheetOpen('pause'));
       const xk = p.index+':X'; if (pr(2) && !padPrev[xk]) hornPress(); if (!pr(2) && padPrev[xk]) hornRelease(); padPrev[xk] = pr(2);
     }
     break;
@@ -6791,6 +6816,7 @@ $('#bgmBtn').onclick = () => { initAudio(); toggleBgm(); };
 $('#resetBtn').onclick = () => { sheetClose(); resetCar(false); };
 $('#walkBtn').onclick = e => { e.currentTarget.blur(); walkToggle(); };
 $('#doorBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); initAudio(); if (ROOM.on) roomAction(); else if (!RIDE.on && rideFind()) rideOn(rideFind()); else if (WALK.door) roomEnter(WALK.door); });
+{ const tj = $('#tJump'); tj.addEventListener('pointerdown', e => { e.preventDefault(); tj.classList.add('down'); walkJump(); }); const up = () => tj.classList.remove('down'); tj.addEventListener('pointerup', up); tj.addEventListener('pointercancel', up); tj.addEventListener('contextmenu', e => e.preventDefault()); }
 { const tw = $('#tWalk'); tw.addEventListener('pointerdown', e => { e.preventDefault(); tw.classList.add('down'); walkToggle(); }); const up = () => tw.classList.remove('down'); tw.addEventListener('pointerup', up); tw.addEventListener('pointercancel', up); tw.addEventListener('contextmenu', e => e.preventDefault()); }
 $('#menuBtn').onclick = () => { sheetClose(); toSelect(); };
 $('#sndBtn').setAttribute('aria-pressed', String(!S.muted));
@@ -6921,7 +6947,7 @@ function collideCircle(cx, cz, rad, res){
     } else {
       const dx = cx - o.x, dz = cz - o.z, d2 = dx*dx + dz*dz, rr = rad + o.r;
       if (d2 >= rr*rr) continue;
-      if (o.kind && Math.abs(car.v) > 1.5 && S.mode === 'drive' && !WALK.on){ breakObj(o); car.v *= 0.9; continue; }
+      if (o.kind && Math.abs(car.v) > 1.5 && S.mode === 'drive' && !WALK.on){ breakObj(o); car.v *= o.soft ? 0.96 : 0.9; continue; }
       const d = Math.sqrt(d2) || 1e-4; nx = dx/d; nz = dz/d; pen = rr - d;
     }
     res.x += nx*pen; res.z += nz*pen; res.nx += nx; res.nz += nz; res.hit = true;
@@ -7381,6 +7407,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
