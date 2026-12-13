@@ -4434,7 +4434,10 @@ function buildOsmCity(seed){
     const makeInst = (geo, list, mat, shadow) => { if (!list.length) return; const CHs = 220, by = new Map();
       for (const q of list){ const k = Math.floor(q[0]/CHs) + ',' + Math.floor(q[2]/CHs); let a = by.get(k); if (!a){ a = []; by.set(k, a); } a.push(q); }
       for (const [k, qs] of by){ const im = new THREE.InstancedMesh(geo, mat, qs.length); im.frustumCulled = false; im.receiveShadow = true; im.castShadow = !!shadow && !LITE;
-        qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(q[4] || 0, q[3], 0); o3.scale.set(q[6] || 1, q[7] || 1, q[5] || 1); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); tc.set(q[8] || '#ffffff'); im.setColorAt(n, tc); });
+        let track = false;
+        qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(q[4] || 0, q[3], 0); o3.scale.set(q[6] || 1, q[7] || 1, q[5] || 1); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); tc.set(q[8] || '#ffffff'); im.setColorAt(n, tc);
+          if (q.g){ (q.g.refs || (q.g.refs = [])).push(im, n); track = true; } });
+        if (track) im.userData.orig = im.instanceMatrix.array.slice();   // woods trees can be knocked down and grow back
         const [kx, kz] = k.split(',').map(Number); im.userData.sphere = new THREE.Sphere(new THREE.Vector3((kx+0.5)*CHs, 6, (kz+0.5)*CHs), CHs*0.72 + 14);
         denseMeshes.push(im); group.add(im); } };
     // a straight piece from (x0,z0) to (x1,z1) following the ground
@@ -4530,8 +4533,9 @@ function buildOsmCity(seed){
           else if (v < 0.13){ k = 'matsu'; c = pick(DR, PINE); m = 1.15; }
           else { k = v < 0.6 ? 'zoki_a' : 'zoki_c'; c = pick(DR, GREENS); m = 0.86; }
           if (LITE) k = {sugi_b:'sugi_a', zoki_c:'zoki_a', hinoki:'sugi_a'}[k] || k;   // phones: fewer kinds, fewer draw calls
-          const q = s*m; put(k, [qx, y, qz, DR()*6.28, 0, q, q, q*tall, c]);
-          grid.add({t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8}); }
+          const q = s*m, it = [qx, y, qz, DR()*6.28, 0, q, q, q*tall, c];
+          it.g = {t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8, kind:'tree', wood:c, wh:q*5*tall, soft:1};
+          put(k, it); grid.add(it.g); }
         const woodMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9});
         woodMat.onBeforeCompile = sh => {
           sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float pmask;')
@@ -4561,9 +4565,10 @@ function buildOsmCity(seed){
         for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){
           const qx = x + (DR() - 0.5)*sp*0.8, qz = z + (DR() - 0.5)*sp*0.8; if (!woodAt(qx, qz)) continue;
           const y = osmElev(qx, qz), s = (0.8 + DR()*0.5)*(sp/5.5)**0.5*1.15;
-          if (DR() < 0.35){ cone.push([qx, y, qz, DR()*6.28, 0, s, s, s*(1 + DR()*0.3), pick(DR, CEDAR)]); }
-          else round.push([qx, y, qz, DR()*6.28, 0, s, s, s*(0.85 + DR()*0.3), pick(DR, GREENS)]);
-          grid.add({t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8}); }
+          const cn1 = DR() < 0.35, it = cn1 ? [qx, y, qz, DR()*6.28, 0, s, s, s*(1 + DR()*0.3), pick(DR, CEDAR)] : [qx, y, qz, DR()*6.28, 0, s, s, s*(0.85 + DR()*0.3), pick(DR, GREENS)];
+          (cn1 ? cone : round).push(it);
+          it.g = {t:1, x:qx, z:qz, r:0.5*s, minx:qx-0.5*s, maxx:qx+0.5*s, minz:qz-0.5*s, maxz:qz+0.5*s, h:y + 8, kind:'tree', wood:it[8], wh:s*5, soft:1};
+          grid.add(it.g); }
         const woodMat = new THREE.MeshStandardMaterial({color:'#ffffff', roughness:0.9, flatShading:true});
         const blob = new THREE.IcosahedronGeometry(2.6, 0); blob.scale(1, 0.95, 1); blob.translate(0, 3.6, 0);
         const trunk = new THREE.CylinderGeometry(0.22, 0.3, 1.6, 5); trunk.translate(0, 0.8, 0);
@@ -6101,6 +6106,9 @@ function starPop(x, y, z, extra){
 /* ---------------- breakable trees and lamps ---------------- */
 let clock = 0;
 function setInst(o, src){
+  if (o.refs){ for (let r = 0; r < o.refs.length; r += 2){ const im = o.refs[r], n = o.refs[r+1];
+      if (src) im.instanceMatrix.array.set(im.userData.orig.subarray(n*16, n*16+16), n*16); else im.setMatrixAt(n, ZERO); im.instanceMatrix.needsUpdate = true; }
+    return; }
   const e = city.inst[o.key]; if (!e) return;
   const im = e.meshes[e.where[o.i*2]], n = e.where[o.i*2+1];
   if (src) im.instanceMatrix.array.set(im.userData.orig.subarray(n*16, n*16+16), n*16); else im.setMatrixAt(n, ZERO);
@@ -6118,7 +6126,7 @@ function cullChunks(){
 function breakObj(o){
   const all = o.group || [o]; all.forEach(c => { c.dead = true; c.deadAt = clock; }); city.broken.push(o);
   setInst(o, false);
-  const d = PROPS[o.key], vx = Math.sin(car.h)*car.v*0.35, vz = Math.cos(car.h)*car.v*0.35;
+  const d = o.wood ? {h2: Math.min(7, o.wh || 5), debris: [o.wood, o.wood, '#6a8a3a', '#5b4033']} : PROPS[o.key], vx = Math.sin(car.h)*car.v*0.35, vz = Math.cos(car.h)*car.v*0.35;
   const x = all.reduce((a,c) => a + c.x, 0)/all.length, z = all.reduce((a,c) => a + c.z, 0)/all.length, y0 = rasterH(x, z);
   if (o.kind === 'tree'){
     const hh = d.h2 || 4, leaves = d.debris.slice(0, -1), bark = d.debris[d.debris.length-1];
@@ -6822,7 +6830,7 @@ function collideCircle(cx, cz, rad, res){
     } else {
       const dx = cx - o.x, dz = cz - o.z, d2 = dx*dx + dz*dz, rr = rad + o.r;
       if (d2 >= rr*rr) continue;
-      if (o.kind && Math.abs(car.v) > 1.5 && S.mode === 'drive' && !WALK.on){ breakObj(o); car.v *= 0.9; continue; }
+      if (o.kind && Math.abs(car.v) > 1.5 && S.mode === 'drive' && !WALK.on){ breakObj(o); car.v *= o.soft ? 0.96 : 0.9; continue; }
       const d = Math.sqrt(d2) || 1e-4; nx = dx/d; nz = dz/d; pen = rr - d;
     }
     res.x += nx*pen; res.z += nz*pen; res.nx += nx; res.nz += nz; res.hit = true;
