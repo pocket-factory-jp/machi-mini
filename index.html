@@ -7590,10 +7590,11 @@ async function recentRender(){
   const saved = await osmDB.list(); if (my !== recentRender.n) return;
   const curId = OSM.on && OSM.data && OSM.data.sid;
   box.innerHTML = '';
-  const id = r => r.lat.toFixed(4) + ',' + r.lon.toFixed(4) + ',' + r.size;
-  const have = new Set(saved.filter(m => m.live).map(id));
+  const num = r => typeof r.lat === 'number' && typeof r.lon === 'number'; // a town kept by an older version can be without its place
+  const id = r => num(r) ? r.lat.toFixed(4) + ',' + r.lon.toFixed(4) + ',' + r.size : '';
+  const have = new Set(saved.filter(m => m.live && num(m)).map(id));
   // towns from before saving, that are only a name and a place: they are fetched again (and kept from then on)
-  const old = recentGet().filter(r => !have.has(id(r)));
+  const old = recentGet().filter(r => num(r) && !have.has(id(r)));
   if (!saved.length && !old.length){ box.innerHTML = '<p class="empty">まだ ないよ。ほんものの ちずで まちを つくると ここに のこるよ</p>'; storeInfo(); return; }
   for (const m of saved){
     const row = document.createElement('div'); row.className = 'srow';
