@@ -5390,15 +5390,16 @@ function osmJsonDoc(j, b){
     else if (e.type === 'way'){ const ch = tags(e.tags); for (const r of e.nodes || []) ch.push(el('nd', {ref: r}, none)); by.way.push(el('way', e, ch)); }
     else if (e.type === 'relation'){ const ch = tags(e.tags); for (const m of e.members || []) ch.push(el('member', m, none)); by.relation.push(el('relation', e, ch)); }
   }
-  by.osm = [1]; by.bounds = [el('bounds', {minlat: b[0], minlon: b[1], maxlat: b[2], maxlon: b[3]}, none)];
-  return {getElementsByTagName: n => by[n] || none};
+  by.osm = [1];
+  const box = q => { by.bounds = [el('bounds', {minlat: q[0], minlon: q[1], maxlat: q[2], maxlon: q[3]}, none)]; }; box(b);
+  return {getElementsByTagName: n => by[n] || none, box}; // box(): the same answer read again for another square
 }
 // the fetching side. It runs in a worker, so a tab in the background keeps going and the game does not stutter
 // (without workers the same code runs on the page). post(message, transferables)
 function wideEngine(post0){
   let tag = 0; const post = (m, t) => { m.n = tag; post0(m, t); };
   const GSI = 'https://cyberjapandata.gsi.go.jp/xyz/';
-  let gen = 0, q = [], front = [], again = [], first = 0, used = 0, limit = Infinity, eps = [], active = 0, tried = {};
+  let gen = 0, q = [], front = [], again = [], used = 0, limit = Infinity, eps = [], active = 0, tried = {};
   const ctls = new Set();
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const pack = async u8 => {
@@ -5410,45 +5411,50 @@ function wideEngine(post0){
     try { return await fetch(url, Object.assign({signal: c.signal}, opts)); } finally { clearTimeout(tm); ctls.delete(c); }
   }
   // the square's map. Also the big woods and lakes the middle of the square lies inside (they have no point in the square itself)
-  async function overpass(b, my){
-    const bb = b.map(v => v.toFixed(5)).join(','), mid = ((b[0] + b[2])/2).toFixed(5) + ',' + ((b[1] + b[3])/2).toFixed(5);
-    const ql = '[out:json][timeout:90];is_in(' + mid + ')->.ar;(node[~"."~"."](' + bb + ');way(' + bb + ');rel[type~"^(multipolygon|building)$"](' + bb + ');'
+  // One question can cover several squares next to each other (the server's waiting time is per question, not per square).
+  // mids = the squares' middles: the big woods and lakes they lie inside come too (those have no point in the square itself)
+  async function overpass(b, mids, my){
+    const bb = b.map(v => v.toFixed(5)).join(',');
+    const ql = '[out:json][timeout:120];(' + mids.map(m => 'is_in(' + m[0].toFixed(5) + ',' + m[1].toFixed(5) + ');').join('') + ')->.ar;(node[~"."~"."](' + bb + ');way(' + bb + ');rel[type~"^(multipolygon|building)$"](' + bb + ');'
       + 'way(pivot.ar)[~"^(natural|landuse|leisure)$"~"."];rel(pivot.ar)[type=multipolygon][~"^(natural|landuse|leisure)$"~"."];)->.a;.a out body;(.a;>;)->.c;(.c; - .a;);out skel qt;';
     let last = null;
-    for (let k=0;k<5;k++){
+    for (let k=0;k<6;k++){
       if (my !== gen) throw new Error('stop');
-      const ep = eps[k === 2 && eps.length > 1 ? 1 : 0];
-      let busy = false;
+      const ep = eps[k === 3 && eps.length > 1 ? 1 : 0];
+      let busy = 0;
       try {
-        const res = await get(ep, {method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, 120000);
-        if (res.status === 429 || res.status === 502 || res.status === 503 || res.status === 504){ busy = true; throw new Error('overpass ' + res.status); }
+        const res = await get(ep, {method: 'POST', body: 'data=' + encodeURIComponent(ql), headers: {'Content-Type': 'application/x-www-form-urlencoded'}}, 200000);
+        if (res.status === 429 || res.status === 504){ busy = 2; throw new Error('overpass ' + res.status); } // already waited in the server's queue
+        if (res.status === 502 || res.status === 503){ busy = 1; throw new Error('overpass ' + res.status); } // full: said so at once
         if (!res.ok) throw new Error('overpass ' + res.status);
         const text = await res.text(); let j = null; try { j = JSON.parse(text); } catch (e){}
         if (j && j.error && /banned/.test(j.error)) throw new Error('banned');
         if (!j || !j.elements) throw new Error('overpass-error');
-        if (/runtime error/.test(j.remark || '')){ busy = true; throw new Error('overpass-busy'); }
+        if (/runtime error/.test(j.remark || '')) throw new Error('too-big');
         return {j, bytes: text.length};
-      } catch (e){ if (my !== gen) throw new Error('stop'); if (e.message === 'banned') throw e; last = e; }
+      } catch (e){ if (my !== gen) throw new Error('stop'); if (e.message === 'banned' || e.message === 'too-big') throw e; last = e; }
       // a busy server: wait before asking again, longer each time
-      const w = busy ? 30 + k*15 : 6; post({ev: 'wait', s: w, busy}); await sleep(w*1000);
+      const w = busy === 2 ? 15 + k*10 : busy === 1 ? 6*(k + 1) : 6; post({ev: 'wait', s: w, busy: !!busy}); await sleep(w*1000);
     }
     throw last || new Error('overpass');
   }
-  function light(j, b){
-    let D = null;
-    if ((j.elements || []).some(e => e.type === 'node')){ try { D = osmParse(osmJsonDoc(j, b), null); } catch (e){ if (e.message !== 'empty') throw e; } }
+  function light(doc, b){
+    let D = null; doc.box(b);
+    if (doc.getElementsByTagName('node').length){ try { D = osmParse(doc, null); } catch (e){ if (e.message !== 'empty') throw e; } }
     if (!D){ const lat0 = (b[0] + b[2])/2, lon0 = (b[1] + b[3])/2, hx = (b[3] - b[1])/2*111320*Math.cos(lat0*Math.PI/180), hz = (b[2] - b[0])/2*110574;
       D = osmEmpty(lat0, lon0); D.bounds = [-hx, -hz, hx, hz]; }
     const [x0, z0, x1, z1] = D.bounds, ways = {}, r1 = v => Math.round(v*10)/10;
     const out = p => { for (let i=0;i<p.length;i+=2) if (p[i] < x0 || p[i] > x1 || p[i+1] < z0 || p[i+1] > z1) return true; return false; };
+    const far = p => { let a0 = 1e9, a1 = -1e9, c0 = 1e9, c1 = -1e9; for (let i=0;i<p.length;i+=2){ if (p[i] < a0) a0 = p[i]; if (p[i] > a1) a1 = p[i]; if (p[i+1] < c0) c0 = p[i+1]; if (p[i+1] > c1) c1 = p[i+1]; } return a1 < x0 || a0 > x1 || c1 < z0 || c0 > z1; };
     for (const id in D.ways){ const w = D.ways[id];
       if (w.k === 'grass' || w.k === 'water' || w.k === 'pave'){
         if (out(w.p) || (w.holes || []).some(out)){
           const p = clipRect(w.p, x0, z0, x1, z1).map(r1); if (p.length < 6) continue;
           const holes = (w.holes || []).map(h => clipRect(h, x0, z0, x1, z1).map(r1)).filter(h => h.length >= 6);
           w.p = p; if (holes.length) w.holes = holes; else delete w.holes; w.cl = 1; } }
+      else if (w.k !== 'bld' && far(w.p)) continue; // a road of another square in the same answer
       ways[id] = w; }
-    return {lat0: D.lat0, lon0: D.lon0, b: D.bounds, ways, trees: D.trees, pts: D.pts || [], pois: D.pois || [], sites: D.sites || []};
+    return {lat0: D.lat0, lon0: D.lon0, b: D.bounds, ways, trees: D.trees, pts: D.pts || [], pois: D.pois || [], sites: (D.sites || []).filter(q => !far(q.p))};
   }
   async function png(set, z, x, y){
     try {
@@ -5480,44 +5486,51 @@ function wideEngine(post0){
     }
     return parts.length ? pack(new TextEncoder().encode(JSON.stringify(parts))) : null;
   }
-  async function tile(x, y, my){
-    const b = wideTileBox(x, y), t0 = Date.now();
-    const [ov, d, bl] = await Promise.all([overpass(b, my), dem(x, y), bld(x, y)]);
-    const osm = await pack(new TextEncoder().encode(JSON.stringify(light(ov.j, b))));
-    const rec = {k: WZ + '/' + x + '/' + y, v: 1, t: Date.now(), src: 'overpass', osm, dem: d, bld: bl};
-    rec.bytes = osm.d.byteLength + (d ? d.d.byteLength : 0) + (bl ? bl.d.byteLength : 0);
-    return {rec, got: ov.bytes, ms: Date.now() - t0};
+  // one group of squares: one question to the map server, then each square is cut out, gets its heights and buildings, and is handed over
+  async function group(g, my){
+    const t0 = Date.now(), bs = g.map(t => wideTileBox(t[0], t[1]));
+    const b = [Math.min(...bs.map(q => q[0])), Math.min(...bs.map(q => q[1])), Math.max(...bs.map(q => q[2])), Math.max(...bs.map(q => q[3]))];
+    const ov = await overpass(b, bs.map(q => [(q[0] + q[2])/2, (q[1] + q[3])/2]), my), doc = osmJsonDoc(ov.j, b); ov.j = null;
+    used += ov.bytes; let bytes = ov.bytes;
+    for (let i=0;i<g.length;i++){ if (my !== gen) return;
+      const x = g[i][0], y = g[i][1];
+      const [d, bl, osm] = await Promise.all([dem(x, y), bld(x, y), pack(new TextEncoder().encode(JSON.stringify(light(doc, bs[i]))))]);
+      if (my !== gen) return;
+      const rec = {k: WZ + '/' + x + '/' + y, v: 1, t: Date.now(), src: 'overpass', osm, dem: d, bld: bl};
+      rec.bytes = osm.d.byteLength + (d ? d.d.byteLength : 0) + (bl ? bl.d.byteLength : 0);
+      post({ev: 'tile', rec, got: bytes, ms: i ? 0 : Date.now() - t0, of: g.length}, [osm.d].concat(d ? [d.d] : [], bl ? [bl.d] : [])); bytes = 0; }
   }
   function end(why){ gen++; active = 0; q = []; front = []; again = []; for (const c of ctls) c.abort(); post({ev: 'end', why}); }
-  async function runner(my, second){
+  async function runner(my){
     active++;
     while (my === gen){
-      if (second && first <= 0) break; // two at a time only for the first squares, then one
-      let k = front.shift() || q.shift();
-      if (!k && again.length && active === 1){ q = again; again = []; k = q.shift(); } // squares that failed get one more try at the end
-      if (!k) break;
+      let g = front.shift() || q.shift();
+      if (!g && again.length){ q = again; again = []; g = q.shift(); } // groups that failed get one more try at the end
+      if (!g) break;
       if (used >= limit){ end('quota'); return; }
-      first--;
-      try { const r = await tile(k[0], k[1], my); if (my !== gen) return; used += r.got;
-        post({ev: 'tile', rec: r.rec, got: r.got, ms: r.ms}, [r.rec.osm.d].concat(r.rec.dem ? [r.rec.dem.d] : [], r.rec.bld ? [r.rec.bld.d] : [])); }
+      try { await group(g, my); if (my !== gen) return; }
       catch (e){ if (my !== gen) return; if (e.message === 'banned'){ end('banned'); return; }
-        const key = k[0] + '/' + k[1], fin = !!tried[key]; tried[key] = 1; if (!fin) again.push(k);
-        post({ev: 'fail', k: WZ + '/' + key, fin, err: String(e && e.message || e)}); }
-      await sleep(1200); // a breath between questions, to be kind to the map server
+        const key = g.map(t => t[0] + '/' + t[1]).join(' '), fin = !!tried[key]; tried[key] = 1;
+        if (g.length > 2 && (e.message === 'too-big' || !fin)){ // too much for one question: ask again in halves
+          const h = Math.ceil(g.length/2); front.unshift(g.slice(0, h), g.slice(h)); }
+        else if (!fin) again.push(g);
+        else for (const t of g) post({ev: 'fail', k: WZ + '/' + t[0] + '/' + t[1], fin: true, err: String(e && e.message || e)}); }
+      await sleep(1500); // a breath between questions, to be kind to the map server
     }
     if (my !== gen) return;
     active--; if (!active) end('done');
   }
   return m => {
-    if (m.cmd === 'run'){ gen++; tag = m.n; for (const c of ctls) c.abort(); q = m.q.slice(); front = []; again = []; tried = {}; first = m.first || 0; used = 0; limit = m.limit; eps = m.eps; active = 0;
-      runner(gen, false); if (first > 1 && q.length > 1) runner(gen, true); }
-    else if (m.cmd === 'front'){ const has = new Set(m.q.map(k => k[0] + '/' + k[1])); q = q.filter(k => !has.has(k[0] + '/' + k[1])); front.push(...m.q); if (!active) runner(gen, false); }
+    if (m.cmd === 'run'){ gen++; tag = m.n; for (const c of ctls) c.abort(); q = m.q.slice(); front = []; again = []; tried = {}; used = 0; limit = m.limit; eps = m.eps; active = 0; runner(gen); }
+    else if (m.cmd === 'front'){ const has = new Set(); for (const g of m.q) for (const t of g) has.add(t[0] + '/' + t[1]);
+      q = q.map(g => g.filter(t => !has.has(t[0] + '/' + t[1]))).filter(g => g.length); front.push(...m.q); if (!active) runner(gen); }
     else if (m.cmd === 'stop'){ if (active || q.length || front.length) end('stop'); }
   };
 }
 function widePort(){
   if (WIDE.port) return WIDE.port;
-  const on = m => { wideOnMsg(m).catch(e => console.warn('wide', e)); };
+  let chain = Promise.resolve(); // one message at a time: a square is saved before the next message (or the end of the run) is looked at
+  const on = m => { chain = chain.then(() => wideOnMsg(m)).catch(e => console.warn('wide', e)); };
   try {
     const src = ['const OSM = {}, WZ = ' + WZ + ', OSM_ROAD = ' + JSON.stringify(OSM_ROAD) + ', OSM_PATH = ' + JSON.stringify(OSM_PATH) + ', OSM_GRASS = ' + JSON.stringify(OSM_GRASS) + ', OSM_ICON_ALONE = ' + JSON.stringify(OSM_ICON_ALONE) + ';',
       'const OSM_BUSE = ' + OSM_BUSE + ';', 'const OSM_SITE = ' + OSM_SITE + ';', 'const ringArea = ' + ringArea + ';',
@@ -5551,6 +5564,12 @@ function wideTilesFor(lat, lon, size){
   out.sort((p, r) => ring(p) - ring(r) || Math.atan2(p[1] - m[1], p[0] - m[0]) - Math.atan2(r[1] - m[1], r[0] - m[0]));
   return out.map(t => wideKey(t[0], t[1]));
 }
+// squares are asked for in groups: `pri` together (they lie next to each other), the rest 2 x 2
+function wideGroups(pri, rest){
+  const gs = [], by = new Map(); if (pri.length) gs.push(pri.map(wideXY));
+  for (const k of rest){ const t = wideXY(k), g = (t[0] >> 1) + '/' + (t[1] >> 1); let a = by.get(g); if (!a){ a = []; by.set(g, a); gs.push(a); } a.push(t); }
+  return gs;
+}
 // start or go on fetching what this map still lacks (`pri` first)
 function wideResume(pri){
   const rec = WIDE.rec; if (!rec) return false;
@@ -5559,9 +5578,9 @@ function wideResume(pri){
   if (!all.length){ wideChip(); return false; }
   if (wideDayLeft() <= 0){ WIDE.note = 'quota'; wideChip(); toast('きょうは たくさん とりよせたので ここまで。つづきは あした とれるよ', 5000); return false; }
   WIDE.note = '';
-  if (WIDE.run && WIDE.run.id === rec.id){ if (pri.length) widePort()({cmd: 'front', q: pri.map(wideXY)}); WIDE.run.total = WIDE.run.done + all.length; }
+  if (WIDE.run && WIDE.run.id === rec.id){ if (pri.length) widePort()({cmd: 'front', q: wideGroups(pri, [])}); WIDE.run.total = WIDE.run.done + all.length; }
   else { WIDE.run = {id: rec.id, n: ++WIDE.n2, total: all.length, done: 0, fail: 0, ms: 0, wait: 0};
-    widePort()({cmd: 'run', n: WIDE.run.n, q: all.map(wideXY), first: pri.length, limit: wideDayLeft(), eps: LIVE_OVERPASS}); wideWake(true); }
+    widePort()({cmd: 'run', n: WIDE.run.n, q: wideGroups(pri, rest), limit: wideDayLeft(), eps: LIVE_OVERPASS}); wideWake(true); }
   wideChip(); return true;
 }
 function wideStop(){ if (!WIDE.run) return; widePort()({cmd: 'stop'}); WIDE.run = null; wideWake(false); if (WIDE.rec) osmDB.mapPut(WIDE.rec); wideChip(); }
