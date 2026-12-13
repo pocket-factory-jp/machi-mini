@@ -193,6 +193,16 @@ button.way:active{background:rgba(255,255,255,.16)}
 .recent button{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,.08);text-align:left;font-size:14px;font-weight:700}
 .recent button small{opacity:.6;font-weight:500;flex:none}
 .recent .empty{font-size:12.5px;color:var(--ink-dim);margin:0}
+.recent .srow{display:flex;gap:6px;align-items:stretch}
+.recent .srow > .sgo{flex:1;min-width:0;justify-content:flex-start;gap:10px}
+.recent .sgo img,.recent .sgo i{width:40px;height:40px;border-radius:8px;flex:none;background:#2c4a39;font-style:normal;display:grid;place-items:center}
+.recent .sgo .st{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.recent .sgo .st span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.recent .sgo.here{outline:2px solid #49c27a}
+.recent .sbtn{flex:none;width:44px;justify-content:center;padding:0;font-size:16px}
+.recent .sbtn.warn{width:auto;padding:0 10px;background:#b8402f;color:#fff;font-size:13px}
+.recent .srow input{flex:1;min-width:0;min-height:44px;border-radius:12px;padding:0 10px;font-size:15px}
+#storeInfo{margin:2px 0 0} #storeInfo button{margin-left:6px}
 .towncard.now{background:rgba(30,110,70,.35)} .towncard.now .tthumb{width:76px;height:76px}
 .look{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;padding:4px 12px;border-radius:14px;border:1.5px dashed rgba(255,255,255,.2)} .look .osmhelp{width:100%;margin-bottom:6px} .look input[type=range]{width:110px}
 .howto{margin:0;padding-left:1.2em;font-size:14px;line-height:1.7} .keys2{margin:0;font-size:13px;line-height:1.7;color:var(--ink-dim)} .keys2 a{color:inherit}
@@ -291,8 +301,9 @@ button.way:active{background:rgba(255,255,255,.16)}
           <p class="osmhelp">おとな むけ：<button class="linkish" id="osmBtn">📂 .osm ファイルから よみこむ</button></p>
         </div>
         <div class="b b-rec">
-          <h3>さいきんの まち</h3>
+          <h3>ほぞんした まち</h3>
           <div id="recentList" class="recent"></div>
+          <p class="osmhelp" id="storeInfo"></p>
         </div>
         <div class="b b-look">
           <h3>みため</h3>
@@ -2590,8 +2601,10 @@ async function liveRun(msg, job, failMsg){
   catch (e){ console.warn('live', e); if (my === LIVE.gen) toast(failMsg, 5000); }
   finally { clearTimeout(stop); if (my === LIVE.gen){ liveHide(); LIVE.ctl = null; } }
 }
-function liveGo(lat, lon, size, name){
+async function liveGo(lat, lon, size, name){
   size = size || PLACE.size || 1500;
+  const have = await osmDB.find(lat, lon, size);
+  if (have) return savedOpen(have.id);
   return liveRun('ほんものの ちずを とりよせちゅう…', async (signal, gone) => {
     OSM.cropped = 0;
     const D = await liveTown(lat, lon, size, null, signal); if (gone()) return;
@@ -5240,13 +5253,69 @@ function osmNearestRoad(x, z, h){
       if (!best || d < best.d){ let hh = Math.atan2(dx, dz); if (h != null && Math.abs(angDiff(hh, h)) > Math.PI/2) hh += Math.PI; best = {d, x:qx, z:qz, h:hh}; } } }
   return best;
 }
-/* storage: the merged town is kept in IndexedDB so it is there next time */
+/* storage: every real town is kept in IndexedDB, so a hard-won map is never thrown away when another one is made.
+   'town' / 'cur' says which one is on the table ({ref: id}; older versions kept the whole town there, which is moved into
+   the list the first time), 'maps' holds the towns, 'meta' a small card for each (name, size, date, thumbnail) */
 const osmDB = (() => { let p = null;
-  const open = () => p || (p = new Promise((res, rej) => { try { const q = indexedDB.open('minicar-osm', 1); q.onupgradeneeded = () => q.result.createObjectStore('town'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); } catch (e){ rej(e); } }));
-  return {
-    async get(){ try { const db = await open(); return await new Promise(res => { const t = db.transaction('town').objectStore('town').get('cur'); t.onsuccess = () => res(t.result || null); t.onerror = () => res(null); }); } catch (e){ return null; } },
-    async set(v){ try { const db = await open(); await new Promise(res => { const t = db.transaction('town', 'readwrite'); v ? t.objectStore('town').put(v, 'cur') : t.objectStore('town').delete('cur'); t.oncomplete = res; t.onerror = res; }); } catch (e){} }
+  const open = () => p || (p = new Promise((res, rej) => { try { const q = indexedDB.open('minicar-osm', 2);
+    q.onupgradeneeded = () => { const db = q.result; for (const n of ['town', 'maps', 'meta']) if (!db.objectStoreNames.contains(n)) db.createObjectStore(n); };
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); q.onblocked = () => rej(new Error('blocked')); } catch (e){ rej(e); } }));
+  const req = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+  const done = t => new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abort')); });
+  const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  // a guess at how much room a town takes (strings count twice in the browser's store, so this is on the low side)
+  const sizeOf = D => { try { return JSON.stringify(D).length; } catch (e){ return 0; } };
+  function cardOf(D, old){
+    const L = D.live || null, c = Object.assign({}, old || {});
+    c.id = D.sid; c.t = Date.now(); c.bytes = sizeOf(D); c.thumb = townThumbURL(D);
+    if (!c.custom) c.name = (L && L.name) || D.fname || 'ちずファイルの まち';
+    if (L){ c.lat = L.lat; c.lon = L.lon; c.size = L.size || 1500; c.live = 1; } else c.live = 0;
+    const [x0, z0, x1, z1] = D.bounds; c.w = Math.round(x1 - x0); c.h = Math.round(z1 - z0);
+    return c;
+  }
+  let asked = false;
+  const persist = () => { if (asked) return; asked = true; try { navigator.storage && navigator.storage.persist && navigator.storage.persisted().then(y => y || navigator.storage.persist()).catch(() => {}); } catch (e){} };
+  const api = {
+    // the town on the table (moving an old single save into the list on the way)
+    async get(){ try { const db = await open();
+      const cur = await req(db.transaction('town').objectStore('town').get('cur'));
+      if (!cur) return null;
+      if (cur.ref){ const D = await req(db.transaction('maps').objectStore('maps').get(cur.ref)); if (!D) return null; D.sid = cur.ref;
+        const m = await req(db.transaction('meta').objectStore('meta').get(cur.ref)); if (m && m.custom) D.title = m.name; return D; }
+      if (cur.ways && cur.bounds){ // version 1: the whole town under 'cur'
+        if (!cur.sid) cur.sid = newId();
+        const t = db.transaction(['town', 'maps', 'meta'], 'readwrite');
+        t.objectStore('maps').put(cur, cur.sid); t.objectStore('meta').put(cardOf(cur), cur.sid); t.objectStore('town').put({ref: cur.sid}, 'cur');
+        try { await done(t); } catch (e){ console.warn('osmDB move', e); }
+        return cur; }
+      return null; } catch (e){ return null; } },
+    // keep this town (a new one gets its own place in the list, joining a neighbour grows the same one)
+    async set(D){ try { const db = await open();
+      if (!D){ const t = db.transaction('town', 'readwrite'); t.objectStore('town').delete('cur'); await done(t); return true; }
+      if (!D.sid) D.sid = newId();
+      const old = await req(db.transaction('meta').objectStore('meta').get(D.sid));
+      const t = db.transaction(['town', 'maps', 'meta'], 'readwrite');
+      t.objectStore('maps').put(D, D.sid); t.objectStore('meta').put(cardOf(D, old), D.sid); t.objectStore('town').put({ref: D.sid}, 'cur');
+      await done(t); persist(); return true;
+    } catch (e){ console.warn('osmDB', e);
+      toast(e && e.name === 'QuotaExceededError' ? 'ほぞんする ばしょが いっぱいで、この まちは ほぞん できなかったよ<br>「まち」の「ほぞんした まち」から いらない まちを けしてね' : 'この まちは ほぞん できなかったよ', 6000);
+      return false; } },
+    // this saved town is on the table again (no need to write the whole town)
+    async touch(id){ try { const db = await open(); const m = await req(db.transaction('meta').objectStore('meta').get(id));
+      const t = db.transaction(['town', 'meta'], 'readwrite'); if (m){ m.t = Date.now(); t.objectStore('meta').put(m, id); } t.objectStore('town').put({ref: id}, 'cur'); await done(t); } catch (e){} },
+    async list(){ try { const db = await open(); const a = await req(db.transaction('meta').objectStore('meta').getAll()); return a.sort((x, y) => y.t - x.t); } catch (e){ return []; } },
+    async load(id){ try { const db = await open(); const D = await req(db.transaction('maps').objectStore('maps').get(id)); if (!D) return null; D.sid = id;
+      const m = await req(db.transaction('meta').objectStore('meta').get(id)); if (m && m.custom) D.title = m.name; return D; } catch (e){ return null; } },
+    async del(id){ try { const db = await open(); const cur = await req(db.transaction('town').objectStore('town').get('cur'));
+      const t = db.transaction(['town', 'maps', 'meta'], 'readwrite'); t.objectStore('maps').delete(id); t.objectStore('meta').delete(id);
+      if (cur && cur.ref === id) t.objectStore('town').delete('cur');
+      await done(t); return true; } catch (e){ return false; } },
+    async rename(id, name){ try { const db = await open(); const m = await req(db.transaction('meta').objectStore('meta').get(id)); if (!m) return false;
+      m.name = name; m.custom = 1; const t = db.transaction('meta', 'readwrite'); t.objectStore('meta').put(m, id); await done(t); return true; } catch (e){ return false; } },
+    // which saved town is this place (same middle and size)?
+    async find(lat, lon, size){ const a = await api.list(); return a.find(m => m.live && Math.abs(m.lat - lat) < 1e-4 && Math.abs(m.lon - lon) < 1e-4 && m.size === size) || null; }
   };
+  return api;
 })();
 async function osmEnter(D, msg){
   OSM.data = D; OSM.on = true;
@@ -5274,7 +5343,7 @@ async function osmLoadFiles(files, add){
   }
   if (!ok){ toast(err, 5000); return; }
   if (!Object.values(D.ways).some(w => w.k === 'road')){ toast('この ちずには どうろが ないみたい', 4000); return; }
-  if (!add) delete D.live;
+  if (!add){ delete D.live; delete D.sid; delete D.title; D.fname = (files[0].name || '').replace(/\.(osm|xml)$/i, '') || 'ちずファイルの まち'; }
   osmEnter(D, (add ? 'となりの まちが つながったよ！' : 'ほんものの ちずの まちが できたよ！') + (OSM.cropped ? '<br>ひろい ちずなので まんなかの ところを つかったよ' : ''));
   osmDB.set(D);
 }
@@ -6853,10 +6922,11 @@ function townInfo(){
   if (L) bits.push('ほんものの ちず・' + sizeName(L.size || 1500)); else bits.push('ほんものの ちず（ファイル）');
   bits.push(OSM.elev ? 'さか あり' : 'さか なし');
   if (AERIAL.on) bits.push('こうくうしゃしん');
-  return {name: !L ? 'ちずファイルの まち' : L.name ? L.name + ' の まわり' : 'まえに つくった ほんものの まち', sub: bits.join('・'), real: true};
+  return {name: D.title || (!L ? D.fname || 'ちずファイルの まち' : L.name ? L.name + ' の まわり' : 'まえに つくった ほんものの まち'), sub: bits.join('・'), real: true};
 }
-function townThumb(cv){
-  const g = cv.getContext('2d'), W = cv.width, H = cv.height, D = OSM.on && OSM.data;
+function townThumb(cv, D){
+  if (D === undefined) D = OSM.on && OSM.data;
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height;
   g.fillStyle = D ? "#6f8f6a" : "#c99a62"; g.fillRect(0, 0, W, H);
   if (!D){ g.font = '64px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🎲', W/2, H/2 + 4); return; }
   const [x0, z0, x1, z1] = D.bounds, k = Math.min(W/(x1 - x0), H/(z1 - z0)), ox = (W - (x1 - x0)*k)/2, oz = (H - (z1 - z0)*k)/2;
@@ -6870,6 +6940,8 @@ function townThumb(cv){
     else { g.fillStyle = w.k === 'water' ? '#7cc0e8' : '#9cc98a'; g.fill(); }
   }
 }
+// a small picture of a town for the saved list
+function townThumbURL(D){ try { const cv = document.createElement('canvas'); cv.width = cv.height = 80; townThumb(cv, D); return cv.toDataURL('image/jpeg', 0.75); } catch (e){ return ''; } }
 function townRender(){
   if (!$('#townCard')) return;
   const t = townInfo();
@@ -6884,16 +6956,73 @@ function recentAdd(L){
   const a = [it, ...recentGet().filter(r => id(r) !== id(it))].slice(0, 6);
   try { localStorage.setItem('machidrive.recent', JSON.stringify(a)); } catch (e){}
 }
-function recentRender(){
-  const box = $('#recentList'), a = recentGet(), L = OSM.on && OSM.data && OSM.data.live; box.innerHTML = '';
-  if (!a.length){ box.innerHTML = '<p class="empty">まだ ないよ。ほんものの ちずで まちを つくると ここに でるよ</p>'; return; }
-  for (const r of a){
-    const b = document.createElement('button'), here = L && Math.abs(L.lat - r.lat) < 1e-4 && Math.abs(L.lon - r.lon) < 1e-4 && (L.size || 1500) === r.size;
-    const d = new Date(r.t);
-    b.innerHTML = '<span></span><small></small>'; b.firstChild.textContent = '🕘 ' + r.name + '（' + sizeName(r.size) + '）'; b.lastChild.textContent = here ? 'いま ここ' : (d.getMonth() + 1) + '/' + d.getDate();
-    b.onclick = () => here ? sheetClose() : liveGo(r.lat, r.lon, r.size, r.name);
+const mbOf = n => n >= 1e6 ? (n/1e6).toFixed(n >= 1e7 ? 0 : 1) + 'MB' : Math.max(1, Math.round(n/1e3)) + 'KB';
+// open a saved town (no fetching the map again: it is all in the browser)
+function savedOpen(id){
+  return liveRun('ほぞんした まちを ひらいているよ…', async (signal, gone) => {
+    const D = await osmDB.load(id); if (gone()) return;
+    if (!D || !D.ways || !D.bounds){ toast('この まちは よみだせなかったよ', 3000); return; }
+    OSM.cropped = 0; liveStage('さかみちと たてものを しらべちゅう…');
+    await osmEnter(D, (D.title || (D.live && D.live.name) || D.fname || 'ほぞんした まち') + ' に きたよ'); if (gone()) return;
+    osmDB.touch(id); sheetClose();
+  }, 'まちを ひらけなかったよ');
+}
+async function recentRender(){
+  const box = $('#recentList'), my = (recentRender.n = (recentRender.n || 0) + 1);
+  const saved = await osmDB.list(); if (my !== recentRender.n) return;
+  const curId = OSM.on && OSM.data && OSM.data.sid;
+  box.innerHTML = '';
+  const id = r => r.lat.toFixed(4) + ',' + r.lon.toFixed(4) + ',' + r.size;
+  const have = new Set(saved.filter(m => m.live).map(id));
+  // towns from before saving, that are only a name and a place: they are fetched again (and kept from then on)
+  const old = recentGet().filter(r => !have.has(id(r)));
+  if (!saved.length && !old.length){ box.innerHTML = '<p class="empty">まだ ないよ。ほんものの ちずで まちを つくると ここに のこるよ</p>'; storeInfo(); return; }
+  for (const m of saved){
+    const row = document.createElement('div'); row.className = 'srow';
+    const go = document.createElement('button'), here = m.id === curId, d = new Date(m.t);
+    go.className = 'sgo' + (here ? ' here' : '');
+    go.innerHTML = (m.thumb ? '<img alt="">' : '<i>🗺</i>') + '<span class="st"><span></span><small></small></span>';
+    if (m.thumb) go.querySelector('img').src = m.thumb;
+    go.querySelector('.st span').textContent = m.name;
+    go.querySelector('.st small').textContent = (here ? 'いま ここ・' : (d.getMonth() + 1) + '/' + d.getDate() + '・') + (m.w && m.h ? (m.w/1000).toFixed(1) + '×' + (m.h/1000).toFixed(1) + 'km' : '') + (m.bytes ? '・' + mbOf(m.bytes) : '');
+    go.onclick = () => here ? sheetClose() : savedOpen(m.id);
+    const ren = document.createElement('button'); ren.className = 'sbtn'; ren.textContent = '✏'; ren.title = 'なまえを かえる'; ren.setAttribute('aria-label', 'なまえを かえる');
+    ren.onclick = () => {
+      const inp = document.createElement('input'); inp.type = 'text'; inp.value = m.name; inp.maxLength = 40; inp.setAttribute('aria-label', 'まちの なまえ');
+      const ok = document.createElement('button'); ok.className = 'sbtn'; ok.textContent = '✓'; ok.setAttribute('aria-label', 'きめる');
+      const fin = async () => { const v = inp.value.trim(); if (v && v !== m.name){ await osmDB.rename(m.id, v); if (here && OSM.data){ OSM.data.title = v; townRender(); } } recentRender(); };
+      ok.onclick = fin; inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') fin(); if (e.key === 'Escape') recentRender(); };
+      row.replaceChildren(inp, ok); inp.focus(); inp.select();
+    };
+    const del = document.createElement('button'); del.className = 'sbtn'; del.textContent = '🗑'; del.title = 'けす'; del.setAttribute('aria-label', 'けす');
+    // two taps, so one slip of the finger does not lose a town
+    del.onclick = async () => {
+      if (!del.classList.contains('warn')){ del.classList.add('warn'); del.textContent = 'ほんとうに けす'; setTimeout(() => { if (del.isConnected){ del.classList.remove('warn'); del.textContent = '🗑'; } }, 4000); return; }
+      await osmDB.del(m.id); if (here && OSM.data) delete OSM.data.sid;
+      toast('「' + m.name + '」を けしたよ', 2200); recentRender();
+    };
+    row.append(go, ren, del); box.appendChild(row);
+  }
+  for (const r of old){
+    const b = document.createElement('button'), d = new Date(r.t);
+    b.innerHTML = '<span></span><small></small>'; b.firstChild.textContent = '🕘 ' + r.name + '（' + sizeName(r.size) + '）'; b.lastChild.textContent = (d.getMonth() + 1) + '/' + d.getDate() + '・とりよせなおす';
+    b.onclick = () => liveGo(r.lat, r.lon, r.size, r.name);
     box.appendChild(b);
   }
+  storeInfo();
+}
+// how much room the saved towns use, and a way to empty the download cache (the saved towns stay)
+async function storeInfo(){
+  const el = $('#storeInfo'); if (!el) return;
+  let txt = '';
+  try { if (navigator.storage && navigator.storage.estimate){ const e = await navigator.storage.estimate();
+    txt = 'つかっている ようりょう ' + mbOf(e.usage || 0) + (e.quota ? '（あと ' + mbOf(Math.max(0, e.quota - (e.usage || 0))) + ' つかえるよ）' : '');
+    const c = e.usageDetails && e.usageDetails.caches; if (c > 5e6) txt += '　そのうち とりよせた データの いちじ ほぞん ' + mbOf(c); } } catch (e){}
+  el.textContent = txt;
+  const b = document.createElement('button'); b.className = 'linkish'; b.textContent = 'いちじ ほぞんを けす';
+  b.title = 'ほぞんした まちは のこるよ（さかみちや たてものの データは つぎに ひらく ときに また とりよせるよ）';
+  b.onclick = async () => { try { await caches.delete(LIVE_CACHE); } catch (e){} toast('いちじ ほぞんを けしたよ（ほぞんした まちは のこっているよ）', 3000); storeInfo(); };
+  el.appendChild(b);
 }
 
 let toastTimer = 0;
@@ -7407,6 +7536,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
