@@ -139,7 +139,7 @@ body.touch #walkHint{bottom:calc(env(safe-area-inset-bottom,0px) + 158px)}
 #tWalk{right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 156px);width:96px;height:56px;border-radius:18px;background:rgba(47,111,214,.7);font-size:16px}
 body.walking #tGas{background:rgba(255,190,40,.65)}
 #tJump{display:none;right:calc(max(16px,env(safe-area-inset-right,0px)) + 116px);bottom:calc(env(safe-area-inset-bottom,0px) + 186px);width:64px;height:64px;font-size:12.5px;background:rgba(150,80,220,.6)}
-body.walking:not(.inroom):not(.atdoor) #tJump{display:grid}
+body.walking:not(.inroom):not(.atdoor):not(.riding) #tJump{display:grid}
 @media (max-width:520px){ #tJump{right:calc(max(16px,env(safe-area-inset-right,0px)) + 104px);bottom:calc(env(safe-area-inset-bottom,0px) + 140px);width:62px;height:62px;font-size:11.5px} #tWalk{bottom:calc(env(safe-area-inset-bottom,0px) + 214px);width:80px;height:52px} body.touch #walkHint{bottom:calc(env(safe-area-inset-bottom,0px) + 280px)} body.touch #doorBtn{bottom:calc(env(safe-area-inset-bottom,0px) + 124px);padding:8px 16px;font-size:16px} }
 body.touch #walkBtn{display:none}
 body.touch #pad{display:block}
@@ -1787,16 +1787,16 @@ function osmTrainsUpdate(dt){
     let toStop = 1e9; for (const st of tr.stops){ const d = (st - head)*tr.dir; if (d > -1 && d < toStop && Math.abs(st - tr.lastStop) > 5) toStop = d; }
     { const nx = tr.info && tr.info.find(q => Math.abs((q.s - head)*tr.dir - toStop) < 0.01);   // announce the next station when it is close
       if (nx && toStop < 140 && toStop > 40 && tr.ann !== nx){ tr.ann = nx; if (typeof railStationEvent === 'function') railStationEvent(tr, 'arrive', nx); } }
-    if (tr.wait > 0){ const w0 = tr.wait; tr.wait -= dt; tv = 0;
+    if (tr.wait > 0){ if (typeof rideHold === 'function') rideHold(tr, dt); const w0 = tr.wait; tr.wait -= dt; tv = 0;
       if (tr.atStop && typeof railStationEvent === 'function'){ if (w0 > 5.5 && tr.wait <= 5.5) railStationEvent(tr, 'melody', tr.atStop); if (w0 > 1.4 && tr.wait <= 1.4) railStationEvent(tr, 'doors', tr.atStop); }
       if (tr.wait <= 0 && endD < 2){ tr.s = head - tr.dir*tr.len; tr.dir = -tr.dir; tr.lastStop = -1; } }
     else {
       const lim = Math.min(toStop, endD); tv = Math.min(tv, Math.sqrt(Math.max(0, lim)*2*1.1));
-      if (toStop < 0.6){ tr.wait = 11; tr.lastStop = tr.stops.find(st => Math.abs((st - head)*tr.dir) < 2) ?? head; tr.atStop = tr.info && tr.info.find(q => q.s === tr.lastStop) || null; tv = 0; tr.v = 0; }
+      if (toStop < 0.6){ tr.wait = 11; tr.hold = 0; tr.lastStop = tr.stops.find(st => Math.abs((st - head)*tr.dir) < 2) ?? head; tr.atStop = tr.info && tr.info.find(q => q.s === tr.lastStop) || null; tv = 0; tr.v = 0; }
       else if (endD < 0.6){ tr.wait = 5; tr.atStop = null; tr.v = 0; tv = 0; }
       // something on the track ahead (the player): slow down and sound the horn
       const c0 = tr.cars[0];
-      if (c0 && S.mode === 'drive' && car.y < 6){ const fx = Math.sin(c0.h), fz = Math.cos(c0.h), rx = car.x - c0.x, rz = car.z - c0.z, al = rx*fx + rz*fz, lat = Math.abs(rx*fz - rz*fx);
+      if (c0 && S.mode === 'drive' && car.y < 6 && !RIDE.on){ const fx = Math.sin(c0.h), fz = Math.cos(c0.h), rx = car.x - c0.x, rz = car.z - c0.z, al = rx*fx + rz*fz, lat = Math.abs(rx*fz - rz*fx);
         if (al > 9 && al < 95 && lat < 1.6 + curSp().W/2){ tv = Math.min(tv, Math.sqrt(Math.max(0, al - 17)*2*1.6)); if (tr.horn <= 0 && tr.v > 1 && typeof railHorn === 'function'){ railHorn(1); tr.horn = 3.5; } } }
     }
     tr.v += clamp(tv - tr.v, -2.2*dt, 1.1*dt); if (tr.wait > 0) tr.v = 0;
@@ -1810,7 +1810,7 @@ function osmTrainsUpdate(dt){
       c.g.position.set(c.x, (ya + yb)/2 + 0.06, c.z); c.g.rotation.set(-Math.atan2(ya - yb, 14), c.h, 0, 'YXZ');
     });
     // the player's car gets pushed off the track
-    if (near && S.mode === 'drive' && car.y < 6) for (const c of tr.cars){
+    if (near && S.mode === 'drive' && car.y < 6 && !RIDE.on) for (const c of tr.cars){
       const rx = car.x - c.x, rz = car.z - c.z, fx = Math.sin(c.h), fz = Math.cos(c.h), along = rx*fx + rz*fz, side = rx*fz - rz*fx;
       if (Math.abs(along) < 10.4 && Math.abs(side) < 1.45 + curSp().W/2){
         const sd = side >= 0 ? 1 : -1, push = 1.45 + curSp().W/2 + 0.1 - Math.abs(side);
@@ -1820,7 +1820,101 @@ function osmTrainsUpdate(dt){
     tr.horn -= dt;
   }
 }
-function osmTrainsClear(){ if (city && city.trains) for (const tr of city.trains) for (const c of tr.cars) scene.remove(c.g); }
+function osmTrainsClear(){ if (typeof rideEnd === 'function') rideEnd(); if (city && city.trains) for (const tr of city.trains) for (const c of tr.cars) scene.remove(c.g); }
+
+/* ---------------- riding the train (でんしゃに のる) ----------------
+   On foot, walk up to a train waiting at a station and press Space / 「のる」. The train waits a little longer while you come.
+   While riding: the camera button switches between the driver's view, the window and outside; get off at any station with E / 「おりる」. */
+const RIDE = {on:false, tr:null, k:0, dir:1, near:null, cam:0, from:null, tip:false, stopShown:null, look:new THREE.Vector3(), pos:new THREE.Vector3(), init:false};
+const RIDE_CAMS = ['うんてんせき', 'まどから', 'そとから'];
+function rideFind(){
+  if (!city || !city.trains || RIDE.on || !WALK.on) return null;
+  for (const tr of city.trains){ if (!(tr.wait > 1.4)) continue;
+    for (let k = 0; k < tr.cars.length; k++){ const c = tr.cars[k]; if (!c.g.visible) continue;
+      const fx = Math.sin(c.h), fz = Math.cos(c.h), rx = car.x - c.x, rz = car.z - c.z, al = rx*fx + rz*fz, sd = rx*fz - rz*fx;
+      if (Math.abs(al) < 11 && Math.abs(sd) < 8 && Math.abs(car.y - c.g.position.y) < 4) return {tr, k}; } }
+  return null;
+}
+// trains wait for a player who is walking close by (a while, not forever)
+function rideHold(tr, dt){
+  if (!tr.atStop || RIDE.on || !WALK.on || S.mode !== 'drive' || (tr.hold || 0) > 25) return;
+  if (!tr.cars.some(c => Math.hypot(c.x - car.x, c.z - car.z) < 32)) return;
+  tr.hold = (tr.hold || 0) + dt; if (tr.wait < 6.2) tr.wait = 6.2;
+}
+function rideOn(f){
+  if (!f || RIDE.on) return; initAudio();
+  RIDE.on = true; RIDE.tr = f.tr; RIDE.k = f.k; RIDE.dir = f.tr.dir; RIDE.from = f.tr.atStop ? f.tr.atStop.n || '' : ''; RIDE.init = false; RIDE.stopShown = f.tr.atStop;
+  WALK.v = 0; WALK.act = null; car.v = 0;
+  if (WALK.obj){ WALK.obj.root.visible = WALK.obj.blob.visible = false; }
+  if (f.tr.wait < 3) f.tr.wait = 3;
+  doorSound(); burst(car.x, car.y + 0.6, car.z, 8, ['#ffffff', '#cfe8ff'], {speed:1.5, up:1.2, size:0.2, life:0.6});
+  const nx = rideNext(f.tr);
+  toast('🚃 でんしゃに のったよ！' + (nx && nx.n ? '<br>つぎは <b>' + nx.n + '</b>' : '') + '<br><small>' + (isTouch ? '📷 で けしきを かえられるよ　えきで「おりる」' : 'C けしきを かえる　えきで E おりる') + '</small>', 4200);
+  walkUi(); rideStep(0);
+}
+// the next station ahead of the train, if any
+function rideNext(tr){
+  let best = null, bd = 1e9; for (const q of tr.info || []){ const d = (q.s - tr.s)*tr.dir; if (d > 3 && d < bd && q !== tr.atStop){ bd = d; best = q; } }
+  return best;
+}
+function rideSpots(tr){
+  const c = tr.cars[RIDE.k] || tr.cars[0], fx = Math.sin(c.h), fz = Math.cos(c.h), nx = fz, nz = -fx, out = [];
+  let sg = 1; if (tr.atStop && city.rail){ const st = city.rail.stations.find(q => Math.hypot(q.x - tr.atStop.x, q.z - tr.atStop.z) < 60); if (st){ const v = (st.st.x - c.x)*nx + (st.st.z - c.z)*nz; sg = v < 0 ? -1 : 1; } }
+  for (const s of [sg, -sg]) for (const lat of [5.8, 6.6, 7.6, 9, 10.5]) for (const a of [0, -6, 6, -12, 12, -20, 20, -30, 30]) out.push([c.x + fx*a + nx*s*lat, c.z + fz*a + nz*s*lat]);
+  return out;
+}
+function rideOff(){
+  if (!RIDE.on) return;
+  const tr = RIDE.tr;
+  if (!(tr.wait > 0.3)){ toast('えきに ついてから おりてね', 1600); return; }
+  const offRail = (x, z) => { for (const t of city.trains){ const p = t.ln.p; for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az; if (Math.abs(ax - x) > 80 && Math.abs(p[i+2] - x) > 80) continue; const L2 = dx*dx + dz*dz || 1, q = clamp(((x-ax)*dx + (z-az)*dz)/L2, 0, 1); if (Math.hypot(ax + dx*q - x, az + dz*q - z) < 2.6) return false; } } return true; };
+  let pos = null; for (const [x, z] of rideSpots(tr)){ const y = groundHeight(x, z, car.y); if (offRail(x, z) && walkCanStand(x, z, y)){ pos = [x, z, y]; break; } }
+  if (!pos){ toast('ここでは おりられないよ。つぎの えきで おりてね', 1800); return; }
+  const at = tr.atStop;
+  RIDE.on = false; RIDE.tr = null;
+  car.x = pos[0]; car.z = pos[1]; car.y = pos[2]; car.vy = 0; car.v = 0; WALK.v = 0;
+  car.h = (tr.cars[RIDE.k] || tr.cars[0]).h + 0.35*Math.sign(((pos[0] - tr.cars[0].x)*Math.cos(tr.cars[0].h) - (pos[1] - tr.cars[0].z)*Math.sin(tr.cars[0].h)) || 1); // along the platform, a little away from the train, so the camera is not over the roof
+  if (WALK.obj){ WALK.obj.root.visible = WALK.obj.blob.visible = true; walkPose(0); }
+  tr.hold = 99; // no more waiting for the player at this stop
+  camState.init = false; doorSound(); burst(car.x, car.y + 0.4, car.z, 8, ['#ffffff', '#cfe8ff'], {speed:1.5, up:1.2, size:0.2, life:0.6});
+  let msg = '🚶 ' + (at && at.n ? at.n + 'で ' : '') + 'おりたよ';
+  if (at && at.n && RIDE.from && at.n !== RIDE.from){ const k = 'ride:' + RIDE.from + '>' + at.n;
+    if (!WSTAMP[k]){ WSTAMP[k] = 1; store.set('walk.stamps', WSTAMP); lootAdd(3); lootPop(); sfx('star', 0.6) || popSound(); msg += '<br><b>でんしゃの たび コイン +3</b>'; } }
+  toast(msg, 2600); walkUi();
+}
+function rideEnd(){ if (!RIDE.on) return; RIDE.on = false; RIDE.tr = null; if (WALK.obj && WALK.on){ WALK.obj.root.visible = WALK.obj.blob.visible = true; } walkUi(); }
+function rideStep(dt){
+  const tr = RIDE.tr; if (!tr || !city || !city.trains || !city.trains.includes(tr)){ rideEnd(); return {thr:0, brk:0}; }
+  if (tr.dir !== RIDE.dir){ RIDE.dir = tr.dir; RIDE.k = tr.cars.length - 1 - RIDE.k; RIDE.init = false; } // turned back at the end of the line: the same car is now counted from the other end
+  const c = tr.cars[RIDE.k] || tr.cars[0];
+  car.x = c.x; car.z = c.z; car.h = c.h; car.y = c.g.position.y; car.v = tr.v; car.vy = 0; car.air = false; car.fly = false; car.pitch = car.roll = 0;
+  // arriving: say so, and how to get off
+  if (tr.wait > 0 && tr.atStop && RIDE.stopShown !== tr.atStop){ RIDE.stopShown = tr.atStop; const n = tr.atStop.n;
+    setTimeout(() => { if (RIDE.on) toast('🚉 ' + (n ? '<b>' + n + '</b>に ' : 'えきに ') + 'つきました<br>' + (isTouch ? '「おりる」で おりられるよ' : '<kbd>E</kbd> おりる'), 3600); }, 600); }
+  if (tr.wait <= 0 && RIDE.stopShown && tr.v > 2){ const nx = rideNext(tr); RIDE.stopShown = null; if (nx && nx.n) toast('🚃 つぎは <b>' + nx.n + '</b> です', 2600); }
+  return {thr:0, brk:0};
+}
+function rideHintTick(){
+  const f = RIDE.near = rideFind(); return f;
+}
+function rideCamera(dt){
+  const tr = RIDE.tr; if (!tr){ updateCamera(dt); return; }
+  const lead = tr.cars[0], c = tr.cars[RIDE.k] || lead, y0 = c.g.position.y;
+  const P = new THREE.Vector3(), L = new THREE.Vector3(); let fov = 60;
+  if (RIDE.cam === 0){ const fx = Math.sin(lead.h), fz = Math.cos(lead.h), ly = lead.g.position.y;
+    P.set(lead.x + fx*9.9, ly + 3.0, lead.z + fz*9.9); L.set(lead.x + fx*40, ly + 2.2, lead.z + fz*40); fov = 62; }
+  else if (RIDE.cam === 1){ const fx = Math.sin(c.h), fz = Math.cos(c.h); let s = 1;
+    if (city.rail && city.rail.stations.length){ /* look out on the side with more to see: the station side when stopped */ if (tr.atStop){ const v = (tr.atStop.x - c.x)*fz - (tr.atStop.z - c.z)*fx; s = v < 0 ? -1 : 1; } else s = RIDE.side || 1; }
+    RIDE.side = s; P.set(c.x + fz*s*1.0 - fx*3, y0 + 2.7, c.z - fx*s*1.0 - fz*3); L.set(c.x + fz*s*30 + fx*12, y0 + 1.6, c.z - fx*s*30 + fz*12); fov = 58; }
+  else { const fx = Math.sin(c.h), fz = Math.cos(c.h), d = 26, sx = Math.sin(c.h + 0.55), sz = Math.cos(c.h + 0.55);
+    P.set(c.x - sx*d, Math.max(y0, groundHeight(c.x - sx*d, c.z - sz*d)) + 12, c.z - sz*d); L.set(c.x + fx*6, y0 + 2, c.z + fz*6); fov = 46; }
+  if (!RIDE.init){ RIDE.pos.copy(P); RIDE.look.copy(L); RIDE.init = true; }
+  const k = RIDE.cam === 2 ? 1 - Math.exp(-dt*5) : 1;   // inside the train the camera is fixed to it
+  RIDE.pos.lerp(P, k); RIDE.look.lerp(L, RIDE.cam === 2 ? 1 - Math.exp(-dt*8) : 1);
+  camera.position.copy(RIDE.pos); camera.lookAt(RIDE.look);
+  if (Math.abs(camera.fov - fov) > 0.01){ camera.fov = fov; camera.updateProjectionMatrix(); }
+  camState.init = false;
+}
 
 /* ---------------- railway: real-looking tracks, level crossings (踏切), fences, and busier stations ----------------
    Crossings are where a road (or footpath) on the ground meets a rail on the ground. When a train comes, the lamps flash,
@@ -3147,24 +3241,25 @@ function walkIn(force){
   if (!force){ doorSound(); setTimeout(() => tone(110, 'sawtooth', 0.04, 0.25, 160), 120); }
   walkUi();
 }
-function walkEnd(){ roomDrop(); ROOM.busy = false; if (WALK.on) walkIn(true); }
-function walkToggle(){ if (S.mode !== 'drive') return; if (ROOM.on){ roomLeave(); return; } if (ROOM.busy) return; if (WALK.on) walkIn(false); else walkOut(); }
+function walkEnd(){ rideEnd(); roomDrop(); ROOM.busy = false; if (WALK.on) walkIn(true); }
+function walkToggle(){ if (S.mode !== 'drive') return; if (RIDE.on){ rideOff(); return; } if (ROOM.on){ roomLeave(); return; } if (ROOM.busy) return; if (WALK.on) walkIn(false); else walkOut(); }
 function walkUi(){
   const b = document.getElementById('walkBtn'), t = document.getElementById('tWalk'), h = document.getElementById('tHorn'), br = document.getElementById('tBrake'), g = document.getElementById('tGas');
-  if (b) b.textContent = WALK.on ? '🚗 のる' : '🚶 おりる';
-  if (t) t.textContent = WALK.on ? 'のる' : 'おりる';
+  if (b) b.textContent = RIDE.on ? '🚃 おりる' : WALK.on ? '🚗 のる' : '🚶 おりる';
+  if (t) t.textContent = RIDE.on ? 'おりる' : WALK.on ? 'のる' : 'おりる';
   if (g) g.textContent = WALK.on ? 'あるく' : 'アクセル';
   if (br) br.textContent = WALK.on ? 'うしろ' : 'ブレーキ';
   if (h && !WALK.on) h.textContent = 'プップー';
   const sp = document.getElementById('speed'); if (sp) sp.style.visibility = WALK.on ? 'hidden' : '';
   document.body.classList.toggle('walking', WALK.on);
+  document.body.classList.toggle('riding', RIDE.on);
   walkHint(null);
 }
 
 /* ---- moving on foot ---- */
 const JUMP_V = 8, JUMP_G = 22;   // about 1.45 m high, 0.73 s in the air
 function walkJump(){
-  if (S.mode !== 'drive' || !WALK.on || ROOM.on || ROOM.busy || WALK.act || S.paused) return;
+  if (S.mode !== 'drive' || !WALK.on || RIDE.on || ROOM.on || ROOM.busy || WALK.act || S.paused) return;
   WALK.jumpQ = clock;   // jumps on the next step (or right after landing, if pressed just before)
 }
 function jumpSound(){ if (!audio.ctx) return; tone(300, 'square', 0.05, 0.16, 760); tone(600, 'triangle', 0.04, 0.18, 1300); }
@@ -3228,7 +3323,7 @@ function walkPose(dt){
 const SPOT_LOOK = { shrine:{ic:'⛩', col:'#e8453c', act:'おまいり'}, temple:{ic:'🔔', col:'#a0743c', act:'かねを つく'}, shop:{ic:'🛍', col:'#2f8fe0', act:'かいもの'}, park:{ic:'🌳', col:'#3fae5a', act:'くるりん'} };
 function walkNearTick(dt){
   const W = WALK; W.nearT -= dt; if (W.nearT > 0) return; W.nearT = 0.2;
-  W.door = doorNear();
+  W.door = doorNear(); rideHintTick();
   let best = null, bd = 1e9; const list = PLAY.spots || [];
   for (const s of list){ if (s.type === 'park') continue; const d = Math.hypot(s.x - car.x, s.z - car.z); if (d < s.r && d < bd){ bd = d; best = s; } }
   if (!best) for (const s of list){ if (s.type !== 'park' || car.x < s.minx || car.x > s.maxx || car.z < s.minz || car.z > s.maxz) continue; if (pointInPoly(car.x, car.z, s.p)){ best = s; break; } }
@@ -3239,11 +3334,13 @@ function walkHint(s){
   const P = WALK.park, sp = CARS[S.carIdx];
   const nearCar = WALK.on && P && Math.hypot(car.x - P.x, car.z - P.z) < sp.L/2 + 2.8;
   let html = '';
-  if (WALK.on && WALK.door && !ROOM.on) html = '🚪 ' + (isTouch ? '「はいる」で たてものに はいれるよ' : '<kbd>Space</kbd> はいる'); else if (WALK.on && s){ const L = SPOT_LOOK[s.type]; html = L.ic + ' <b>' + (s.n || '') + '</b>　' + (isTouch ? '「' + L.act + '」を おしてね' : '<kbd>Space</kbd> ' + L.act); }
+  if (RIDE.on) html = '';
+  else if (WALK.on && RIDE.near) html = '🚃 ' + (isTouch ? '「のる」で でんしゃに のれるよ' : '<kbd>Space</kbd> でんしゃに のる');
+  else if (WALK.on && WALK.door && !ROOM.on) html = '🚪 ' + (isTouch ? '「はいる」で たてものに はいれるよ' : '<kbd>Space</kbd> はいる'); else if (WALK.on && s){ const L = SPOT_LOOK[s.type]; html = L.ic + ' <b>' + (s.n || '') + '</b>　' + (isTouch ? '「' + L.act + '」を おしてね' : '<kbd>Space</kbd> ' + L.act); }
   else if (nearCar) html = '🚗 ' + (isTouch ? '「のる」で くるまに のれるよ' : '<kbd>E</kbd> くるまに のる');
   if (html !== WALK.hint){ WALK.hint = html; el.innerHTML = html; el.hidden = !html; }
-  { const db = document.getElementById('doorBtn'); if (db){ const on = !!(WALK.on && WALK.door && !ROOM.on); db.hidden = !on; if (on) db.textContent = '🚪 はいる'; } document.body.classList.toggle('atdoor', !!(WALK.on && WALK.door && !ROOM.on)); }
-  const h = document.getElementById('tHorn'); if (h && WALK.on){ const t = WALK.door && !ROOM.on ? 'はいる' : s ? SPOT_LOOK[s.type].act : 'こんにちは'; if (h.textContent !== t) h.textContent = t; }
+  { const db = document.getElementById('doorBtn'), tn = WALK.on && !RIDE.on && RIDE.near, dr = !!(WALK.on && !RIDE.on && (WALK.door || tn) && !ROOM.on); if (db){ db.hidden = !dr; if (dr) db.textContent = tn ? '🚃 のる' : '🚪 はいる'; } document.body.classList.toggle('atdoor', dr); }
+  const h = document.getElementById('tHorn'); if (h && WALK.on){ const t = RIDE.on ? 'けしき' : RIDE.near ? 'のる' : WALK.door && !ROOM.on ? 'はいる' : s ? SPOT_LOOK[s.type].act : 'こんにちは'; if (h.textContent !== t) h.textContent = t; }
 }
 
 /* ---- things to do on foot ---- */
@@ -3260,7 +3357,9 @@ const SHOP_ITEMS = {
 const SHOP_ALL = Object.values(SHOP_ITEMS).reduce((a, l) => a + l.length, 0);
 function walkAction(){
   if (ROOM.on){ roomAction(); return; } if (ROOM.busy) return;
+  if (RIDE.on){ toggleCam(); return; }
   if (!WALK.on || WALK.act) return; initAudio();
+  { const f = rideFind(); if (f){ rideOn(f); return; } }
   if (WALK.door){ roomEnter(WALK.door); return; }
   const s = WALK.near;
   if (!s) return walkGreet();
@@ -6716,7 +6815,7 @@ $('#sndBtn').onclick = () => { initAudio(); toggleMute(); };
 $('#bgmBtn').onclick = () => { initAudio(); toggleBgm(); };
 $('#resetBtn').onclick = () => { sheetClose(); resetCar(false); };
 $('#walkBtn').onclick = e => { e.currentTarget.blur(); walkToggle(); };
-$('#doorBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); initAudio(); if (ROOM.on) roomAction(); else if (WALK.door) roomEnter(WALK.door); });
+$('#doorBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); initAudio(); if (ROOM.on) roomAction(); else if (!RIDE.on && rideFind()) rideOn(rideFind()); else if (WALK.door) roomEnter(WALK.door); });
 { const tj = $('#tJump'); tj.addEventListener('pointerdown', e => { e.preventDefault(); tj.classList.add('down'); walkJump(); }); const up = () => tj.classList.remove('down'); tj.addEventListener('pointerup', up); tj.addEventListener('pointercancel', up); tj.addEventListener('contextmenu', e => e.preventDefault()); }
 { const tw = $('#tWalk'); tw.addEventListener('pointerdown', e => { e.preventDefault(); tw.classList.add('down'); walkToggle(); }); const up = () => tw.classList.remove('down'); tw.addEventListener('pointerup', up); tw.addEventListener('pointercancel', up); tw.addEventListener('contextmenu', e => e.preventDefault()); }
 $('#menuBtn').onclick = () => { sheetClose(); toSelect(); };
@@ -6812,7 +6911,7 @@ function toSelect(){
   if (S.mode === 'select') return;
   sheetClose(); walkEnd(); S.mode = 'select'; stopSiren(); hornRelease(); $('#hud').hidden = true; $('#select').hidden = false; car.v = 0; renderSelect();
 }
-function toggleCam(){ S.camMode = (S.camMode + 1) % 4; store.set('cam', S.camMode); camState.init = false; toast(['ななめうえから','たかいところから','ちかくから','ひくい めせん'][S.camMode], 900); }
+function toggleCam(){ if (RIDE.on){ RIDE.cam = (RIDE.cam + 1) % 3; RIDE.init = false; toast(RIDE_CAMS[RIDE.cam], 900); return; } S.camMode = (S.camMode + 1) % 4; store.set('cam', S.camMode); camState.init = false; toast(['ななめうえから','たかいところから','ちかくから','ひくい めせん'][S.camMode], 900); }
 function respawnActors(){
   for (const n of npcs){ n.alive = false; n.o.root.visible = n.o.blob.visible = false; npcSpawn(n, true) || (n.timer = 1); }
   for (const p of peds){ p.alive = false; p.g.visible = false; pedSpawn(p) || (p.timer = 1); }
@@ -7268,8 +7367,8 @@ function frame(now){
     if (ROOM.busy || paused){ input.gas = input.brake = input.steer = 0; }
     if (S.auto && input.brake === 0 && !WALK.on && !paused) input.gas = 1;
     input.run = keys.has('run') || !!pad.run;
-    const r = ROOM.on ? roomStep(dt, input) : WALK.on ? walkStep(dt, input) : (CARS[S.carIdx].plane ? planeStep : step)(dt, input);
-    if (ROOM.on) roomPose(dt); else if (WALK.on) walkPose(dt); else { hitActors(); applyPose(r.brk); }
+    const r = ROOM.on ? roomStep(dt, input) : RIDE.on ? rideStep(dt) : WALK.on ? walkStep(dt, input) : (CARS[S.carIdx].plane ? planeStep : step)(dt, input);
+    if (ROOM.on) roomPose(dt); else if (RIDE.on) {} else if (WALK.on) walkPose(dt); else { hitActors(); applyPose(r.brk); }
     if (paused) setEngine(0, 0); else setEngine(WALK.on ? 0 : clamp(Math.abs(car.v)/CARS[S.carIdx].max,0,1), WALK.on ? 0 : r.thr);
     $('#spd').textContent = Math.round(Math.abs(car.v)*3.6);
     if ((mapTick++ & 1) === 0) drawMap();
@@ -7283,7 +7382,7 @@ function frame(now){
   osmEdgeCheck(dt);
   sun.target.position.set(car.x, car.y, car.z);
   sun.position.set(car.x + SUN_DIR.x*200, car.y + SUN_DIR.y*200, car.z + SUN_DIR.z*200);
-  if (ROOM.on) roomCamera(dt); else updateCamera(dt);
+  if (ROOM.on) roomCamera(dt); else if (RIDE.on) rideCamera(dt); else updateCamera(dt);
   cullChunks();
   kbUpdate(); doorTick(dt); hideTick(dt);
   sky.position.copy(camera.position);
@@ -7308,6 +7407,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
