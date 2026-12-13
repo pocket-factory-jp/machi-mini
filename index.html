@@ -308,6 +308,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <h3>ほぞんした まち</h3>
           <div id="recentList" class="recent"></div>
           <p class="osmhelp" id="wideInfo"></p>
+          <p class="osmhelp" id="widePage" hidden>ひろい ちずで いちどに つくる はんい：<button class="linkish" data-r="1">3km しほう</button>　<button class="linkish" data-r="2">5km しほう（おもいかも）</button></p>
           <p class="osmhelp" id="storeInfo"></p>
         </div>
         <div class="b b-look">
@@ -5650,18 +5651,20 @@ function wideCard(rec, D, old){
 const wideProj = rec => { const kx = 111320*Math.cos(rec.lat0*Math.PI/180), kz = 110574; return {kx, kz}; };
 function wideTileAt(rec, x, z){ const {kx, kz} = wideProj(rec); return tileXY(rec.lat0 - z/kz, rec.lon0 + x/kx, WZ); }
 function wideBoxXZ(rec, x, y){ const {kx, kz} = wideProj(rec), b = wideTileBox(x, y); return [(b[1] - rec.lon0)*kx, -(b[2] - rec.lat0)*kz, (b[3] - rec.lon0)*kx, -(b[0] - rec.lat0)*kz]; }
-// the town for the table: the square `ctr` and the eight around it, from what is kept (squares not fetched yet are left out)
+// how much is on the table at once ("the page"): the middle square and R squares to each side (1 = 3 x 3, 2 = 5 x 5)
+const wideR = () => store.get('wideR', 1) === 2 ? 2 : 1;
+// the town for the table: the square `ctr` and the ones around it, from what is kept (squares not fetched yet are left out)
 async function wideAssemble(rec, ctr, pos){
   ctr = ctr || rec.ctr || tileXY(rec.lat0, rec.lon0, WZ);
-  const keys = []; for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) keys.push(wideKey(ctr[0] + dx, ctr[1] + dy));
-  const got = await osmDB.tileGet(keys); if (!got[4]) return null;
+  const R = wideR(), keys = []; for (let dy=-R;dy<=R;dy++) for (let dx=-R;dx<=R;dx++) keys.push(wideKey(ctr[0] + dx, ctr[1] + dy));
+  const got = await osmDB.tileGet(keys); if (!got[(2*R + 1)*R + R]) return null;
   const D = osmEmpty(rec.lat0, rec.lon0), {kx, kz} = wideProj(rec); D.v = 3; D.sites = []; D.sid = rec.id;
   D.live = {name: rec.name, lat: rec.lat0, lon: rec.lon0, size: rec.size};
-  D.wide = {id: rec.id, rec, ctr: [ctr[0], ctr[1]], keys: [], dem: {}, bld: [], pos: pos || rec.pos || {x: 0, z: 0}};
+  D.wide = {id: rec.id, rec, ctr: [ctr[0], ctr[1]], R, keys: [], dem: {}, bld: [], pos: pos || rec.pos || {x: 0, z: 0}};
   const dec = new TextDecoder(); let b = null;
   // unpack everything at once (one after the other, every step waits for a frame of the game)
   const raw = await Promise.all(got.map(T => T ? Promise.all([wideUnpack(T.osm), wideUnpack(T.dem), wideUnpack(T.bld)]) : null));
-  for (let i=0;i<9;i++){ const T = got[i]; if (!T) continue;
+  for (let i=0;i<keys.length;i++){ const T = got[i]; if (!T) continue;
     const t = wideXY(keys[i]), bx = wideBoxXZ(rec, t[0], t[1]);
     b = b ? [Math.min(b[0], bx[0]), Math.min(b[1], bx[1]), Math.max(b[2], bx[2]), Math.max(b[3], bx[3])] : bx;
     const L = JSON.parse(dec.decode(raw[i][0]));
@@ -5748,18 +5751,18 @@ function wideTick(dt){
     if (!car.fly || built) WIDE.ok = {x: car.x, z: car.z};
     if (!onFoot && performance.now() > WIDE.cool){
       if (!built){ hide(); wideRebuild(t); return; }
-      // Coming to the side of what is built, with more map kept beyond it: build again one square further that way, so the car's
-      // square becomes the back row and the next stop is about two squares on (building around the car's own square would stop every square)
+      // Coming to the side of what is built, with more map kept beyond it: turn the page that way, so the car's square becomes
+      // the back row and the next stop is about 2R squares on (building around the car's own square would stop every square)
       const B = OSM.data.bounds, m = 250; let sx = 0, sy = 0;
       for (const [dx, dy, d] of [[-1, 0, car.x - B[0]], [1, 0, B[2] - car.x], [0, -1, car.z - B[1]], [0, 1, B[3] - car.z]]){
         if (d >= m) continue; const o = wideTileAt(rec, car.x + dx*(d + 60), car.z + dy*(d + 60)); if (WIDE.have.has(wideKey(o[0], o[1]))){ sx += dx; sy += dy; } }
-      if (sx || sy){ const c = WIDE.have.has(wideKey(t[0] + sx, t[1] + sy)) ? [t[0] + sx, t[1] + sy] : t; hide(); wideRebuild(c); return; }
+      if (sx || sy){ let c = t; for (let r=W.R||1;r>0;r--) if (WIDE.have.has(wideKey(t[0] + sx*r, t[1] + sy*r))){ c = [t[0] + sx*r, t[1] + sy*r]; break; } hide(); wideRebuild(c); return; }
     }
   }
   if ((WIDE.n++ % 6) !== 0) return;
   if (WIDE.stale && !onFoot && performance.now() > WIDE.cool){ // fetched squares that are not on the table yet: joined only when the car is about to drive onto one (not each time one arrives)
     let near = false, any = false;
-    for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){ const k = wideKey(W.ctr[0] + dx, W.ctr[1] + dy); if (!WIDE.have.has(k) || W.keys.includes(k)) continue; any = true;
+    const R = W.R || 1; for (let dy=-R;dy<=R;dy++) for (let dx=-R;dx<=R;dx++){ const k = wideKey(W.ctr[0] + dx, W.ctr[1] + dy); if (!WIDE.have.has(k) || W.keys.includes(k)) continue; any = true;
       const c = wideBoxXZ(rec, W.ctr[0] + dx, W.ctr[1] + dy); if (Math.max(c[0] - car.x, car.x - c[2], c[1] - car.z, car.z - c[3]) < 60) near = true; }
     if (!any) WIDE.stale = false; else if (near){ hide(); wideRebuild(W.ctr); return; }
   }
@@ -5816,6 +5819,15 @@ async function wideGo(lat, lon, size, name){
   }, 'ちずを とりよせられなかったよ。すこし まってから もういちど ためしてね');
 }
 
+// the page size, in the town panel (shown once there is a wide map)
+function widePageUI(){
+  const el = document.getElementById('widePage'); if (!el) return; const R = wideR();
+  el.hidden = !(WIDE.rec || WIDE.have.size || R === 2);
+  el.querySelectorAll('button').forEach(b => { const on = +b.dataset.r === R; b.style.fontWeight = on ? '800' : ''; b.setAttribute('aria-pressed', String(on));
+    b.onclick = () => { if (+b.dataset.r === wideR()) return; store.set('wideR', +b.dataset.r); widePageUI();
+      toast(+b.dataset.r === 2 ? 'いちどに 5km しほうを つくるよ（おもかったら 3km に もどしてね）' : 'いちどに 3km しほうを つくるよ', 3500);
+      const W = OSM.on && OSM.data && OSM.data.wide; if (W && WIDE.rec && S.mode === 'drive'){ sheetClose(); const t = wideTileAt(WIDE.rec, car.x, car.z); wideRebuild(WIDE.have.has(wideKey(t[0], t[1])) ? t : W.ctr, 'まちを くみたてなおしているよ…'); } }; });
+}
 function wideDropped(id, keys){ for (const k of keys) WIDE.have.delete(k); if (WIDE.rec && WIDE.rec.id === id){ if (WIDE.run){ widePort()({cmd: 'stop'}); WIDE.run = null; wideWake(false); } WIDE.rec = null; wideChip(); } }
 
 async function osmEnter(D, msg){
@@ -7505,7 +7517,7 @@ function sheetOpen(p){
   el.querySelector('.spanel').classList.toggle('narrow', p !== 'town');
   $('#sheetTitle').textContent = SHEET_T[p]; S.sheet = p;
   if (S.mode === 'drive'){ S.paused = true; keys.clear(); for (const k in touch) touch[k] = false; hornRelease(); }
-  if (p === 'town'){ townRender(); recentRender(); wideChip(); }
+  if (p === 'town'){ townRender(); recentRender(); wideChip(); wideHaveLoad().then(widePageUI); }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 function sheetClose(){ const el = $('#sheet'); if (el.hidden) return; el.hidden = true; S.sheet = null; S.paused = false; }
@@ -8143,6 +8155,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
