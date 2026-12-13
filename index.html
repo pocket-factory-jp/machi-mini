@@ -5265,9 +5265,15 @@ const osmDB = (() => { let p = null;
   const newId = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   // a guess at how much room a town takes (strings count twice in the browser's store, so this is on the low side)
   const sizeOf = D => { try { return JSON.stringify(D).length; } catch (e){ return 0; } };
+  // how a town is kept, written on its card: 'whole' = the whole town in one record under 'maps' (fmt 1).
+  // A later kind (e.g. a very big map kept square by square) gets its own reader in READ; towns saved before keep opening with theirs
+  const SAVE_FMT = 1;
+  const READ = {
+    async whole(db, id){ return await req(db.transaction('maps').objectStore('maps').get(id)); }
+  };
   function cardOf(D, old){
     const L = D.live || null, c = Object.assign({}, old || {});
-    c.id = D.sid; c.t = Date.now(); c.bytes = sizeOf(D); c.thumb = townThumbURL(D);
+    c.id = D.sid; c.kind = 'whole'; c.fmt = SAVE_FMT; c.t = Date.now(); c.bytes = sizeOf(D); c.thumb = townThumbURL(D);
     if (!c.custom) c.name = (L && L.name) || D.fname || 'ちずファイルの まち';
     if (L){ c.lat = L.lat; c.lon = L.lon; c.size = L.size || 1500; c.live = 1; } else c.live = 0;
     const [x0, z0, x1, z1] = D.bounds; c.w = Math.round(x1 - x0); c.h = Math.round(z1 - z0);
@@ -5280,8 +5286,7 @@ const osmDB = (() => { let p = null;
     async get(){ try { const db = await open();
       const cur = await req(db.transaction('town').objectStore('town').get('cur'));
       if (!cur) return null;
-      if (cur.ref){ const D = await req(db.transaction('maps').objectStore('maps').get(cur.ref)); if (!D) return null; D.sid = cur.ref;
-        const m = await req(db.transaction('meta').objectStore('meta').get(cur.ref)); if (m && m.custom) D.title = m.name; return D; }
+      if (cur.ref) return await api.load(cur.ref);
       if (cur.ways && cur.bounds){ // version 1: the whole town under 'cur'
         if (!cur.sid) cur.sid = newId();
         const t = db.transaction(['town', 'maps', 'meta'], 'readwrite');
@@ -5304,8 +5309,10 @@ const osmDB = (() => { let p = null;
     async touch(id){ try { const db = await open(); const m = await req(db.transaction('meta').objectStore('meta').get(id));
       const t = db.transaction(['town', 'meta'], 'readwrite'); if (m){ m.t = Date.now(); t.objectStore('meta').put(m, id); } t.objectStore('town').put({ref: id}, 'cur'); await done(t); } catch (e){} },
     async list(){ try { const db = await open(); const a = await req(db.transaction('meta').objectStore('meta').getAll()); return a.sort((x, y) => y.t - x.t); } catch (e){ return []; } },
-    async load(id){ try { const db = await open(); const D = await req(db.transaction('maps').objectStore('maps').get(id)); if (!D) return null; D.sid = id;
-      const m = await req(db.transaction('meta').objectStore('meta').get(id)); if (m && m.custom) D.title = m.name; return D; } catch (e){ return null; } },
+    async load(id){ try { const db = await open(); const m = await req(db.transaction('meta').objectStore('meta').get(id));
+      const kind = (m && m.kind) || 'whole', read = READ[kind];
+      if (!read || (m && m.fmt > SAVE_FMT && kind === 'whole')){ toast('この まちは あたらしい ばんの ゲームで ほぞんされたので ひらけないよ<br>ページを よみこみなおしてね', 5000); return null; }
+      const D = await read(db, id); if (!D) return null; D.sid = id; if (m && m.custom) D.title = m.name; return D; } catch (e){ return null; } },
     async del(id){ try { const db = await open(); const cur = await req(db.transaction('town').objectStore('town').get('cur'));
       const t = db.transaction(['town', 'maps', 'meta'], 'readwrite'); t.objectStore('maps').delete(id); t.objectStore('meta').delete(id);
       if (cur && cur.ref === id) t.objectStore('town').delete('cur');
