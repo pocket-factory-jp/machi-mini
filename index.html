@@ -30,6 +30,8 @@ html,body{height:100%;margin:0;overflow:hidden;background:#0b1320;color:var(--in
 [hidden]{display:none!important}
 button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
 button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
+.padfocus{outline:4px solid #ffc21a!important;outline-offset:3px;box-shadow:0 0 0 8px rgba(255,194,26,.28)!important;border-radius:14px}
+.carline.padfocus,.colors.padfocus{border-radius:18px}
 .pill{background:var(--panel);border:1px solid var(--panel-line);border-radius:999px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 
 /* ---------- select screen ---------- */
@@ -228,16 +230,16 @@ button.way:active{background:rgba(255,255,255,.16)}
     <div class="selbtns"><button class="pill hb" id="setBtn">⚙ せってい</button><button class="pill hb" id="helpBtn">？ あそびかた</button></div>
   </div>
   <div class="garage">
-    <div class="carline">
-      <button class="arrow" id="prevCar" aria-label="まえのくるま">&#9664;</button>
+    <div class="carline" data-pad="lr" data-padlr="car" data-pada="go" aria-label="くるまを えらぶ（← →）">
+      <button class="arrow" data-padskip id="prevCar" aria-label="まえのくるま">&#9664;</button>
       <div class="carname"><div class="idx" id="carIdx">1 / 6</div><div class="n" id="carName">スポーツカー</div><div class="d" id="carDesc"></div></div>
-      <button class="arrow" id="nextCar" aria-label="つぎのくるま">&#9654;</button>
+      <button class="arrow" data-padskip id="nextCar" aria-label="つぎのくるま">&#9654;</button>
     </div>
     <div class="stats" id="stats"></div>
-    <div class="colors" id="colors" aria-label="いろ"></div>
+    <div class="colors" id="colors" data-pad="lr" data-padlr="color" data-pada="go" aria-label="いろ（← →）"></div>
     <button class="towncard" id="townCard" aria-label="いまの まち。おすと まちを かえられるよ"><canvas class="tthumb" width="128" height="128"></canvas><span class="ttxt"><small>いまの まち</small><b class="tname"></b><span class="tsub"></span></span><span class="tgo">かえる</span></button>
     <div class="row">
-      <button class="go" id="goBtn">しゅっぱつ！</button>
+      <button class="go" id="goBtn" data-padfirst>しゅっぱつ！</button>
       <button class="ghost" id="autoBtn" aria-pressed="false">オートアクセル</button>
     </div>
   </div>
@@ -277,7 +279,7 @@ button.way:active{background:rgba(255,255,255,.16)}
     <div class="shead"><h2 id="sheetTitle"></h2><button class="sclose" id="sheetClose" aria-label="とじる">✕</button></div>
     <div class="sbody">
       <div class="spage" data-p="pause">
-        <button class="big" id="resumeBtn">▶ つづける</button>
+        <button class="big" id="resumeBtn" data-padfirst>▶ つづける</button>
         <button class="big" id="resetBtn">🛣 みちに もどる</button>
         <button class="big" id="menuBtn">🚗 くるまを かえる</button>
         <button class="big" id="pauseTown">🗺 まちを かえる</button>
@@ -339,7 +341,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <dt><kbd>B</kbd> <kbd>N</kbd></dt><dd>BGM・おとを けす</dd>
           <dt><kbd>Esc</kbd></dt><dd>メニュー（とまる）</dd>
         </dl>
-        <p class="keyonly keys2">ゲームパッド：スティックで ハンドル、RT/A で アクセル、LT/B で ブレーキ、Y で おりる・のる（あるく ときは B で ジャンプ）、LB で カメラ、START で メニュー</p>
+        <p class="keyonly keys2">ゲームパッド：スティックで ハンドル、RT/A で アクセル、LT/B で ブレーキ、Y で おりる・のる（あるく ときは B で ジャンプ）、X で クラクション・はいる・のる、LB で カメラ、START で メニュー。でんしゃでは Y で おりる、X か LB で カメラ。<br>メニューや がめんの ボタンは 十字キー・スティックで えらんで A で けってい、B で もどる（くるま えらびでは ← → で くるまと いろを かえる、LB・RB でも くるまを かえられる）</p>
         <h3>クレジット</h3>
         <p class="keys2">3Dモデル・こうかおん：Kenney（kenney.nl・CC0）<br>ちず：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a><br>たかさ・たてもの・こうくうしゃしん：<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">国土地理院</a></p>
       </div>
@@ -6629,24 +6631,126 @@ document.querySelectorAll('.tb').forEach(el => {
   el.addEventListener('contextmenu', e => e.preventDefault());
 });
 const padPrev = {};
+/* ---------- gamepad on menus: the d-pad / left stick moves a yellow ring, A presses, B goes back ----------
+   Works on whatever menu layer is on top (loading box > pull-out panel > car select screen) by looking at the
+   buttons that are visible there, so new buttons and lists (e.g. saved maps) work without extra code.
+   data-padskip = not a stop, data-padfirst = where the ring starts, data-pad="lr" = a stop where ← → change a value
+   (data-padlr), data-pada="go" = A on that stop starts driving. Range sliders also take ← →. */
+const PADNAV = { el:null, key:'', show:false, dir:'', next:0, mem:{}, lock:new Set(), prev:{} };
+const PAD_SEL = 'button, input:not([type=hidden]), [tabindex]:not([tabindex="-1"]), [data-pad]';
+function padLayer(){
+  if (!liveBox_.hidden) return {root: liveBox_, key: 'live'};
+  if (S.sheet) return {root: $('#sheet .spanel'), key: 'sheet:' + S.sheet};
+  if (S.mode === 'select' && !$('#select').hidden) return {root: $('#select'), key: 'select'};
+  return null;
+}
+function padItems(root){
+  return [...root.querySelectorAll(PAD_SEL)].filter(el => !el.disabled && !el.hasAttribute('data-padskip') && !el.closest('[data-padskip]')
+    && el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden'
+    && !(el.closest('[data-pad]') && el.closest('[data-pad]') !== el));
+}
+function padMark(el){
+  if (PADNAV.el && PADNAV.el !== el) PADNAV.el.classList.remove('padfocus');
+  PADNAV.el = el; if (!el) return;
+  PADNAV.mem[PADNAV.key] = el;
+  if (PADNAV.show){ el.classList.add('padfocus'); try { el.scrollIntoView({block: 'nearest', inline: 'nearest'}); } catch (e){} }
+}
+function padRingOff(){ PADNAV.show = false; if (PADNAV.el) PADNAV.el.classList.remove('padfocus'); }
+addEventListener('pointerdown', padRingOff, true); addEventListener('keydown', e => { if (e.isTrusted) padRingOff(); }, true);
+function padStart(items){
+  const m = PADNAV.mem[PADNAV.key];
+  if (m && items.includes(m)) return m;
+  return items.find(el => el.hasAttribute('data-padfirst')) || items.find(el => !el.classList.contains('sclose')) || items[0] || null;
+}
+function padMove(items, dir){
+  const cur = PADNAV.el; if (!cur) return padStart(items);
+  const a = cur.getBoundingClientRect(), ax = (a.left + a.right)/2, ay = (a.top + a.bottom)/2;
+  let best = null, bs = 1e9;
+  for (const el of items){ if (el === cur) continue;
+    const r = el.getBoundingClientRect(), cx = (r.left + r.right)/2, cy = (r.top + r.bottom)/2;
+    let main, side;
+    if (dir === 'U' || dir === 'D'){
+      main = dir === 'D' ? cy - ay : ay - cy; if (main < 4) continue;
+      if (dir === 'D' ? r.top < a.top + 2 : r.bottom > a.bottom - 2) continue;
+      side = Math.max(0, r.left - a.right, a.left - r.right);
+    } else {
+      main = dir === 'R' ? cx - ax : ax - cx; if (main < 4) continue;
+      if (dir === 'R' ? r.left < a.left + 2 : r.right > a.right - 2) continue;
+      side = Math.max(0, r.top - a.bottom, a.top - r.bottom);
+      if (side > 24) continue; // sideways stays on the same row
+    }
+    const sc = main + side*2.5; if (sc < bs){ bs = sc; best = el; }
+  }
+  return best || cur;
+}
+function padValue(el, d){ // ← → on a value stop
+  if (el.dataset.padlr === 'car'){ changeCar(d); return true; }
+  if (el.dataset.padlr === 'color'){ changeColor(d); return true; }
+  if (el.tagName === 'INPUT' && el.type === 'range'){
+    const st = 5, v = clamp(+el.value + d*st, +el.min || 0, +el.max || 100); el.value = v;
+    el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true})); return true; }
+  return false;
+}
+function padPress(el){
+  if (!el) return;
+  if (el.dataset.pada === 'go'){ startDrive(); return; }
+  if (el.tagName === 'INPUT' && /^(text|search)$/.test(el.type)){ el.focus(); return; } // type with the keyboard, Enter searches
+  if (el.tagName === 'INPUT' && el.type === 'range') return;
+  if (document.activeElement && document.activeElement !== el && document.activeElement.blur) document.activeElement.blur();
+  el.click();
+}
+function padBack(){
+  if (!liveBox_.hidden){ $('#liveStop').click(); return; }
+  if (S.sheet){ if (S.mode === 'drive' && S.sheet !== 'pause') sheetOpen('pause'); else sheetClose(); return; }
+}
+// one pad's menu input; returns true while a menu is on top (the game then ignores this pad)
+function padNav(p, raw, now){
+  const L = padLayer();
+  if (!L){ if (PADNAV.el){ PADNAV.el.classList.remove('padfocus'); PADNAV.el = null; } PADNAV.key = ''; return false; }
+  const items = padItems(L.root);
+  if (L.key !== PADNAV.key || !PADNAV.el || !items.includes(PADNAV.el)){ PADNAV.key = L.key; padMark(padStart(items)); }
+  const prev = PADNAV.prev, edge = i => raw[i] && !prev[i];
+  const ax = p.axes[0] || 0, ay = p.axes[1] || 0;
+  const dir = raw[12] || ay < -0.55 ? 'U' : raw[13] || ay > 0.55 ? 'D' : raw[14] || ax < -0.55 ? 'L' : raw[15] || ax > 0.55 ? 'R' : '';
+  const anyEdge = dir && dir !== PADNAV.dir || [0, 1, 4, 5, 9].some(edge);
+  if (anyEdge && !PADNAV.show){ // the first touch only shows where the ring is
+    PADNAV.show = true; padMark(PADNAV.el); PADNAV.dir = dir; PADNAV.next = now + 0.4;
+    if (!edge(0) && !edge(1) && !edge(9)) return true;
+  }
+  if (dir){
+    const fresh = dir !== PADNAV.dir; if (fresh || now >= PADNAV.next){
+      PADNAV.next = now + (fresh ? 0.4 : 0.14);
+      const el = PADNAV.el, lr = dir === 'L' || dir === 'R';
+      if (document.activeElement && document.activeElement.tagName === 'INPUT' && !lr) document.activeElement.blur();
+      if (!(lr && el && (el.dataset.pad === 'lr' || el.type === 'range') && padValue(el, dir === 'L' ? -1 : 1))) padMark(padMove(items, dir));
+    }
+  }
+  PADNAV.dir = dir;
+  if (edge(0)) padPress(PADNAV.el);
+  else if (edge(1)) padBack();
+  else if (edge(9)){ if (L.key === 'select') startDrive(); else if (S.sheet) sheetClose(); }
+  else if (L.key === 'select' && (edge(4) || edge(5))) changeCar(edge(4) ? -1 : 1);
+  return true;
+}
 function readPad(){
   const out = {steer:0, gas:0, brake:0, active:false};
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of pads){ if (!p) continue;
+    const raw = p.buttons.map(x => !!(x && x.pressed)), now = performance.now()/1000;
+    // a button pressed while a menu is open belongs to the menu until it is let go (so B that closed the menu doesn't also jump)
+    for (const i of [...PADNAV.lock]) if (!raw[i]) PADNAV.lock.delete(i);
+    const inMenu = padNav(p, raw, now);
+    PADNAV.prev = raw;
+    if (inMenu){ raw.forEach((v, i) => { if (v) PADNAV.lock.add(i); }); break; }
     const ax = p.axes[0] || 0; const st = Math.abs(ax) > 0.15 ? (ax - Math.sign(ax)*0.15)/0.85 : 0;
-    const b = i => p.buttons[i] ? p.buttons[i].value || (p.buttons[i].pressed ? 1 : 0) : 0;
-    const pr = i => !!(p.buttons[i] && p.buttons[i].pressed);
+    const b = i => PADNAV.lock.has(i) ? 0 : p.buttons[i] ? p.buttons[i].value || (p.buttons[i].pressed ? 1 : 0) : 0;
+    const pr = i => !PADNAV.lock.has(i) && raw[i];
     let steer = -st; if (pr(14)) steer = 1; if (pr(15)) steer = -1;
     const gas = Math.max(b(7), b(0)), brake = Math.max(b(6), WALK.on && !ROOM.on ? 0 : b(1));
     if (Math.abs(steer) > 0.01 || gas > 0.05 || brake > 0.05) out.active = true;
     out.steer = steer; out.gas = gas; out.brake = brake; out.run = pr(5) || pr(10);
     const ek = (name, now, fn) => { const k = p.index+':'+name; if (now && !padPrev[k]) fn(); padPrev[k] = now; };
-    if (S.sheet){ ek('St', pr(9), sheetClose); ek('B', pr(1), sheetClose); }
-    else if (S.mode === 'select'){
-      ek('L', ax < -0.6 || pr(14), () => changeCar(-1)); ek('R', ax > 0.6 || pr(15), () => changeCar(1));
-      ek('U', pr(12), () => changeColor(1)); ek('D', pr(13), () => changeColor(-1));
-      ek('A', pr(0), startDrive); ek('St', pr(9), startDrive);
-    } else {
+    if (S.mode === 'drive'){
       ek('Y', pr(3), walkToggle); ek('Bj', pr(1), () => { if (WALK.on && !ROOM.on) walkJump(); }); ek('LB', pr(4), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), () => sheetOpen('pause'));
       const xk = p.index+':X'; if (pr(2) && !padPrev[xk]) hornPress(); if (!pr(2) && padPrev[xk]) hornRelease(); padPrev[xk] = pr(2);
     }
