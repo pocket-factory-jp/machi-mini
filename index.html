@@ -5748,14 +5748,14 @@ function wideTick(dt){
     if (!car.fly || built) WIDE.ok = {x: car.x, z: car.z};
     if ((t[0] !== W.ctr[0] || t[1] !== W.ctr[1]) && !onFoot && performance.now() > WIDE.cool){
       const c = wideBoxXZ(rec, W.ctr[0], W.ctr[1]), d = Math.max(c[0] - car.x, car.x - c[2], c[1] - car.z, car.z - c[3]);
-      if (d > 120 || !built){ hide(); wideRebuild(t); return; }
+      if (d > 300 || !built){ hide(); wideRebuild(t); return; } // well inside the next square, so driving along a side does not rebuild again and again
     }
   }
   if ((WIDE.n++ % 6) !== 0) return;
-  if (WIDE.stale && !onFoot && performance.now() > WIDE.cool){ // fetched squares that are not on the table yet: join them when the car is near
+  if (WIDE.stale && !onFoot && performance.now() > WIDE.cool){ // fetched squares that are not on the table yet: joined only when the car is about to drive onto one (not each time one arrives)
     let near = false, any = false;
     for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++){ const k = wideKey(W.ctr[0] + dx, W.ctr[1] + dy); if (!WIDE.have.has(k) || W.keys.includes(k)) continue; any = true;
-      const c = wideBoxXZ(rec, W.ctr[0] + dx, W.ctr[1] + dy); if (Math.max(c[0] - car.x, car.x - c[2], c[1] - car.z, car.z - c[3]) < 250) near = true; }
+      const c = wideBoxXZ(rec, W.ctr[0] + dx, W.ctr[1] + dy); if (Math.max(c[0] - car.x, car.x - c[2], c[1] - car.z, car.z - c[3]) < 60) near = true; }
     if (!any) WIDE.stale = false; else if (near){ hide(); wideRebuild(W.ctr); return; }
   }
   // near a side with nothing kept beyond it: offer to fetch
