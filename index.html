@@ -5885,8 +5885,10 @@ function osmEdgeCheck(dt){
   if (!city || !city.osm){ const e0 = document.getElementById('osmNext'); if (e0 && !e0.hidden) e0.hidden = true; return; }
   dt = dt || 0.016;
   if ((osmTick++ % 8) === 0) for (const l of city.labels){ const d = Math.hypot(l.position.x - car.x, l.position.z - car.z); l.visible = d < 210 && !(WALK.on && d < 35); }
-  if (S.mode === 'drive' && !car.air && car.y < osmElev(car.x, car.z) + 0.5 && osmInWater(car.x, car.z)){
-    if (Math.abs(car.v) > 7) car.v *= Math.max(0, 1 - dt*1.6);
+  if (S.mode === 'drive' && !car.air && !car.fly && car.y < osmElev(car.x, car.z) + 0.5 && osmInWater(car.x, car.z)){
+    // water slows cars down; the plane skims it like a seaplane so it can still reach take-off speed
+    const wsp = CARS[S.carIdx], vMax = wsp && wsp.plane ? wsp.max*0.7 : 7;
+    if (Math.abs(car.v) > vMax) car.v *= Math.max(0, 1 - dt*1.6);
     osmSplash -= dt;
     if (osmSplash <= 0 && Math.abs(car.v) > 1.5){ osmSplash = 0.09;
       burst(car.x - Math.sin(car.h)*1.2, car.y + 0.2, car.z - Math.cos(car.h)*1.2, 5, ['#d8f1ff','#ffffff','#8fd0f2'], {speed:3 + Math.abs(car.v)*0.08, up:4.5, size:0.24, grav:14, jit:1.6, floor:0});
