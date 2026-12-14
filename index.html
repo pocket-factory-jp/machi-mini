@@ -5614,13 +5614,16 @@ async function wideOnMsg(m){
 const wideChip_ = (() => {
   const st = document.createElement('style');
   st.textContent = '#wideChip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 30px);z-index:40;min-height:34px;padding:4px 14px;border-radius:18px;border:0;font-size:13px;font-weight:800;line-height:1.3;color:#fff;background:rgba(30,60,110,.88);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}'
-    + '#wideChip[hidden]{display:none}#wideChip.go{background:rgba(40,120,70,.95);cursor:pointer}#wideChip:disabled{opacity:1}';
+    + '#wideChip[hidden]{display:none}#wideChip.go{background:rgba(40,120,70,.95);cursor:pointer}#wideChip:disabled{opacity:1;pointer-events:none}'
+    // on a phone the bottom of the screen is the steering and pedal buttons: the chip goes under the camera / menu buttons instead
+    + '@media (pointer:coarse){#wideChip{left:auto;transform:none;right:max(12px,env(safe-area-inset-right,0px));bottom:auto;top:calc(env(safe-area-inset-top,0px) + 58px);max-width:44vw;min-height:28px;padding:3px 10px;font-size:12px;border-radius:14px;white-space:normal;text-align:left}}';
   document.head.appendChild(st);
   const b = document.createElement('button'); b.id = 'wideChip'; b.hidden = true; document.body.appendChild(b);
   b.onclick = () => { if (!WIDE.run) wideResume(); };
   new MutationObserver(() => wideChip()).observe(document.getElementById('liveLoad'), {attributes: true, attributeFilter: ['hidden']});
   return b;
 })();
+const WIDE_TOUCH = window.matchMedia ? matchMedia('(pointer:coarse)') : {matches: false};
 function wideChip(){
   const el = wideChip_, rec = WIDE.rec, info = document.getElementById('wideInfo'); let txt = '', go = false;
   if (rec && WIDE.loaded){
@@ -5630,7 +5633,8 @@ function wideChip(){
     else if (miss){ go = WIDE.note !== 'quota' && WIDE.note !== 'banned';
       txt = WIDE.note === 'quota' ? '🗺 きょうは ここまで（' + (n - miss) + '/' + n + 'マス）つづきは あした' : '🗺 つづきから とる（' + (n - miss) + '/' + n + 'マス）'; }
   }
-  el.hidden = !txt || !$('#liveLoad').hidden; el.textContent = txt; el.classList.toggle('go', go); el.disabled = !go;
+  const small = WIDE_TOUCH.matches, nx = document.getElementById('osmNext');
+  el.hidden = !txt || !$('#liveLoad').hidden || (small && nx && !nx.hidden); el.textContent = small ? txt.replace('ちずを とりよせちゅう ', '').replace('サーバーが こんでいるので まっているよ', 'こんでいて まちちゅう') : txt; el.classList.toggle('go', go); el.disabled = !go;
   if (info){ info.textContent = '';
     if (txt){ info.textContent = txt.replace('🗺 ', '') + '　';
       if (WIDE.run || go){ const b = document.createElement('button'); b.className = 'linkish'; b.textContent = WIDE.run ? 'とめる' : 'つづきから とる';
@@ -5773,7 +5777,7 @@ function wideTick(dt){
   WIDE.ask = ask ? [t[0] + ask[0], t[1] + ask[1], ask[0], ask[1]] : null;
   const fetching = WIDE.need && WIDE.need.size, show = !!ask && !fetching && WIDE.note !== 'banned';
   if (el){ if (show){ const txt = wideDayLeft() <= 0 ? 'ちずは ここまで（つづきは あした とれるよ）' : 'この さきの ちずを とりに いく？'; if (el.textContent !== txt) el.textContent = txt; }
-    if (show !== !el.hidden) el.hidden = !show; }
+    if (show !== !el.hidden){ el.hidden = !show; wideChip(); } }
 }
 // "fetch the map beyond here": the square ahead and the two beside it
 function wideEdgeFetch(){
