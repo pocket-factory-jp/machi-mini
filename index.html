@@ -5708,7 +5708,7 @@ function wideBldIndex(D){
 // called whenever a town is put on the table (or taken off): which wide map is this, and what does it still lack?
 function wideAttach(D){
   const W = D && D.wide; WIDE.stale = false; WIDE.ok = null; WIDE.ask = null;
-  if (!W){ if (WIDE.rec){ wideStop(); WIDE.rec = null; wideChip(); } return; }
+  if (!W){ WIDE.ov = null; WIDE.walls = null; if (WIDE.rec){ wideStop(); WIDE.rec = null; wideChip(); } return; }
   if (WIDE.rec && WIDE.rec.id !== W.id) wideStop();
   WIDE.rec = W.rec;
   wideHaveLoad().then(() => { WIDE.stale = false; wideChip(); });
@@ -5757,19 +5757,20 @@ function wideTick(dt){
       if (!built){ hide(); wideRebuild(t); return; }
       // Coming to the side of what is built, with more map kept beyond it: turn the page that way, so the car's square becomes
       // the back row and the next stop is about 2R squares on (building around the car's own square would stop every square)
-      const B = OSM.data.bounds, m = 250; let sx = 0, sy = 0;
-      for (const [dx, dy, d] of [[-1, 0, car.x - B[0]], [1, 0, B[2] - car.x], [0, -1, car.z - B[1]], [0, 1, B[3] - car.z]]){
-        if (d >= m) continue; const o = wideTileAt(rec, car.x + dx*(d + 60), car.z + dy*(d + 60)); if (WIDE.have.has(wideKey(o[0], o[1]))){ sx += dx; sy += dy; } }
-      if (sx || sy){ let c = t; for (let r=W.R||1;r>0;r--) if (WIDE.have.has(wideKey(t[0] + sx*r, t[1] + sy*r))){ c = [t[0] + sx*r, t[1] + sy*r]; break; } hide(); wideRebuild(c); return; }
+      // Only on touching the side itself (where the glowing wall stands): a stop anywhere before it comes as a surprise.
+      const c = wideBoxXZ(rec, t[0], t[1]), m = Math.max(12, Math.abs(car.v || 0)*0.35), R = W.R || 1; let sx = 0, sy = 0;
+      for (const [dx, dy, d] of [[-1, 0, car.x - c[0]], [1, 0, c[2] - car.x], [0, -1, car.z - c[1]], [0, 1, c[3] - car.z]]){
+        if (d >= m) continue; const nk = wideKey(t[0] + dx, t[1] + dy); if (!W.keys.includes(nk) && WIDE.have.has(nk)){ sx += dx; sy += dy; } }
+      if (sx || sy){ let to = t;
+        // a square that arrived after the page was built lies inside the page: the same page again, now with it
+        if (Math.abs(t[0] + sx - W.ctr[0]) <= R && Math.abs(t[1] + sy - W.ctr[1]) <= R) to = W.ctr;
+        else for (let r=R;r>0;r--) if (WIDE.have.has(wideKey(t[0] + sx*r, t[1] + sy*r))){ to = [t[0] + sx*r, t[1] + sy*r]; break; }
+        hide(); wideRebuild(to); return; }
     }
   }
+  wideWallTick(dt);
   if ((WIDE.n++ % 6) !== 0) return;
-  if (WIDE.stale && !onFoot && performance.now() > WIDE.cool){ // fetched squares that are not on the table yet: joined only when the car is about to drive onto one (not each time one arrives)
-    let near = false, any = false;
-    const R = W.R || 1; for (let dy=-R;dy<=R;dy++) for (let dx=-R;dx<=R;dx++){ const k = wideKey(W.ctr[0] + dx, W.ctr[1] + dy); if (!WIDE.have.has(k) || W.keys.includes(k)) continue; any = true;
-      const c = wideBoxXZ(rec, W.ctr[0] + dx, W.ctr[1] + dy); if (Math.max(c[0] - car.x, car.x - c[2], c[1] - car.z, car.z - c[3]) < 60) near = true; }
-    if (!any) WIDE.stale = false; else if (near){ hide(); wideRebuild(W.ctr); return; }
-  }
+  if ((WIDE.n % 60) === 1) wideOvSync();
   // near a side with nothing kept beyond it: offer to fetch
   const c = wideBoxXZ(rec, t[0], t[1]), m = 80; let ask = null;
   for (const [dx, dy, d] of [[-1, 0, car.x - c[0]], [1, 0, c[2] - car.x], [0, -1, car.z - c[1]], [0, 1, c[3] - car.z]])
@@ -5831,6 +5832,84 @@ function widePageUI(){
     b.onclick = () => { if (+b.dataset.r === wideR()) return; store.set('wideR', +b.dataset.r); widePageUI();
       toast(+b.dataset.r === 2 ? 'いちどに 5km しほうを つくるよ（おもかったら 3km に もどしてね）' : 'いちどに 3km しほうを つくるよ', 3500);
       const W = OSM.on && OSM.data && OSM.data.wide; if (W && WIDE.rec && S.mode === 'drive'){ sheetClose(); const t = wideTileAt(WIDE.rec, car.x, car.z); wideRebuild(WIDE.have.has(wideKey(t[0], t[1])) ? t : W.ctr, 'まちを くみたてなおしているよ…'); } }; });
+}
+/* ---- the edge of what is built: a glowing wall (touching it turns the page), and the minimap shows it and everything fetched beyond it ---- */
+// the sides of the built squares that have no built square beyond: {x0,z0,x1,z1,nx,nz (pointing in), on (map kept beyond: touching it builds that side)}
+function wideWalls(){
+  const W = OSM.on && OSM.data && OSM.data.wide, rec = WIDE.rec; if (!W || !rec) return [];
+  const key = W.id + '|' + W.ctr + '|' + W.keys.length + '|' + WIDE.have.size; if (WIDE.walls && WIDE.wallsKey === key) return WIDE.walls;
+  const out = [], built = new Set(W.keys);
+  for (const k of W.keys){ const t = wideXY(k), b = wideBoxXZ(rec, t[0], t[1]);
+    for (const [dx, dy, x0, z0, x1, z1] of [[-1, 0, b[0], b[1], b[0], b[3]], [1, 0, b[2], b[1], b[2], b[3]], [0, -1, b[0], b[1], b[2], b[1]], [0, 1, b[0], b[3], b[2], b[3]]]){
+      const nk = wideKey(t[0] + dx, t[1] + dy); if (built.has(nk)) continue; out.push({x0, z0, x1, z1, nx: -dx, nz: -dy, on: WIDE.have.has(nk)}); } }
+  WIDE.walls = out; WIDE.wallsKey = key; return out;
+}
+let wideWallMat_ = null;
+function wideWallMat(){
+  if (wideWallMat_) return wideWallMat_;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 128; const g = cv.getContext('2d');
+  const gr = g.createLinearGradient(0, 128, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.55, 'rgba(255,255,255,0.7)'); gr.addColorStop(0.88, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  g.globalCompositeOperation = 'destination-out'; // thin gaps, so that it reads as rising light and not as a pane of glass
+  for (let i=0;i<14;i++){ const x = (i*37 % 128), w = 2 + (i*13 % 5); const q = g.createLinearGradient(0, 128, 0, 0); q.addColorStop(0, 'rgba(0,0,0,0)'); q.addColorStop(0.5, 'rgba(0,0,0,0.3)'); q.addColorStop(1, 'rgba(0,0,0,0.6)'); g.fillStyle = q; g.fillRect(x, 0, w, 128); }
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
+  wideWallMat_ = new THREE.MeshBasicMaterial({map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexColors: true, fog: false, opacity: 0.8});
+  return wideWallMat_;
+}
+function wideWallTick(dt){
+  if (!city || !city.group) return; const segs = wideWalls(), mat = wideWallMat();
+  WIDE.wallT = (WIDE.wallT || 0) + dt; mat.map.offset.x = WIDE.wallT*0.02; mat.opacity = 0.78 + 0.16*Math.sin(WIDE.wallT*2.2);
+  if (WIDE.wall && WIDE.wall.parent === city.group && WIDE.wallBuilt === WIDE.wallsKey) return;
+  if (WIDE.wall){ if (WIDE.wall.parent) WIDE.wall.parent.remove(WIDE.wall); WIDE.wall.geometry.dispose(); WIDE.wall = null; }
+  const pos = [], uv = [], col = [], idx = [], STEP = 40, H = 30;
+  for (const s of segs){ const L = Math.hypot(s.x1 - s.x0, s.z1 - s.z0), n = Math.max(1, Math.round(L/STEP)), c = lin(s.on ? '#12c4ff' : '#ff8418'), base = pos.length/3;
+    for (let i=0;i<=n;i++){ const x = lerp(s.x0, s.x1, i/n), z = lerp(s.z0, s.z1, i/n), y = groundHeight(x + s.nx*3, z + s.nz*3) - 1.5,
+        top = Math.max(y, groundHeight(x + s.nx*60, z + s.nz*60), groundHeight(x + s.nx*140, z + s.nz*140)) + H; // the ground eases down to the table at the rim: the wall must still stand above the town behind it
+      pos.push(x, y, z, x, top, z); uv.push(i*STEP/36, 0, i*STEP/36, 1); col.push(c[0], c[1], c[2], c[0], c[1], c[2]);
+      if (i < n){ const a = base + i*2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } } }
+  WIDE.wallBuilt = WIDE.wallsKey; if (!pos.length) return;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, mat); mesh.renderOrder = 5; mesh.frustumCulled = false; WIDE.wall = mesh; city.group.add(mesh);
+}
+// a small picture of every fetched square of this map (ground, green, water, rails, roads), painted a square at a time while playing
+function wideOvSync(){
+  const rec = WIDE.rec; if (!rec || !WIDE.loaded) return;
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const k of rec.want){ const t = wideXY(k), b = wideBoxXZ(rec, t[0], t[1]); x0 = Math.min(x0, b[0]); z0 = Math.min(z0, b[1]); x1 = Math.max(x1, b[2]); z1 = Math.max(z1, b[3]); }
+  if (x1 < x0) return; const sig = rec.id + '|' + [x0, z0, x1, z1].map(Math.round);
+  let O = WIDE.ov;
+  if (!O || O.sig !== sig){ const span = Math.max(x1 - x0, z1 - z0), s = Math.min(0.2, 2048/span), cv = document.createElement('canvas'); cv.width = Math.ceil((x1 - x0)*s); cv.height = Math.ceil((z1 - z0)*s);
+    O = WIDE.ov = {sig, id: rec.id, cv, g: cv.getContext('2d'), x0, z0, s, done: new Set(), busy: false}; }
+  if (O.busy) return;
+  let best = null, bd = 1e18; for (const k of rec.want){ if (O.done.has(k) || !WIDE.have.has(k)) continue; const t = wideXY(k), b = wideBoxXZ(rec, t[0], t[1]), d = Math.hypot((b[0] + b[2])/2 - car.x, (b[1] + b[3])/2 - car.z); if (d < bd){ bd = d; best = k; } }
+  if (!best) return; O.busy = true;
+  wideOvPaint(O, rec, best).catch(e => console.warn('wide overview', e)).then(() => { O.done.add(best); O.busy = false; if (WIDE.ov === O) setTimeout(wideOvSync, WIDE.busy ? 1500 : 220); });
+}
+async function wideOvPaint(O, rec, k){
+  const T = (await osmDB.tileGet([k]))[0]; if (!T || !T.osm) return; const raw = await wideUnpack(T.osm); if (WIDE.ov !== O) return;
+  const L = JSON.parse(new TextDecoder().decode(raw)), {kx, kz} = wideProj(rec), t = wideXY(k), b = wideBoxXZ(rec, t[0], t[1]), g = O.g, s = O.s;
+  const sx = kx/(111320*Math.cos(L.lat0*Math.PI/180)), ox = (L.lon0 - rec.lon0)*kx, oz = -(L.lat0 - rec.lat0)*kz;
+  const X = v => (v*sx + ox - O.x0)*s, Z = v => (v + oz - O.z0)*s;
+  const path = p => { g.beginPath(); for (let i=0;i<p.length;i+=2) i ? g.lineTo(X(p[i]), Z(p[i+1])) : g.moveTo(X(p[i]), Z(p[i+1])); };
+  g.save(); g.beginPath(); g.rect((b[0] - O.x0)*s, (b[1] - O.z0)*s, (b[2] - b[0])*s, (b[3] - b[1])*s); g.clip();
+  g.fillStyle = '#cfcac0'; g.fillRect((b[0] - O.x0)*s, (b[1] - O.z0)*s, (b[2] - b[0])*s + 1, (b[3] - b[1])*s + 1);
+  const ways = Object.values(L.ways || {}), fill = (w, c) => { g.fillStyle = c; path(w.p); g.closePath(); g.fill(); }, line = (w, c, wd) => { g.strokeStyle = c; g.lineWidth = Math.max(1, wd*s); g.lineCap = g.lineJoin = 'round'; path(w.p); g.stroke(); };
+  for (const w of ways) if (w.k === 'grass'){ const kind = w.lu === 'farm' ? 'paddy' : w.lu || (w.f ? 'forest' : 'grass'); fill(w, (LU_LOOK[kind] || LU_LOOK.grass).map); }
+  for (const w of ways) if (w.k === 'pave') fill(w, '#c2beb6');
+  for (const w of ways) if (w.k === 'water') fill(w, '#4a90b8');
+  for (const w of ways) if (w.k === 'river') line(w, '#4a90b8', w.w || 4);
+  for (const w of ways) if (w.k === 'rail') line(w, '#9b928a', (w.w || 3) + 2);
+  for (const w of ways) if (w.k === 'road' && !w.tu) line(w, '#4a4f57', (w.w || 5) + 1.5);
+  g.restore();
+}
+// on the minimap: the fetched squares beyond the built ones, and the wall as a line
+function wideMapDraw(c, s, k, zoom){
+  const W = OSM.data.wide, rec = WIDE.rec, O = WIDE.ov; if (!rec || rec.id !== W.id) return;
+  if (O && O.id === rec.id && O.done.size){
+    c.save(); c.beginPath(); const B = 1e6; c.rect(-B, -B, 2*B, 2*B);
+    for (const key of W.keys){ const t = wideXY(key), b = wideBoxXZ(rec, t[0], t[1]); c.rect((b[0] - car.x)*s, (b[1] - car.z)*s, (b[2] - b[0])*s, (b[3] - b[1])*s); }
+    c.clip('evenodd'); c.drawImage(O.cv, (O.x0 - car.x)*s, (O.z0 - car.z)*s, O.cv.width*s/O.s, O.cv.height*s/O.s); c.restore(); }
+  c.lineCap = 'round'; c.lineWidth = 3.4*k/zoom;
+  for (const w of wideWalls()){ c.strokeStyle = w.on ? '#35e0ff' : '#ff9436'; c.beginPath(); c.moveTo((w.x0 - car.x)*s, (w.z0 - car.z)*s); c.lineTo((w.x1 - car.x)*s, (w.z1 - car.z)*s); c.stroke(); }
 }
 function wideDropped(id, keys){ for (const k of keys) WIDE.have.delete(k); if (WIDE.rec && WIDE.rec.id === id){ if (WIDE.run){ widePort()({cmd: 'stop'}); WIDE.run = null; wideWake(false); } WIDE.rec = null; wideChip(); } }
 
@@ -7879,6 +7958,7 @@ function drawMap(){
   c.rotate(-Math.PI/2 - Math.atan2(Math.cos(car.h), Math.sin(car.h)));
   c.scale(zoom, zoom);
   c.drawImage(city.map, -(car.x - city.mox)*s, -(car.z - city.moz)*s);
+  if (OSM.on && OSM.data && OSM.data.wide) wideMapDraw(c, s, k, zoom);
   if (city.trains){ c.strokeStyle = '#2f6fe0'; c.lineCap = 'round'; c.lineWidth = Math.max(3.2*s, 4*k/zoom);
     for (const tr of city.trains) for (const cc of tr.cars){ const dx = (cc.x - car.x)*s, dz = (cc.z - car.z)*s; if (Math.abs(dx) > vis || Math.abs(dz) > vis) continue;
       const hx = Math.sin(cc.h)*9.5*s, hz = Math.cos(cc.h)*9.5*s; c.beginPath(); c.moveTo(dx - hx, dz - hz); c.lineTo(dx + hx, dz + hz); c.stroke(); } }
@@ -8162,6 +8242,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
