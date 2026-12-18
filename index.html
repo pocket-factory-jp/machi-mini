@@ -8122,7 +8122,8 @@ function updateCamera(dt){
 /* ---------------- minimap ---------------- */
 const mapCv = $('#map'), mapCtx = mapCv.getContext('2d');
 // small / medium / large: how far you can see (x the old view) and how big the circle is
-const MAPZ = [{n:'小', m:1.7, css:150}, {n:'中', m:3.2, css:210}, {n:'大', m:5.4, css:268}, {n:'特', m:8.5, css:330}];
+// the last one shows the whole map (on a wide map: every square fetched so far), north up, with the car where it is
+const MAPZ = [{n:'小', m:1.7, css:150}, {n:'中', m:3.2, css:210}, {n:'大', m:5.4, css:268}, {n:'特', m:8.5, css:330}, {n:'全', all:true, css:360}];
 let mapZ = clamp(+store.get('mapz2', 2), 0, MAPZ.length - 1);
 function mapSize(){
   const small = Math.min(innerWidth, innerHeight) < 520, css = Math.round(Math.min(MAPZ[mapZ].css*(small ? 0.82 : 1), Math.min(innerWidth, innerHeight)*0.5));
@@ -8130,10 +8131,23 @@ function mapSize(){
   const px = Math.round(css*Math.min(2, devicePixelRatio || 1)); if (mapCv.width !== px){ mapCv.width = mapCv.height = px; }
   $('#mapz').textContent = MAPZ[mapZ].n;
 }
-function mapCycle(){ mapZ = (mapZ + 1) % MAPZ.length; store.set('mapz2', mapZ); mapSize(); if (city) drawMap(); toast('ちず：' + ['ちかく','ふつう','ひろく','もっと ひろく'][mapZ], 900); }
+function mapCycle(){ mapZ = (mapZ + 1) % MAPZ.length; store.set('mapz2', mapZ); mapSize(); if (city) drawMap(); toast('ちず：' + ['ちかく','ふつう','ひろく','もっと ひろく', OSM.on && OSM.data && OSM.data.wide ? 'ぜんぶ（とりよせた ちず ぜんぶ）' : 'ぜんぶ'][mapZ], 1200); }
 $('#mapwrap').addEventListener('click', mapCycle);
 $('#mapwrap').addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space'){ e.preventDefault(); e.stopPropagation(); mapCycle(); } });
 mapSize(); addEventListener('resize', mapSize);
+// the whole map in metres [x0, z0, x1, z1]: the built town, and on a wide map every square fetched so far
+function mapExtent(){
+  let x0 = LY.BX0, z0 = LY.BZ0, x1 = LY.BX1, z1 = LY.BZ1;
+  const W = OSM.on && OSM.data && OSM.data.wide, rec = WIDE.rec;
+  if (W && rec && rec.id === W.id){ const key = rec.id + '|' + rec.want.length + '|' + WIDE.have.size;
+    if (WIDE.extKey !== key){ let e = null;
+      for (const k of rec.want){ if (!WIDE.have.has(k)) continue; const t = wideXY(k), b = wideBoxXZ(rec, t[0], t[1]);
+        e = e ? [Math.min(e[0], b[0]), Math.min(e[1], b[1]), Math.max(e[2], b[2]), Math.max(e[3], b[3])] : b; }
+      WIDE.ext = e; WIDE.extKey = key; }
+    const e = WIDE.ext; if (e){ x0 = Math.min(x0, e[0]); z0 = Math.min(z0, e[1]); x1 = Math.max(x1, e[2]); z1 = Math.max(z1, e[3]); } }
+  // keep the car (an aeroplane may fly off the map) on the picture too
+  return [Math.min(x0, car.x), Math.min(z0, car.z), Math.max(x1, car.x), Math.max(z1, car.z)];
+}
 // compass bar: which way the screen faces (north = -z, east = +x), scrolls like a game heading tape
 const COMPASS = {el: $('#compass'), cv: $('#compass canvas'), deg: 1e9, w: 0, t: 0};
 COMPASS.ctx = COMPASS.cv.getContext('2d');
@@ -8174,25 +8188,32 @@ function compassTick(dt){
 addEventListener('resize', () => { COMPASS.t = 0; });
 
 function drawMap(){
-  const W = mapCv.width, c = mapCtx, s = city.mapScale, k = W/264, zoom = 1.6*k/(MAPZ[mapZ].m*(car.fly ? 1 + clamp((car.alt || 0)/70, 0, 1.3) : 1)), vis = W/2/zoom*1.45;
+  const all = MAPZ[mapZ].all, W = mapCv.width, c = mapCtx, s = city.mapScale, k = W/264; let zoom, vis, ex = null;
+  if (all){ ex = mapExtent(); const half = Math.hypot(ex[2] - ex[0], ex[3] - ex[1])/2*s; zoom = (W/2 - 6*k)/Math.max(half, 1); vis = 1e9; }
+  else { zoom = 1.6*k/(MAPZ[mapZ].m*(car.fly ? 1 + clamp((car.alt || 0)/70, 0, 1.3) : 1)); vis = W/2/zoom*1.45; }
+  const km = all ? k*0.55 : k; // marks on the whole map are smaller, or they would hide the town
   c.save(); c.fillStyle = '#5a4636'; c.fillRect(0,0,W,W);
   c.translate(W/2, W/2);
-  c.rotate(-Math.PI/2 - Math.atan2(Math.cos(car.h), Math.sin(car.h)));
-  c.scale(zoom, zoom);
+  if (all){ c.scale(zoom, zoom); c.translate((car.x - (ex[0] + ex[2])/2)*s, (car.z - (ex[1] + ex[3])/2)*s); }
+  else { c.rotate(-Math.PI/2 - Math.atan2(Math.cos(car.h), Math.sin(car.h))); c.scale(zoom, zoom); }
   c.drawImage(city.map, -(car.x - city.mox)*s, -(car.z - city.moz)*s);
-  if (OSM.on && OSM.data && OSM.data.wide) wideMapDraw(c, s, k, zoom);
-  if (city.trains){ c.strokeStyle = '#2f6fe0'; c.lineCap = 'round'; c.lineWidth = Math.max(3.2*s, 4*k/zoom);
+  if (OSM.on && OSM.data && OSM.data.wide) wideMapDraw(c, s, km, zoom);
+  if (city.trains){ c.strokeStyle = '#2f6fe0'; c.lineCap = 'round'; c.lineWidth = Math.max(3.2*s, 4*km/zoom);
     for (const tr of city.trains) for (const cc of tr.cars){ const dx = (cc.x - car.x)*s, dz = (cc.z - car.z)*s; if (Math.abs(dx) > vis || Math.abs(dz) > vis) continue;
       const hx = Math.sin(cc.h)*9.5*s, hz = Math.cos(cc.h)*9.5*s; c.beginPath(); c.moveTo(dx - hx, dz - hz); c.lineTo(dx + hx, dz + hz); c.stroke(); } }
-  c.fillStyle = '#ffffff'; const ds = 7*k/zoom;
+  c.fillStyle = '#ffffff'; const ds = 7*km/zoom;
   for (const n of npcs) if (n.alive){ const dx = (n.x - car.x)*s, dz = (n.z - car.z)*s; if (Math.abs(dx) < vis && Math.abs(dz) < vis) c.fillRect(dx-ds/2, dz-ds/2, ds, ds); }
-  c.fillStyle = '#ffd23a'; c.strokeStyle = '#7a4a00'; c.lineWidth = 2.4*k/zoom;
+  c.fillStyle = '#ffd23a'; c.strokeStyle = '#7a4a00'; c.lineWidth = 2.4*km/zoom;
   const R = (W/2 - 12*k)/zoom;
-  for (const st of LOOT.stars) if (st.alive){ let dx = (st.x - car.x)*s, dz = (st.z - car.z)*s; const l = Math.hypot(dx, dz); if (l > R){ dx *= R/l; dz *= R/l; } c.beginPath(); c.arc(dx, dz, 7.2*k/zoom, 0, 7); c.fill(); c.stroke(); }
-  walkMap(c, s, k, zoom, vis, R);
+  for (const st of LOOT.stars) if (st.alive){ let dx = (st.x - car.x)*s, dz = (st.z - car.z)*s; const l = Math.hypot(dx, dz); if (l > R){ dx *= R/l; dz *= R/l; } c.beginPath(); c.arc(dx, dz, 7.2*km/zoom, 0, 7); c.fill(); c.stroke(); }
+  walkMap(c, s, km, zoom, vis, R);
   c.restore();
+  // the car: in the middle pointing up, or (whole map) where it is, pointing the way it goes
+  c.save(); c.translate(W/2, W/2);
+  if (all){ c.translate(zoom*(car.x - (ex[0] + ex[2])/2)*s, zoom*(car.z - (ex[1] + ex[3])/2)*s); c.rotate(Math.PI - car.h); c.scale(0.85, 0.85); }
   c.fillStyle = '#ffc62e'; c.strokeStyle = '#1b1b1b'; c.lineWidth = 3*k;
-  c.beginPath(); c.moveTo(W/2, W/2-14*k); c.lineTo(W/2+10*k, W/2+11*k); c.lineTo(W/2, W/2+5*k); c.lineTo(W/2-10*k, W/2+11*k); c.closePath(); c.stroke(); c.fill();
+  c.beginPath(); c.moveTo(0, -14*k); c.lineTo(10*k, 11*k); c.lineTo(0, 5*k); c.lineTo(-10*k, 11*k); c.closePath(); c.stroke(); c.fill();
+  c.restore();
 }
 
 /* ---------------- まちで かくれんぼ: animal friends hide in every town (some behind walls and trees, some inside buildings) ----------------
