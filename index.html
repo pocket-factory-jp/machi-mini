@@ -328,7 +328,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li>「おりる」で くるまから おりて あるけるよ。じんじゃ・おてら・おみせ・こうえんにも いってみよう。</li>
           <li>ひかる ドアの まえで「はいる」を おすと、たてものの なかに はいれるよ。</li>
           <li><b>かくれんぼ</b>：まちの どこかに どうぶつの なかまが かくれているよ。おりて あるいて さがそう。メーターが あかく なるほど ちかいよ（たてものの なかに いる こも いるよ）。</li>
-          <li>「ひこうき」を えらぶと そらを とべるよ。</li>
+          <li>「ひこうき」「ジェットき」「ヘリコプター」などを えらぶと そらを とべるよ。</li>
         </ul>
         <h3 class="touchonly">スマホ・タブレット</h3>
         <p class="touchonly keys2">左の ◀ ▶ で ハンドル、右の アクセル と ブレーキ で はしるよ。オートアクセルに すると、ハンドルだけで あそべるよ。ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！</p>
@@ -2869,48 +2869,156 @@ const PLAY = {group:null, toys:[], tgrid:new Map(), moving:new Set(), meshes:{},
 const _pQ = new THREE.Quaternion(), _pQ2 = new THREE.Quaternion(), _pA = new THREE.Vector3(), _pYv = new THREE.Vector3(0, 1, 0), _pM = new THREE.Matrix4(), _pS = new THREE.Vector3(1, 1, 1), _pP = new THREE.Vector3(), _pC = new THREE.Color();
 const PLAY_HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 
-/* ---- the plane (one of the cars: it drives on the ground, and lifts off when it goes fast) ---- */
-const PLANE_SPEC = { id:'plane', plane:true, name:'ひこうき', desc:'スピードを だすと そらを とべる！', max:44, acc:19, turn:2.2, L:5.2, W:1.7,
+/* ---- the planes (they are cars: they drive on the ground, and lift off when they go fast; the helicopter goes straight up) ---- */
+const PLANE_SPEC = { id:'plane', plane:true, kind:'prop', name:'ひこうき', desc:'スピードを だすと そらを とべる！', max:44, acc:19, turn:2.2, L:5.2, W:1.7, span:6.4,
   colors:['#e8453c','#2f6fd6','#ffd23a','#2fa86b','#f2f2f2','#a172e4'], wheel:{r:0.3, w:0.18, f:0.9, b:-1.9} };
+const PLANE_MORE = [
+  { id:'biplane', plane:true, kind:'bi', name:'ふくようき', desc:'つばさが 2まい。ゆっくりでも すぐ とべる', max:34, acc:17, turn:2.5, L:4.6, W:1.6, span:5.6, lift:0.45,
+    colors:['#d8352a','#f2c230','#3a7bd5','#2f9a5a','#f4efe2'], wheel:{r:0.32, w:0.16, f:0.75, b:-1.7},
+    snd:{t1:'square', t2:'sawtooth', base:38, span:90, gears:1, cut:[420,1500], drive:1.2, am:0.45, amMul:0.7, vol:0.05} },
+  { id:'jet', plane:true, kind:'jet', name:'ジェットき', desc:'いちばん はやい！ ひこうきぐもを ひいて とぶ', max:62, acc:24, turn:2.0, L:7, W:1.6, span:5.2, lift:0.6,
+    colors:['#8d99a6','#2a3f63','#e8453c','#f2f2f2','#2b2d31'], wheel:{r:0.26, w:0.16, f:2.1, b:-0.6},
+    snd:{t1:'sawtooth', t2:'sawtooth', base:120, span:420, gears:1, cut:[900,4200], drive:0.6, am:0.08, amMul:0.3, vol:0.04} },
+  { id:'airliner', plane:true, kind:'liner', name:'りょかくき', desc:'おおきな ジャンボ。ゆったり そらの たび', max:50, acc:12, turn:1.5, L:12, W:2.4, span:11.6, lift:0.6,
+    colors:['#2f6fd6','#e8453c','#2fa86b','#f2a33a','#a172e4'], wheel:{r:0.38, w:0.2, f:4.2, b:-0.4},
+    snd:{t1:'sawtooth', t2:'triangle', base:90, span:260, gears:1, cut:[700,3000], drive:0.6, am:0.05, amMul:0.25, vol:0.045} },
+  { id:'seaplane', plane:true, sea:true, kind:'sea', name:'すいじょうき', desc:'うみや かわでも スイスイ はしって とべる', max:40, acc:18, turn:2.3, L:5.4, W:1.8, span:7,
+    colors:['#f2c230','#e8453c','#2fa8a0','#f2f2f2','#3a7bd5'], wheel:{r:0.3, w:0.18, f:0.9, b:-1.6},
+    snd:{t1:'sawtooth', t2:'square', base:50, span:110, gears:1, cut:[520,1800], drive:1.2, am:0.3, amMul:0.55, vol:0.05} },
+  { id:'heli', plane:true, heli:true, kind:'heli', name:'ヘリコプター', desc:'まっすぐ うえに とびあがる。そらで とまれる', max:30, acc:14, turn:2.4, L:6, W:1.7, span:6,
+    colors:['#e8453c','#2f6fd6','#f2c230','#2f9a5a','#f2f2f2','#2b2d31'], wheel:{r:0.2, w:0.1, f:0.6, b:-0.6},
+    snd:{t1:'square', t2:'triangle', base:30, span:40, gears:1, cut:[300,900], drive:1.4, am:0.85, amMul:0.25, vol:0.06} }
+];
 function buildPlane(spec, color){
   const root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Group();
   root.add(tilt); tilt.add(body); root.rotation.order = 'YXZ';
+  const kind = spec.kind || 'prop';
   const paint = new THREE.MeshPhysicalMaterial({color, metalness:0.35, roughness:0.35, clearcoat:1, clearcoatRoughness:0.1});
   const white = new THREE.MeshStandardMaterial({color:'#f4f4f0', roughness:0.45});
+  const grey = new THREE.MeshStandardMaterial({color:'#9aa3ad', roughness:0.5, metalness:0.3});
   const tail = new THREE.MeshStandardMaterial({color:'#7a0d0d', emissive:'#ff2a1a', emissiveIntensity:0.5, roughness:0.3});
   const green = new THREE.MeshStandardMaterial({color:'#0d5a1a', emissive:'#2aff5a', emissiveIntensity:0.8});
-  const M = (g, m, x, y, z) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; body.add(o); return o; };
-  const fus = new THREE.CylinderGeometry(0.55, 0.3, 4.4, 16); fus.rotateX(Math.PI/2); M(fus, paint, 0, 1.15, 0.1);
-  const nose = M(new THREE.SphereGeometry(0.55, 16, 10), paint, 0, 1.15, 2.3); nose.scale.set(1, 1, 0.55);
-  M(new THREE.SphereGeometry(0.16, 10, 8), white, 0, 1.15, 2.62);
-  const cab = M(new THREE.SphereGeometry(0.42, 14, 10), sharedCarMats.glass, 0, 1.6, 0.55); cab.scale.set(0.85, 0.7, 1.5);
-  M(new THREE.BoxGeometry(6.4, 0.12, 1.25), white, 0, 1.0, 0.45);
-  for (const s of [-1, 1]) M(new THREE.BoxGeometry(0.7, 0.14, 1.27), paint, s*2.9, 1.0, 0.45);
-  M(new THREE.BoxGeometry(2.5, 0.1, 0.75), white, 0, 1.3, -1.85);
-  M(new THREE.BoxGeometry(0.1, 1.05, 0.85), paint, 0, 1.8, -1.9).rotation.x = -0.25;
-  M(new THREE.BoxGeometry(0.2, 0.2, 0.06), tail, -3.25, 1.0, 0.45); M(new THREE.BoxGeometry(0.2, 0.2, 0.06), green, 3.25, 1.0, 0.45);
-  const prop = new THREE.Group(); prop.position.set(0, 1.15, 2.72); body.add(prop);
-  { const b = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.0, 0.05), sharedCarMats.dark); b.rotation.y = 0.25; prop.add(b); }
-  // wheels: two under the wings and a little one at the tail
-  const wheels = [], steerers = [];
-  for (const [x, z, r] of [[-0.85, 0.9, 0.3], [0.85, 0.9, 0.3], [0, -1.9, 0.16]]){
+  const M = (g, m, x, y, z, p) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; (p || body).add(o); return o; };
+  const tube = (r0, r1, len, seg, m, x, y, z) => { const g = new THREE.CylinderGeometry(r0, r1, len, seg); g.rotateX(Math.PI/2); return M(g, m, x, y, z); };
+  // a flat swept wing, as seen from above: points are (x out, z forward), mirrored left/right
+  const wing = (pts, th, m, y) => { for (const s of [-1, 1]){ const sh = new THREE.Shape(); pts.forEach(([x, z], i) => i ? sh.lineTo(x*s, z) : sh.moveTo(x*s, z));
+    const g = new THREE.ExtrudeGeometry(sh, {depth:th, bevelEnabled:false}); g.rotateX(Math.PI/2); g.translate(0, th/2, 0); M(g, m, 0, y, 0); } };
+  const fin = (pts, th, m, z) => { const sh = new THREE.Shape(); pts.forEach(([zz, y], i) => i ? sh.lineTo(zz, y) : sh.moveTo(zz, y));
+    const g = new THREE.ExtrudeGeometry(sh, {depth:th, bevelEnabled:false}); g.rotateY(-Math.PI/2); g.translate(th/2, 0, 0); return M(g, m, 0, 0, z || 0); };
+  const lights = half => { M(new THREE.BoxGeometry(0.2, 0.2, 0.06), tail, -half.x, half.y, half.z); M(new THREE.BoxGeometry(0.2, 0.2, 0.06), green, half.x, half.y, half.z); };
+  let prop = null, rotor = null, rotorT = null, glow = null;
+  const propeller = (x, y, z, len) => { const p = new THREE.Group(); p.position.set(x, y, z); body.add(p);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.16, len, 0.05), sharedCarMats.dark); b.rotation.y = 0.25; p.add(b); return p; };
+  // landing gear: [x, z, r]; the wheels at the back (z<0) steer for tail-draggers, the front one for nose-wheel planes
+  const wheels = [], steerers = [], noseSteer = kind === 'jet' || kind === 'liner';
+  const gear = (list, strutTop) => { for (const [x, z, r] of list){
     const pivot = new THREE.Group(); pivot.position.set(x, r, z); tilt.add(pivot);
     const spin = new THREE.Group(); pivot.add(spin);
     const tg = new THREE.CylinderGeometry(r, r, 0.16, 16); tg.rotateZ(Math.PI/2); const t = new THREE.Mesh(tg, sharedCarMats.tire); t.castShadow = true; spin.add(t);
     const rg = new THREE.CylinderGeometry(r*0.55, r*0.55, 0.18, 8); rg.rotateZ(Math.PI/2); spin.add(new THREE.Mesh(rg, white));
-    const st = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9 - r, 0.1), white); st.position.set(x, r + (0.9 - r)/2, z); tilt.add(st);
-    wheels.push(spin); if (z < 0) steerers.push(pivot);
+    const st = new THREE.Mesh(new THREE.BoxGeometry(0.07, strutTop - r, 0.1), white); st.position.set(x, r + (strutTop - r)/2, z); tilt.add(st);
+    wheels.push(spin); if (noseSteer ? z > 0 : z < 0) steerers.push(pivot); } };
+  if (kind === 'prop'){
+    tube(0.55, 0.3, 4.4, 16, paint, 0, 1.15, 0.1);
+    const nose = M(new THREE.SphereGeometry(0.55, 16, 10), paint, 0, 1.15, 2.3); nose.scale.set(1, 1, 0.55);
+    M(new THREE.SphereGeometry(0.16, 10, 8), white, 0, 1.15, 2.62);
+    const cab = M(new THREE.SphereGeometry(0.42, 14, 10), sharedCarMats.glass, 0, 1.6, 0.55); cab.scale.set(0.85, 0.7, 1.5);
+    M(new THREE.BoxGeometry(6.4, 0.12, 1.25), white, 0, 1.0, 0.45);
+    for (const s of [-1, 1]) M(new THREE.BoxGeometry(0.7, 0.14, 1.27), paint, s*2.9, 1.0, 0.45);
+    M(new THREE.BoxGeometry(2.5, 0.1, 0.75), white, 0, 1.3, -1.85);
+    M(new THREE.BoxGeometry(0.1, 1.05, 0.85), paint, 0, 1.8, -1.9).rotation.x = -0.25;
+    lights({x:3.25, y:1.0, z:0.45});
+    prop = propeller(0, 1.15, 2.72, 2.0);
+    gear([[-0.85, 0.9, 0.3], [0.85, 0.9, 0.3], [0, -1.9, 0.16]], 0.9);
+  } else if (kind === 'bi'){
+    // an old two-winged plane: fat round nose, open seat, struts between the wings
+    tube(0.5, 0.26, 3.8, 14, paint, 0, 1.2, -0.2);
+    tube(0.56, 0.5, 0.5, 14, grey, 0, 1.2, 1.85);
+    M(new THREE.SphereGeometry(0.15, 10, 8), white, 0, 1.2, 2.18);
+    const seat = M(new THREE.TorusGeometry(0.3, 0.06, 6, 14), sharedCarMats.dark, 0, 1.66, 0.05); seat.rotation.x = Math.PI/2;
+    const scr = M(new THREE.BoxGeometry(0.5, 0.26, 0.04), sharedCarMats.glass, 0, 1.82, 0.42); scr.rotation.x = -0.4;
+    M(new THREE.BoxGeometry(5.6, 0.1, 1.1), white, 0, 0.82, 0.65);
+    M(new THREE.BoxGeometry(5.6, 0.1, 1.1), white, 0, 2.08, 0.8);
+    for (const s of [-1, 1]){ for (const dz of [0.25, 1.05]) M(new THREE.BoxGeometry(0.06, 1.2, 0.06), paint, s*2.1, 1.45, dz + 0.05);
+      M(new THREE.BoxGeometry(0.05, 0.8, 0.05), grey, s*0.35, 1.7, 0.9); M(new THREE.BoxGeometry(0.7, 0.12, 1.12), paint, s*2.45, 2.08, 0.8); }
+    M(new THREE.BoxGeometry(2.0, 0.08, 0.7), white, 0, 1.25, -1.85);
+    fin([[-1.6, 1.2], [-2.2, 1.2], [-2.15, 2.05], [-1.85, 2.05]], 0.08, paint);
+    lights({x:2.85, y:2.08, z:0.8});
+    prop = propeller(0, 1.2, 2.24, 1.9);
+    gear([[-0.7, 0.75, 0.32], [0.7, 0.75, 0.32], [0, -1.7, 0.14]], 1.0);
+  } else if (kind === 'jet'){
+    // a pointy fighter-like jet with swept wings, two tail fins and a glowing exhaust
+    tube(0.42, 0.5, 4.6, 14, paint, 0, 1.15, -0.4);
+    const nose = new THREE.ConeGeometry(0.42, 2.0, 14); nose.rotateX(Math.PI/2); M(nose, paint, 0, 1.15, 2.85);
+    const cab = M(new THREE.SphereGeometry(0.36, 14, 10), sharedCarMats.glass, 0, 1.52, 1.25); cab.scale.set(0.9, 0.75, 2.1);
+    wing([[0.3, 1.1], [2.6, -1.2], [2.6, -1.75], [0.3, -1.6]], 0.1, paint, 1.0);
+    wing([[0.3, -1.9], [1.35, -2.75], [1.35, -3.05], [0.3, -2.9]], 0.08, paint, 1.15);
+    for (const s of [-1, 1]){ const f = fin([[-1.6, 1.35], [-2.8, 1.35], [-3.0, 2.55], [-2.55, 2.55]], 0.08, paint); f.position.x = s*0.32; f.rotation.z = s*0.25; }
+    tube(0.4, 0.4, 0.3, 14, grey, 0, 1.15, -2.8);
+    glow = M(new THREE.CircleGeometry(0.33, 14), new THREE.MeshBasicMaterial({color:'#ffb04a', transparent:true, opacity:0.9}), 0, 1.15, -2.96); glow.rotation.y = Math.PI;
+    lights({x:2.6, y:1.05, z:-1.45});
+    gear([[-0.75, -0.6, 0.26], [0.75, -0.6, 0.26], [0, 2.1, 0.22]], 0.85);
+  } else if (kind === 'liner'){
+    // a big passenger plane: white body with a coloured tail and stripe, windows, two engines under the wings
+    tube(0.95, 0.95, 8.4, 18, white, 0, 2.1, 0.4);
+    const nose = M(new THREE.SphereGeometry(0.95, 18, 12), white, 0, 2.1, 4.6); nose.scale.set(1, 1, 1.3);
+    const tc = new THREE.CylinderGeometry(0.95, 0.25, 3.2, 18); tc.rotateX(-Math.PI/2); tc.translate(0, 0.4, 0); M(tc, white, 0, 2.1, -5.4);
+    for (const s of [-1, 1]){ M(new THREE.BoxGeometry(0.04, 0.22, 7.4), paint, s*0.94, 1.9, 0.6); M(new THREE.BoxGeometry(0.04, 0.16, 7.2), sharedCarMats.glass, s*0.93, 2.35, 0.7); }
+    const cock = M(new THREE.BoxGeometry(1.0, 0.24, 0.6), sharedCarMats.glass, 0, 2.55, 5.05); cock.rotation.x = 0.55;
+    wing([[0.6, 1.6], [5.8, -1.5], [5.8, -2.2], [0.6, -1.4]], 0.16, white, 1.55);
+    wing([[0.2, -5.0], [2.4, -6.3], [2.4, -6.75], [0.2, -6.3]], 0.1, white, 2.5);
+    fin([[-4.6, 2.6], [-6.4, 2.6], [-7.1, 5.1], [-6.3, 5.1]], 0.14, paint);
+    for (const s of [-1, 1]){ tube(0.42, 0.36, 1.7, 14, grey, s*2.4, 1.0, 1.1); M(new THREE.CircleGeometry(0.36, 14), sharedCarMats.dark, s*2.4, 1.0, 1.96);
+      M(new THREE.BoxGeometry(0.12, 0.5, 0.9), white, s*2.4, 1.35, 0.9); M(new THREE.BoxGeometry(0.4, 0.1, 0.5), paint, s*5.6, 1.63, -1.6); }
+    lights({x:5.85, y:1.63, z:-1.6});
+    gear([[-1.0, -0.4, 0.38], [1.0, -0.4, 0.38], [-1.0, -0.95, 0.38], [1.0, -0.95, 0.38], [0, 4.2, 0.3]], 1.4);
+  } else if (kind === 'sea'){
+    // high wing on top, two big floats instead of wheels
+    tube(0.55, 0.3, 4.4, 16, paint, 0, 1.45, 0.1);
+    const nose = M(new THREE.SphereGeometry(0.55, 16, 10), paint, 0, 1.45, 2.3); nose.scale.set(1, 1, 0.55);
+    M(new THREE.SphereGeometry(0.16, 10, 8), white, 0, 1.45, 2.62);
+    const cab = M(new THREE.BoxGeometry(0.95, 0.55, 1.2), sharedCarMats.glass, 0, 1.85, 0.75); cab.rotation.x = 0.05;
+    M(new THREE.BoxGeometry(7.0, 0.12, 1.25), white, 0, 2.18, 0.65);
+    for (const s of [-1, 1]){ M(new THREE.BoxGeometry(0.8, 0.14, 1.27), paint, s*3.1, 2.18, 0.65);
+      const br = M(new THREE.BoxGeometry(0.06, 1.3, 0.08), grey, s*1.2, 1.55, 0.7); br.rotation.z = s*0.75;
+      const fl = new THREE.CapsuleGeometry(0.24, 3.4, 4, 10); fl.rotateX(Math.PI/2); M(fl, white, s*0.95, 0.26, 0.2);
+      M(new THREE.BoxGeometry(0.5, 0.06, 3.0), paint, s*0.95, 0.5, 0.2);
+      for (const dz of [-0.6, 1.0]) M(new THREE.BoxGeometry(0.06, 0.7, 0.08), grey, s*0.62, 0.82, dz).rotation.z = s*0.5; }
+    M(new THREE.BoxGeometry(2.5, 0.1, 0.75), white, 0, 1.6, -1.85);
+    M(new THREE.BoxGeometry(0.1, 1.05, 0.85), paint, 0, 2.1, -1.9).rotation.x = -0.25;
+    lights({x:3.55, y:2.18, z:0.65});
+    prop = propeller(0, 1.45, 2.72, 2.0);
+    for (const z of [0.9, -1.6]) for (const s of [-1, 1]){ const pv = new THREE.Group(); pv.position.set(s*0.95, 0.3, z); tilt.add(pv); const sp = new THREE.Group(); pv.add(sp); wheels.push(sp); if (z < 0) steerers.push(pv); }
+  } else if (kind === 'heli'){
+    // round cabin with a big glass front, a long tail, skids, and spinning rotors
+    const cabin = M(new THREE.SphereGeometry(1.0, 18, 12), paint, 0, 1.35, 0.6); cabin.scale.set(0.85, 0.85, 1.2);
+    const gl = M(new THREE.SphereGeometry(0.9, 16, 10, 0, Math.PI*2, 0, Math.PI*0.5), sharedCarMats.glass, 0, 1.35, 1.0); gl.rotation.x = Math.PI/2; gl.scale.set(0.9, 0.75, 0.9);
+    tube(0.3, 0.13, 3.6, 10, paint, 0, 1.55, -2.1);
+    fin([[-3.4, 1.5], [-4.0, 1.5], [-4.2, 2.5], [-3.85, 2.5]], 0.08, paint);
+    M(new THREE.BoxGeometry(1.3, 0.07, 0.4), paint, 0, 1.6, -3.4);
+    M(new THREE.BoxGeometry(0.5, 0.3, 0.9), grey, 0, 2.25, 0.3);
+    M(new THREE.CylinderGeometry(0.07, 0.07, 0.35, 8), grey, 0, 2.5, 0.3);
+    rotor = new THREE.Group(); rotor.position.set(0, 2.7, 0.3); body.add(rotor);
+    for (const a of [0, Math.PI/2]){ const b = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.04, 0.26), sharedCarMats.dark); b.rotation.y = a; b.castShadow = true; rotor.add(b); }
+    rotorT = new THREE.Group(); rotorT.position.set(0.12, 1.95, -4.0); body.add(rotorT);
+    for (const a of [0, Math.PI/2]){ const b = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.9, 0.1), sharedCarMats.dark); b.rotation.x = a; rotorT.add(b); }
+    for (const s of [-1, 1]){ const sk = new THREE.CapsuleGeometry(0.05, 2.6, 3, 6); sk.rotateX(Math.PI/2); M(sk, grey, s*0.7, 0.06, 0.5, tilt);
+      for (const dz of [-0.2, 1.2]){ const st = M(new THREE.BoxGeometry(0.05, 0.6, 0.05), grey, s*0.55, 0.35, dz, tilt); st.rotation.z = s*0.4; } }
+    lights({x:0.82, y:1.25, z:0.6});
+    for (const z of [0.6, -0.6]) for (const s of [-1, 1]){ const pv = new THREE.Group(); pv.position.set(s*0.7, 0.2, z); tilt.add(pv); const sp = new THREE.Group(); pv.add(sp); wheels.push(sp); }
   }
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 5.6), new THREE.MeshBasicMaterial({map:TEX.blob, transparent:true, depthWrite:false, fog:true}));
+  const span = spec.span || 6.4, blob = new THREE.Mesh(new THREE.PlaneGeometry(span + 0.4, spec.L*1.1), new THREE.MeshBasicMaterial({map:TEX.blob, transparent:true, depthWrite:false, fog:true}));
   blob.rotation.x = -Math.PI/2; blob.renderOrder = 1;
-  return {root, tilt, body, wheels, steerers, tail, siren:null, blob, paint, spec, prop};
+  return {root, tilt, body, wheels, steerers, tail, siren:null, blob, paint, spec, prop, rotor, rotorT, glow};
 }
 function planeStep(dt, input){
-  const sp = CARS[S.carIdx];
+  const sp = CARS[S.carIdx], o = carObj;
+  if (sp.heli) return heliStep(dt, input, sp, o);
+  if (o.glow){ const k = clamp(0.35 + input.gas*0.65 + (car.fly ? 0.2 : 0), 0, 1); o.glow.material.opacity = 0.35 + 0.6*k; o.glow.scale.setScalar(0.7 + 0.45*k); }
   if (!car.fly){
     const r = step(dt, input);
-    if (carObj.prop) carObj.prop.rotation.z += dt*(6 + 40*input.gas + Math.abs(car.v));
-    if (input.gas > 0 && input.brake === 0 && car.v > sp.max*0.55 && !car.air){
+    if (o.prop) o.prop.rotation.z += dt*(6 + 40*input.gas + Math.abs(car.v));
+    if (input.gas > 0 && input.brake === 0 && car.v > sp.max*(sp.lift || 0.55) && !car.air){
       car.fly = true; car.vy = 4; car.alt = 0;
       toast('✈ とびあがったよ！ アクセルで のぼる・ブレーキで おりる', 2600); tone(330, 'triangle', 0.06, 0.4, 660);
     }
@@ -2944,10 +3052,47 @@ function planeStep(dt, input){
   car.susp += (0 - car.susp)*Math.min(1, dt*5); car.suspV = 0;
   if (carObj.prop) carObj.prop.rotation.z += dt*(55 + car.v);
   // white trails from the wing tips when going fast
-  if (car.fly && car.v > sp.max*0.95 && Math.random() < dt*30){ const rx = Math.cos(car.h), rz = -Math.sin(car.h);
-    for (const s of [-1, 1]) burst(car.x + rx*3.2*s - fx*0.5, car.y + 1, car.z + rz*3.2*s - fz*0.5, 1, ['#ffffff','#eef4ff'], {speed:0.1, up:0.05, size:0.16, grav:0, life:0.7, jit:0.1, jitY:0.05, floor:-1e9}); }
+  if (car.fly && car.v > sp.max*0.95 && Math.random() < dt*30){ const rx = Math.cos(car.h), rz = -Math.sin(car.h), hw = (sp.span || 6.4)/2;
+    for (const s of [-1, 1]) burst(car.x + rx*hw*s - fx*0.5, car.y + 1, car.z + rz*3.2*s - fz*0.5, 1, ['#ffffff','#eef4ff'], {speed:0.1, up:0.05, size:0.16, grav:0, life:0.7, jit:0.1, jitY:0.05, floor:-1e9}); }
   car.shake = Math.max(0, car.shake - dt*1.6);
   return {thr: Math.max(0.55, up), brk: 0};
+}
+
+// the helicopter: アクセル = up and forward, let go = hover where you are, ブレーキ = straight down
+function heliStep(dt, input, sp, o){
+  const up = input.gas, dn = input.brake;
+  car.charge = 0; car.boost = 0;
+  car.steer += (input.steer - car.steer)*Math.min(1, dt*(input.analog ? 10 : 4));
+  const spinT = car.fly ? 34 : up > 0 ? 26 : 9; o.rotorSp = lerp(o.rotorSp || 0, spinT, Math.min(1, dt*1.5));
+  if (o.rotor) o.rotor.rotation.y += dt*o.rotorSp; if (o.rotorT) o.rotorT.rotation.x += dt*o.rotorSp*1.6;
+  const g = groundHeight(car.x, car.z);
+  if (!car.fly){
+    car.v *= Math.max(0, 1 - dt*3); car.h += car.steer*sp.turn*0.7*dt; car.y = g; car.pitch = lerp(car.pitch, 0, Math.min(1, dt*4)); car.roll = 0;
+    if (up > 0 && o.rotorSp > 18){ car.fly = true; car.vy = 2; car.alt = 0; toast('🚁 とびあがったよ！ アクセルで すすむ・はなすと とまる・ブレーキで おりる', 3000); tone(220, 'triangle', 0.06, 0.4, 440); }
+    car.susp += (0 - car.susp)*Math.min(1, dt*5); car.suspV = 0; car.shake = Math.max(0, car.shake - dt*1.6);
+    return {thr: Math.max(0.3, up*0.8), brk: 0};
+  }
+  const alt = car.y - g, vT = up > 0 ? sp.max*up : 0;
+  car.v += (vT - car.v)*Math.min(1, dt*(up > 0 ? 0.8 : 1.4));
+  const vyT = dn > 0 ? -7*dn : up > 0 ? (alt < 34 ? 7*up : 0) : 0;
+  car.vy += (vyT - car.vy)*Math.min(1, dt*2.5);
+  car.yaw = car.steer*sp.turn*0.75; car.h += car.yaw*dt;
+  { const L = LY, m = 25; if (car.x < L.BX0 - m || car.x > L.BX1 + m || car.z < L.BZ0 - m || car.z > L.BZ1 + m) car.h += angDiff(car.h, Math.atan2((L.BX0 + L.BX1)/2 - car.x, (L.BZ0 + L.BZ1)/2 - car.z))*Math.min(1, dt*1.1); }
+  const fx = Math.sin(car.h), fz = Math.cos(car.h), TBB = city.TB;
+  const x = clamp(car.x + fx*car.v*dt, TBB.x0 + 4, TBB.x1 - 4), z = clamp(car.z + fz*car.v*dt, TBB.z0 + 4, TBB.z1 - 4);
+  const g2 = groundHeight(x, z), roof = Math.max(cameraBlocked(x, z, -1e9), cameraBlocked(x + fx*5, z + fz*5, -1e9));
+  car.x = x; car.z = z; car.y += car.vy*dt;
+  if (roof && car.y < roof + 1.2){ car.y = Math.min(roof + 1.2, car.y + Math.max(0.6, roof + 1.2 - car.y)*Math.min(1, dt*8)); car.vy = Math.max(car.vy, 0); }
+  if (car.y <= g2 + 0.02){
+    if (dn > 0 || car.vy < -0.5){ car.fly = false; car.air = false; car.y = g2; car.vy = 0; car.gvy = 0; car.v = 0; car.suspV = -0.15; bump(3); car.roll = 0; }
+    else { car.y = g2; car.vy = Math.max(car.vy, 0); }
+  }
+  car.y = Math.min(car.y, g2 + 170); car.alt = car.y - g2;
+  car.pitch = lerp(car.pitch, -0.2*car.v/sp.max + (dn > 0 ? 0.05 : 0), Math.min(1, dt*3));
+  car.roll = lerp(car.roll, car.fly ? -car.steer*0.35 : 0, Math.min(1, dt*3.5));
+  car.susp += (0 - car.susp)*Math.min(1, dt*5); car.suspV = 0;
+  car.shake = Math.max(0, car.shake - dt*1.6);
+  return {thr: Math.max(0.6, up), brk: 0};
 }
 
 /* ---- where you are: town name and block from the GSI reverse geocoder (Nominatim names the city) ---- */
@@ -5971,7 +6116,7 @@ function osmEdgeCheck(dt){
   if ((osmTick++ % 8) === 0) for (const l of city.labels){ const d = Math.hypot(l.position.x - car.x, l.position.z - car.z); l.visible = d < 210 && !(WALK.on && d < 35); }
   if (S.mode === 'drive' && !car.air && !car.fly && car.y < osmElev(car.x, car.z) + 0.5 && osmInWater(car.x, car.z)){
     // water slows cars down; the plane skims it like a seaplane so it can still reach take-off speed
-    const wsp = CARS[S.carIdx], vMax = wsp && wsp.plane ? wsp.max*0.7 : 7;
+    const wsp = CARS[S.carIdx], vMax = wsp && wsp.sea ? wsp.max*1.2 : wsp && wsp.plane ? wsp.max*0.7 : 7;
     if (Math.abs(car.v) > vMax) car.v *= Math.max(0, 1 - dt*1.6);
     osmSplash -= dt;
     if (osmSplash <= 0 && Math.abs(car.v) > 1.5){ osmSplash = 0.09;
@@ -6812,6 +6957,7 @@ function addToyCars(){
     ENGINES[t.id] = {t1:'square', t2:'sawtooth', base:70 + t.max, span:220, gears:4, cut:[900,3600], drive:0, am:0.2, amMul:0.9, vol:0.04};
   }
   if (!CARS.some(c => c.plane)){ CARS.push(PLANE_SPEC); ENGINES.plane = {t1:'sawtooth', t2:'square', base:46, span:110, gears:1, cut:[520,1900], drive:1.2, am:0.3, amMul:0.55, vol:0.05}; }
+  for (const p of PLANE_MORE) if (!CARS.some(c => c.id === p.id)){ CARS.push(p); ENGINES[p.id] = p.snd; }
   S.carIdx = clamp(store.get('car', 0), 0, CARS.length - 1);
 }
 
@@ -7752,7 +7898,8 @@ function startDrive(){
   if (S.mode === 'drive') return;
   initAudio();
   S.mode = 'drive'; $('#select').hidden = true; $('#hud').hidden = false;
-  if (CARS[S.carIdx].plane) setTimeout(() => toast('✈ アクセルで スピードを だすと そらへ とびあがるよ<br>そらでは アクセルで のぼる・ブレーキで おりる', 5200), 500);
+  if (CARS[S.carIdx].heli) setTimeout(() => toast('🚁 アクセルで まっすぐ うえへ とびあがるよ<br>そらでは アクセルで すすむ・はなすと とまる・ブレーキで おりる', 5200), 500);
+  else if (CARS[S.carIdx].plane) setTimeout(() => toast('✈ アクセルで スピードを だすと そらへ とびあがるよ<br>そらでは アクセルで のぼる・ブレーキで おりる', 5200), 500);
   camState.init = false;
   const kb = isTouch ? '◀ ▶ でハンドル、アクセル で すすむよ' + (S.auto ? '（オートアクセル オン）' : '') : '↑ アクセル　↓ ブレーキ　← → ハンドル<br>Space クラクション　C カメラ　R みちにもどる　B BGM　E くるまを おりる';
   toast(kb + '<br>' + (isTouch ? 'ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！' : '↓ と ↑ を いっしょに おして ためて、↓ を はなすと ダッシュ！'), 7000);
