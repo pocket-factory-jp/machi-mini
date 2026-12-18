@@ -1997,7 +1997,10 @@ function railBuild(o){
   const inst = (geo, mat, list, shadow) => { if (!list.length) return; const CH = 260, by = new Map();
     for (const q of list){ const k = Math.floor(q[0]/CH) + ',' + Math.floor(q[2]/CH); let a = by.get(k); if (!a){ a = []; by.set(k, a); } a.push(q); }
     for (const qs of by.values()){ const im = new THREE.InstancedMesh(geo, mat, qs.length); im.frustumCulled = false; im.receiveShadow = true; im.castShadow = !!shadow && !isTouch && !SOFT_GL;
-      qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(0, q[3], 0); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); if (mat.vertexColors) im.setColorAt(n, WHITE); });
+      let track = false;
+      qs.forEach((q, n) => { o3.position.set(q[0], q[1], q[2]); o3.rotation.set(0, q[3], 0); o3.updateMatrix(); im.setMatrixAt(n, o3.matrix); if (mat.vertexColors) im.setColorAt(n, WHITE);
+        if (q.g){ (q.g.refs || (q.g.refs = [])).push(im, n); track = true; } });
+      if (track) im.userData.orig = im.instanceMatrix.array.slice();   // fence panels can be knocked down and come back
       group.add(im); } };
 
   // 1) stations: the nearest point on a rail (keeps the station open, and the gates and taxis go near it)
@@ -2080,12 +2083,14 @@ function railBuild(o){
       const ux = dx/l, uz = dz/l, nx = -uz*sd*FOFF, nz = ux*sd*FOFF, n = Math.max(1, Math.round(l/4)), st = l/n;
       for (let k=0;k<n;k++){ const x0 = ax + ux*st*k + nx, z0 = az + uz*st*k + nz, x1 = x0 + ux*st, z1 = z0 + uz*st, xm = (x0 + x1)/2, zm = (z0 + z1)/2;
         if (!fenceOK(x0, z0) || !fenceOK(x1, z1) || !fenceOK(xm, zm)) continue;
-        const y = gy(xm, zm); fence.push([xm, y, zm, Math.atan2(ux, uz), st]);
-        const tx = nz/FOFF*0.12, tz = -nx/FOFF*0.12; addPoly([x0 - tx, z0 - tz, x1 - tx, z1 - tz, x1 + tx, z1 + tz, x0 + tx, z0 + tz], y + 1.5); } } }
+        const y = gy(xm, zm), tx = nz/FOFF*0.12, tz = -nx/FOFF*0.12;
+        const g = addPoly([x0 - tx, z0 - tz, x1 - tx, z1 - tz, x1 + tx, z1 + tz, x0 + tx, z0 + tz], y + 1.5);
+        if (g) Object.assign(g, {kind:'fence', x:xm, z:zm, soft:1});   // a car can knock a panel down
+        fence.push([xm, y, zm, Math.atan2(ux, uz), st, g]); } } }
   if (fence.length){ // posts and rails (vertex colours), and the mesh (a see-through texture)
     const frame = mergeColored([gBx(0.07, 1.5, 0.07, 0, 0.75, -2, '#6f8f78'), gBx(0.05, 0.05, 4, 0, 1.46, 0, '#6f8f78'), gBx(0.05, 0.05, 4, 0, 0.12, 0, '#6f8f78')]);
     const pane = new THREE.PlaneGeometry(4, 1.32); pane.rotateY(Math.PI/2); pane.translate(0, 0.79, 0); const uv = pane.attributes.uv; for (let i=0;i<uv.count;i++) uv.setXY(i, uv.getX(i)*10, uv.getY(i)*3.3);
-    const L = fence.map(q => [q[0], q[1], q[2], q[3]]);
+    const L = fence.map(q => { const a = [q[0], q[1], q[2], q[3]]; if (q[5]) a.g = q[5]; return a; });
     inst(frame, PROP_MAT, L, false); inst(pane, railFenceMat(), L, false); }
   out.fenceN = fence.length;
 
@@ -3934,7 +3939,7 @@ function buildOsmCity(seed){
   const addBox = (minx,maxx,minz,maxz,h) => grid.add({t:0,minx,maxx,minz,maxz,h});
   const addCircle = (x,z,rad,extra) => grid.add(Object.assign({t:1,x,z,r:rad,minx:x-rad,maxx:x+rad,minz:z-rad,maxz:z+rad,h:8}, extra||{}));
   const addPoly = (p, h, holes, deck) => { let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9; for (let i=0;i<p.length;i+=2){ minx = Math.min(minx, p[i]); maxx = Math.max(maxx, p[i]); minz = Math.min(minz, p[i+1]); maxz = Math.max(maxz, p[i+1]); }
-    grid.add({t:2, p, holes: holes && holes.length ? holes : null, minx, maxx, minz, maxz, h, deck: !!deck}); };
+    const it = {t:2, p, holes: holes && holes.length ? holes : null, minx, maxx, minz, maxz, h, deck: !!deck}; grid.add(it); return it; };
   const ways = Object.values(D.ways).concat(OSM.gsi || []);
   const roads = [], blds = [];
   const cx0 = BX0 - 0.5, cz0 = BZ0 - 0.5, cx1 = BX1 + 0.5, cz1 = BZ1 + 0.5;
@@ -6927,6 +6932,9 @@ function breakObj(o){
     burst(x, y0 + hh*0.85, z, hh < 2 ? 14 : 26, leaves, {speed:5, up:4.5, size:hh < 2 ? 0.35 : 0.5, dx:vx, dz:vz, grav:12, jit:Math.min(2.4, hh*0.6), jitY:Math.min(2, hh*0.4)});
     if (hh >= 2) burst(x, y0 + 1.2, z, 7, [bark, bark, '#5a3d29'], {speed:4, up:5, size:0.4, dx:vx, dz:vz, grav:20});
     crunchSound('tree');
+  } else if (o.kind === 'fence'){ // the railway fence: a green mesh panel falls apart
+    burst(x, y0 + 0.8, z, 16, ['#4f8a63', '#6f8f78', '#5d7f68', '#9aa59c'], {speed:4.5, up:4, size:0.3, dx:vx, dz:vz, grav:18, jit:1.8, jitY:0.6});
+    crunchSound('lamp');
   } else if (o.kind === 'car'){
     const c = o.tint || '#ffffff';
     starPop(x, y0 + 1, z, {n:18, cols:[c, c, '#1a1a1a', '#1e2a35'], size:0.45, jit:2});
@@ -7785,6 +7793,7 @@ function collideCircle(cx, cz, rad, res){
       if (!inside && best >= rad*rad) continue;
       const d = Math.sqrt(best);
       if (d > 1e-4){ nx = (cx-qx)/d; nz = (cz-qz)/d; if (inside){ nx = -nx; nz = -nz; } } else { const l = Math.hypot(ex, ez) || 1; nx = ez/l; nz = -ex/l; }
+      if (o.kind && Math.abs(car.v) > 1.5 && S.mode === 'drive' && !WALK.on){ breakObj(o); car.v *= o.soft ? 0.93 : 0.9; continue; }
       pen = inside ? rad + d : rad - d;
     } else {
       const dx = cx - o.x, dz = cz - o.z, d2 = dx*dx + dz*dz, rr = rad + o.r;
