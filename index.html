@@ -780,7 +780,7 @@ const KN = { idx:null, bin:null, cache:{} };
 const SRGB2LIN = new Float32Array(256).map((_, i) => { const c = i/255; return c <= 0.04045 ? c/12.92 : Math.pow((c + 0.055)/1.055, 2.4); });
 async function loadKenney(){
   KN.bins = [];
-  await Promise.all(['kenney', 'kenney2', 'kenney3', 'jpcars', 'kenney4', 'jptrees'].map(async (name, pi) => {
+  await Promise.all(['kenney', 'kenney2', 'kenney3', 'jpcars', 'kenney4', 'jptrees', 'jphero'].map(async (name, pi) => {
     try {
       const [j, b] = await Promise.all([
         fetch(name + '.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }),
@@ -3326,8 +3326,22 @@ const WALK = {on:false, park:null, obj:null, v:0, phase:0, act:null, gasT:0, nea
 const WALK_CAMS = [{d:11, h:8.5, la:1.1, fov:40}, {d:22, h:20, la:0.9, fov:34}, {d:6.5, h:3.6, la:1.3, fov:48}, {d:3.6, h:1.9, la:1.6, fov:60}];
 function curSp(){ return WALK.on ? WALK_SPEC : CARS[S.carIdx]; }
 
-/* ---- the figure: built just like the people walking in the town (same parts, size and look), in a red shirt and a yellow cap ---- */
+/* ---- the figure: the Blender-made kid (jphero pack: legs, body, arms, head as separate pivots, same rig and size as the town people);
+        falls back to the town-people look (red shirt, yellow cap) if the pack is missing ---- */
+let HERO_MAT = null;
+function buildWalkerJp(){
+  const P = KN.idx.jp_hero.parts, mat = HERO_MAT || (HERO_MAT = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.75}));
+  const root = new THREE.Group(), nodes = {};
+  for (const k of ['body', 'legL', 'legR', 'armL', 'armR', 'head']){
+    const e = P[k], g = new THREE.Group(); g.position.set(e.pivot[0], e.pivot[1], e.pivot[2]);
+    const m = new THREE.Mesh(knPart('jp_hero', k), mat); m.castShadow = true; g.add(m); nodes[k] = g;
+    (e.parent ? nodes[e.parent] : root).add(g); }
+  const bx = a => a.sort((p, q) => p.position.x - q.position.x);
+  return {root, body:nodes.body, legs:bx([nodes.legL, nodes.legR]), arms:bx([nodes.armL, nodes.armR]), head:nodes.head};
+}
 function buildWalker(){
+  if (knHas('jp_hero')){ const o = buildWalkerJp(), blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({map:TEX.blob, transparent:true, depthWrite:false, fog:true}));
+    blob.rotation.x = -Math.PI/2; blob.renderOrder = 1; o.root.visible = false; blob.visible = false; scene.add(o.root); scene.add(blob); o.blob = blob; return o; }
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body); body.position.y = 0.86;
   const mesh = (g, m, x, y, z, par) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; (par || body).add(o); return o; };
   const shirt = pmat('#e04f4f'), pants = pmat('#2b3a55'), skin = pmat('#f1c9a5'), hair = pmat('#1d1a18'), cap = pmat('#f2c230');
