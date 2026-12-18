@@ -1877,7 +1877,7 @@ function rideNext(tr){
 function rideSpots(tr){
   const c = tr.cars[RIDE.k] || tr.cars[0], fx = Math.sin(c.h), fz = Math.cos(c.h), nx = fz, nz = -fx, out = [];
   let sg = 1; if (tr.atStop && city.rail){ const st = city.rail.stations.find(q => Math.hypot(q.x - tr.atStop.x, q.z - tr.atStop.z) < 60); if (st){ const v = (st.st.x - c.x)*nx + (st.st.z - c.z)*nz; sg = v < 0 ? -1 : 1; } }
-  for (const s of [sg, -sg]) for (const lat of [5.8, 6.6, 7.6, 9, 10.5]) for (const a of [0, -6, 6, -12, 12, -20, 20, -30, 30]) out.push([c.x + fx*a + nx*s*lat, c.z + fz*a + nz*s*lat]);
+  for (const s of [sg, -sg]) for (const lat of [3.6, 4.2, 5.8, 6.6, 7.6, 9, 10.5]) for (const a of [0, -6, 6, -12, 12, -20, 20, -30, 30]) out.push([c.x + fx*a + nx*s*lat, c.z + fz*a + nz*s*lat]);
   return out;
 }
 function rideOff(){
@@ -1885,7 +1885,7 @@ function rideOff(){
   const tr = RIDE.tr;
   if (!(tr.wait > 0.3)){ toast('えきに ついてから おりてね', 1600); return; }
   const offRail = (x, z) => { for (const t of city.trains){ const p = t.ln.p; for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az; if (Math.abs(ax - x) > 80 && Math.abs(p[i+2] - x) > 80) continue; const L2 = dx*dx + dz*dz || 1, q = clamp(((x-ax)*dx + (z-az)*dz)/L2, 0, 1); if (Math.hypot(ax + dx*q - x, az + dz*q - z) < 2.6) return false; } } return true; };
-  let pos = null; for (const [x, z] of rideSpots(tr)){ const y = groundHeight(x, z, car.y); if (offRail(x, z) && walkCanStand(x, z, y)){ pos = [x, z, y]; break; } }
+  let pos = null; for (const [x, z] of rideSpots(tr)){ const y = walkGround(x, z, groundHeight(x, z) + 1.5); if (offRail(x, z) && walkCanStand(x, z, y)){ pos = [x, z, y]; break; } } // onto the platform if there is one
   if (!pos){ toast('ここでは おりられないよ。つぎの えきで おりてね', 1800); return; }
   const at = tr.atStop;
   RIDE.on = false; RIDE.tr = null;
@@ -3241,7 +3241,7 @@ function stampGive(s, coins){ const k = stampKey(s); if (WSTAMP[k]) return '';
 
 /* ---- getting out and back in ---- */
 function walkCanStand(x, z, y){
-  if (Math.abs(groundHeight(x, z) - y) > 0.7) return false;
+  if (Math.abs(walkGround(x, z, y) - y) > 0.7) return false;
   const r = {x:0, z:0, nx:0, nz:0, hit:false}; const oy = car.y; car.y = y; collideCircle(x, z, 0.34, r); car.y = oy; if (r.hit) return false;
   const T = city.TB; return x > T.x0 + 2 && x < T.x1 - 2 && z > T.z0 + 2 && z < T.z1 - 2;
 }
@@ -3313,7 +3313,7 @@ function walkStep(dt, input){
   }
   const fx = Math.sin(car.h), fz = Math.cos(car.h);
   let nx = car.x + fx*W.v*dt, nz = car.z + fz*W.v*dt;
-  const ok = (x, z) => groundHeight(x, z, car.y) - car.y < 0.7;
+  const ok = (x, z) => walkGround(x, z, car.y) - car.y < 0.7;
   if (!ok(nx, nz)){ if (ok(nx, car.z)) nz = car.z; else if (ok(car.x, nz)) nx = car.x; else { nx = car.x; nz = car.z; } }
   car.x = nx; car.z = nz;
   // houses, walls, trees and poles
@@ -3325,8 +3325,8 @@ function walkStep(dt, input){
     for (let i = 0; i < k; i++){ const off = -m.spec.L/2 + r2 + (m.spec.L - 2*r2)*(i/(k - 1)); if (walkPush(m.x + mfx*off, m.z + mfz*off, r2 + 0.3) && clock - (W.bumpT || 0) > 0.8){ W.bumpT = clock; bump(3); } } }
   for (const pd of peds) if (pd.alive) walkPush(pd.x, pd.z, 0.62);
   { const T = city.TB; car.x = clamp(car.x, T.x0 + 1.5, T.x1 - 1.5); car.z = clamp(car.z, T.z0 + 1.5, T.z1 - 1.5); }
-  // ground, jumping, and falling off a step
-  const g = groundHeight(car.x, car.z, car.y);
+  // ground, jumping, and falling off a step (a platform counts as ground once you are up on it)
+  const g = walkGround(car.x, car.z, car.y);
   if (W.jumpQ && clock - W.jumpQ > 0.15) W.jumpQ = 0;
   if (W.jumpQ && !W.act && car.y <= g + 0.35 && car.vy <= 0){ W.jumpQ = 0; W.jumping = true; car.y = Math.max(car.y, g); car.vy = JUMP_V; initAudio(); jumpSound();
     burst(car.x, car.y + 0.1, car.z, 5, ['#ffffff', '#e9e4d8'], {speed:1.2, up:0.6, size:0.14, life:0.4}); }
@@ -3349,7 +3349,7 @@ function walkPose(dt){
   if (W.air && W.jumping){ const up = clamp(car.vy/JUMP_V, -1, 1);   // tuck the legs, arms up
     o.legs[0].rotation.x = -0.55; o.legs[1].rotation.x = 0.35; o.arms[0].rotation.set(-2.4 - up*0.4, 0, 0.35); o.arms[1].rotation.set(-2.4 - up*0.4, 0, -0.35); o.body.rotation.set(-0.08, 0, 0); }
   if (W.act) W.act.pose(o, W.act.t);
-  const gb = groundHeight(car.x, car.z, car.y);
+  const gb = walkGround(car.x, car.z, car.y);
   o.blob.position.set(car.x, gb + 0.04, car.z); const alt = car.y - gb; o.blob.material.opacity = clamp(1 - alt/4, 0.2, 1);
   walkFxUpdate(dt);
   walkPropsUpdate(dt);
@@ -3933,8 +3933,8 @@ function buildOsmCity(seed){
   mrect('#cfcac0', BX0-PROM, BZ0-PROM, BX1+PROM, BZ1+PROM);
   const addBox = (minx,maxx,minz,maxz,h) => grid.add({t:0,minx,maxx,minz,maxz,h});
   const addCircle = (x,z,rad,extra) => grid.add(Object.assign({t:1,x,z,r:rad,minx:x-rad,maxx:x+rad,minz:z-rad,maxz:z+rad,h:8}, extra||{}));
-  const addPoly = (p, h, holes) => { let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9; for (let i=0;i<p.length;i+=2){ minx = Math.min(minx, p[i]); maxx = Math.max(maxx, p[i]); minz = Math.min(minz, p[i+1]); maxz = Math.max(maxz, p[i+1]); }
-    grid.add({t:2, p, holes: holes && holes.length ? holes : null, minx, maxx, minz, maxz, h}); };
+  const addPoly = (p, h, holes, deck) => { let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9; for (let i=0;i<p.length;i+=2){ minx = Math.min(minx, p[i]); maxx = Math.max(maxx, p[i]); minz = Math.min(minz, p[i+1]); maxz = Math.max(maxz, p[i+1]); }
+    grid.add({t:2, p, holes: holes && holes.length ? holes : null, minx, maxx, minz, maxz, h, deck: !!deck}); };
   const ways = Object.values(D.ways).concat(OSM.gsi || []);
   const roads = [], blds = [];
   const cx0 = BX0 - 0.5, cz0 = BZ0 - 0.5, cx1 = BX1 + 0.5, cz1 = BZ1 + 0.5;
@@ -4839,7 +4839,7 @@ function buildOsmCity(seed){
           { const rq = roadPt((x0 + x1)/2, (z0 + z1)/2, 12); if (rq && rq.d < rq.w/2 + 2.5) continue; }
           if (onRail((x0 + x1)/2, (z0 + z1)/2, 2.4) || blockedAt((x0 + x1)/2, (z0 + z1)/2, 0.5)) continue;
           const y = Math.max(osmElev(x0, z0), osmElev(x1, z1)); segOK.push([(x0+x1)/2, (z0+z1)/2, Math.abs(k + 2.5)]); plats.push([(x0+x1)/2, y, (z0+z1)/2, Math.atan2(best.ux, best.uz), 0, 5.02, 1, 1]);
-          const hw = 1.5, q = [x0 + nx*hw, z0 + nz*hw, x1 + nx*hw, z1 + nz*hw, x1 - nx*hw, z1 - nz*hw, x0 - nx*hw, z0 - nz*hw]; addPoly(q, y + 1.05);
+          const hw = 1.5, q = [x0 + nx*hw, z0 + nz*hw, x1 + nx*hw, z1 + nz*hw, x1 - nx*hw, z1 - nz*hw, x0 - nx*hw, z0 - nz*hw]; addPoly(q, y + 1.05, null, true);
           if (Math.abs(k + 2.5) < 22) roofs2.push([(x0+x1)/2, y, (z0+z1)/2, Math.atan2(best.ux, best.uz), 0, 5.02, 1, 1]); }
         if (!segOK.length) continue; segOK.sort((p, q) => p[2] - q[2]); const [bx0, bz0] = segOK[0];
         MPOS.push(['plat', bx0, bz0, Math.atan2(nx, nz)]);
@@ -6583,6 +6583,15 @@ function mergeGeos(list){
   for (const g0 of list){ const g = g0.index ? g0.toNonIndexed() : g0; pos.push(...g.attributes.position.array); nor.push(...g.attributes.normal.array); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor,3)); return g;
 }
+// tops you can stand on when walking (station platforms): only counts once you are (almost) up there, so from below it is still a wall
+const _dq = [];
+function deckTop(x, z, ref){
+  if (!city || !city.grid || ref == null) return -1e9;
+  let top = -1e9; city.grid.query(x, z, x, z, _dq);
+  for (const o of _dq){ if (!o.deck || o.dead || ref < o.h - 0.25 || o.h <= top) continue; if (pointInPoly(x, z, o.p)) top = o.h; }
+  return top;
+}
+function walkGround(x, z, ref){ return Math.max(groundHeight(x, z, ref), deckTop(x, z, ref)); }
 function groundHeight(x, z, ref){
   let h = rasterH(x, z, ref);
   if (city) for (const rp of city.ramps){
