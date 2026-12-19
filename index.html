@@ -114,6 +114,15 @@ body.osm #osmCredit{display:block}
 #compass canvas{width:100%;height:100%;display:block}
 #toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 74px);transform:translateX(-50%);padding:10px 18px;border-radius:14px;background:var(--panel);border:1px solid var(--panel-line);font-size:14px;text-align:center;max-width:calc(100vw - 40px);transition:opacity .6s;pointer-events:none;line-height:1.6}
 #toast.hide{opacity:0}
+#jobWrap{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 60px);display:flex;gap:6px;align-items:center;max-width:calc(100vw - 2*(var(--mm,132px) + 34px));pointer-events:none}
+#jobBox{display:flex;align-items:center;gap:8px;padding:6px 14px;color:#fff;font-weight:700;font-size:14px;min-height:36px;min-width:0;pointer-events:auto;cursor:default}
+#jobBox #jobT{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#jobBox.idle{background:rgba(255,198,46,.94);color:#2b1d00;border-color:#fff3c4;cursor:pointer;box-shadow:0 0 14px rgba(255,190,60,.5)}
+#jobBox svg{width:18px;height:18px;flex:none;transition:transform .2s;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+#jobBox kbd{display:inline-block;padding:0 6px;border-radius:5px;background:rgba(0,0,0,.14);border:1px solid rgba(0,0,0,.25);font:inherit;font-size:12.5px}
+#jobX{width:34px;height:34px;color:#fff;font-weight:800;flex:none;pointer-events:auto}
+body.jobon #toast{top:calc(env(safe-area-inset-top,0px) + 108px)}
+@media (max-width:640px){ #jobWrap{left:max(14px,env(safe-area-inset-left,0px));transform:none;top:calc(env(safe-area-inset-top,0px) + 138px + var(--mm,132px));max-width:calc(100vw - 28px)} body.jobon #toast{top:calc(env(safe-area-inset-top,0px) + 74px)} }
 
 /* ---------- touch pad ---------- */
 #pad{position:absolute;left:0;right:0;bottom:0;height:0;pointer-events:none}
@@ -266,6 +275,7 @@ button.way:active{background:rgba(255,255,255,.16)}
   <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b><span id="dayClk"></span></div>
   <div id="hideBox" class="pill" hidden aria-live="polite"><span>🙈 <b id="hideN">0/8</b></span><span id="hideM" class="hm"><i></i><i></i><i></i><i></i><i></i></span><span id="hideW">つめたい</span><svg id="hideA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></div>
   <div id="toast" class="hide"></div>
+  <div id="jobWrap" hidden><button id="jobBox" class="pill"><span id="jobT"></span><svg id="jobA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></button><button id="jobX" class="pill" aria-label="おしごとを やめる" hidden>✕</button></div>
   <div id="walkHint" class="pill" hidden></div>
   <button id="doorBtn" class="pill" hidden>🚪 はいる</button>
   <button class="pill hb" id="osmNext" hidden>となりの まちを つなげる</button>
@@ -344,6 +354,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li><b>かくれんぼ</b>：まちの どこかに どうぶつの なかまが かくれているよ。おりて あるいて さがそう。メーターが あかく なるほど ちかいよ（たてものの なかに いる こも いるよ）。</li>
           <li>「ひこうき」「ジェットき」「ヘリコプター」などを えらぶと そらを とべるよ。</li>
           <li>「せってい」で <b>じかん</b>（あさ・ひる・ゆうがた・よる・すすむ・ほんとうの じかん）と <b>てんき</b>（はれ・あめ・ゆき・ときどき かわる）を えらべるよ。よるは まどや がいとうが ひかるよ。</li>
+          <li><b>おしごと</b>：はたらく くるまに のって、うえの「おしごと」を おす（<kbd>Q</kbd>／パッドの 十字キー上）と はじまるよ。しょうぼうしゃ＝かじを けす、きゅうきゅうしゃ＝びょういんへ、パトカー＝パトロールと おいかけっこ、ゴミしゅうしゅうしゃ、タクシー、バス、トラック＝たっきゅうびん。ほかの くるまは わっかを くぐる レース。やめるときは ✕ を 2かい。</li>
         </ul>
         <h3 class="touchonly">スマホ・タブレット</h3>
         <p class="touchonly keys2">左の ◀ ▶ で ハンドル、右の アクセル と ブレーキ で はしるよ。オートアクセルに すると、ハンドルだけで あそべるよ。ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！</p>
@@ -1707,6 +1718,7 @@ function osmNpcUpdate(n, dt){
   if (city.trains) for (const tr of city.trains) for (const c of tr.cars) chk(c.x, c.z, 20);
   n.ghost -= dt;
   if (blocked && n.v < 0.4 && !sigQ && !n.sigHold){ n.wait += dt; if (n.wait > 3){ n.ghost = 2.5; n.wait = 0; } } else n.wait = 0;
+  if (n.jobK != null) tv *= n.jobK;
   n.v += clamp(tv - n.v, -16*dt, 4.5*dt);
   n.os += Math.max(0, n.v)*dt;
   for (let g=0; g<4 && n.os >= e.L; g++){ n.os -= e.L; a = e.n; e = n.onext; n.oa = a; n.oe = e; n.onext = null; dx = (e.n.x - a.x)/e.L; dz = (e.n.z - a.z)/e.L; }
@@ -7206,6 +7218,7 @@ function npcUpdate(n, dt){
   if (n.ghost <= 0) for (const m of npcs) if (m !== n && m.alive) chk(m.x, m.z, m.spec.L);
   n.ghost -= dt;
   if (blocked && n.v < 0.4){ n.wait += dt; if (n.wait > 3){ n.ghost = 2.5; n.wait = 0; } } else n.wait = 0;
+  if (n.jobK != null) tv *= n.jobK;
   n.v += clamp(tv - n.v, -16*dt, 5*dt);
   let mv = Math.max(0, n.v*dt), guard = 0;
   while (mv >= ahead && guard++ < 3){
@@ -7402,6 +7415,7 @@ addEventListener('keydown', e => {
     if (e.code==='KeyC') toggleCam();
     if (e.code==='KeyE') walkToggle();
     if (e.code==='KeyJ') walkJump();
+    if (e.code==='KeyQ') jobKey();
     if (e.code==='KeyM') mapCycle();
     if (e.code==='KeyR') resetCar(false);
     if (e.code==='KeyN') toggleMute();
@@ -7540,7 +7554,7 @@ function readPad(){
     out.steer = steer; out.gas = gas; out.brake = brake; out.run = pr(5) || pr(10);
     const ek = (name, now, fn) => { const k = p.index+':'+name; if (now && !padPrev[k]) fn(); padPrev[k] = now; };
     if (S.mode === 'drive'){
-      ek('Y', pr(3), walkToggle); ek('Bj', pr(1), () => { if (WALK.on && !ROOM.on) walkJump(); }); ek('LB', pr(4), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), () => sheetOpen('pause'));
+      ek('Y', pr(3), walkToggle); ek('Bj', pr(1), () => { if (WALK.on && !ROOM.on) walkJump(); }); ek('LB', pr(4), toggleCam); ek('Bk', pr(8), () => resetCar(false)); ek('St', pr(9), () => sheetOpen('pause')); ek('Up', pr(12), jobKey);
       const xk = p.index+':X'; if (pr(2) && !padPrev[xk]) hornPress(); if (!pr(2) && padPrev[xk]) hornRelease(); padPrev[xk] = pr(2);
     }
     break;
@@ -7713,7 +7727,7 @@ function toggleBgm(){ S.bgm = !S.bgm; store.set('bgm', S.bgm); if (bgm.out) bgm.
 
 let hornNodes = null;
 function hornPress(){
-  if (S.mode !== 'drive') return; initAudio(); if (WALK.on){ walkAction(); return; } if (!audio.ctx) return;
+  if (S.mode !== 'drive') return; initAudio(); if (WALK.on){ walkAction(); return; } if (jobHornDown()) return; if (!audio.ctx) return;
   if (CARS[S.carIdx].siren){ toggleSiren(); return; }
   if (hornNodes) return; const ctx = audio.ctx;
   const g = ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.12, ctx.currentTime, 0.01);
@@ -7722,7 +7736,7 @@ function hornPress(){
   const os = [big?262:392, big?330:494].map(fr => { const o = ctx.createOscillator(); o.type='square'; o.frequency.value = fr; o.connect(f); o.start(); return o; });
   f.connect(g); g.connect(audio.master); hornNodes = {g, os};
 }
-function hornRelease(){ if (!hornNodes || !audio.ctx) return; const h = hornNodes; hornNodes = null; const t = audio.ctx.currentTime; h.g.gain.setTargetAtTime(0, t, 0.03); h.os.forEach(o => o.stop(t + 0.2)); }
+function hornRelease(){ JOB.padHeld = false; if (!hornNodes || !audio.ctx) return; const h = hornNodes; hornNodes = null; const t = audio.ctx.currentTime; h.g.gain.setTargetAtTime(0, t, 0.03); h.os.forEach(o => o.stop(t + 0.2)); }
 let sirenNodes = null;
 function toggleSiren(){
   S.sirenOn = !S.sirenOn;
@@ -8223,6 +8237,7 @@ function drawMap(){
   const R = (W/2 - 12*k)/zoom;
   for (const st of LOOT.stars) if (st.alive){ let dx = (st.x - car.x)*s, dz = (st.z - car.z)*s; const l = Math.hypot(dx, dz); if (l > R){ dx *= R/l; dz *= R/l; } c.beginPath(); c.arc(dx, dz, 7.2*km/zoom, 0, 7); c.fill(); c.stroke(); }
   walkMap(c, s, km, zoom, vis, R);
+  jobMap(c, s, km, zoom, vis, R);
   c.restore();
   // the car: in the middle pointing up, or (whole map) where it is, pointing the way it goes
   c.save(); c.translate(W/2, W/2);
@@ -8709,6 +8724,285 @@ function dayTick(dt){
   dayApply(false); dayLights(dt); wxAir(); wxLens(rdt); wxSound(); wxGround(dt); dayClock();
 }
 
+/* ---------------- おしごと: every vehicle has a job ----------------
+   Fire engine: drive to the fire and hose it down. Ambulance: fetch someone and take them to hospital. Rubbish truck: stop at the piles.
+   Taxi: pick up a fare and take them where they say. Bus: stop at the bus stops. Trucks and vans: parcels to three houses.
+   Police car: a patrol through rings, or catch the car that is going too fast. Every other car: a checkpoint race against the clock
+   (three courses per town, made from the town's own roads, so the best time means something).
+   One job at a time; the pill at the top says what to do, how far it is and which way; a pillar of light stands on the place. */
+const JOB_BY_CAR = {police:'police', firetruck:'fire', ambulance:'rescue', garbage:'gomi', taxi:'taxi', bus:'bus', truck:'deliver', keitora:'deliver', keivan:'deliver'};
+const JOB_INFO = { fire:{ic:'🚒', n:'かじを けす', col:'#ff5a3c'}, rescue:{ic:'🚑', n:'きゅうきゅう しゅつどう', col:'#ff5a7a'}, gomi:{ic:'🗑', n:'ごみ あつめ', col:'#5fd08a'}, taxi:{ic:'🚕', n:'おきゃくさんを のせる', col:'#ffd23a'},
+  bus:{ic:'🚌', n:'バスの うんてん', col:'#5fc0ff'}, deliver:{ic:'📦', n:'にもつを とどける', col:'#ffae4a'}, police:{ic:'🚓', n:'パトロール', col:'#7aa8ff'}, race:{ic:'🏁', n:'チェックポイント レース', col:'#ffd23a'} };
+const JOB = {cur:null, city:null, data:null, padHeld:false, count: store.get('job.count', {}) || {}, best: store.get('job.best', {}) || {}, uiT:0, html:'', bc:null, rings:[], ped:null, icons:{}, qT:-9, arrow:null, hornTxt:false, mapPts:[]};
+function jobKind(){ if (WALK.on || RIDE.on || ROOM.on || S.mode !== 'drive') return null; const sp = CARS[S.carIdx]; if (sp.plane) return null; return JOB_BY_CAR[sp.id] || 'race'; }
+function jobDist(t){ return Math.hypot(t.x - car.x, t.z - car.z); }
+function jobStopped(){ return Math.abs(car.v) < 2.2 && !car.fly && !car.air; }
+function jobIn(x, z, m){ return x > LY.BX0 + m && x < LY.BX1 - m && z > LY.BZ0 + m && z < LY.BZ1 - m; }
+
+/* ---- places: a point on a road some way off, the kerb beside it, the road nearest to something ---- */
+function jobRoadPt(minD, maxD, o){
+  o = o || {}; const r = o.r || Math.random, fx = o.x != null ? o.x : car.x, fz = o.z != null ? o.z : car.z; let best = null, bs = 1e9;
+  for (let t = 0; t < 140; t++){ let q;
+    if (LY.osm){ const R = city.roads; if (!R || !R.length) return null; const rd = R[(r()*R.length)|0]; if (rd.br || rd.t === 'service' || rd.t === 'track' || rd.t === 'motorway' || rd.t === 'motorway_link') continue;
+      const p = rd.p, i = ((r()*(p.length/2 - 1))|0)*2, k = 0.15 + r()*0.7, ax = p[i], az = p[i+1], bx = p[i+2], bz = p[i+3]; if (Math.hypot(bx - ax, bz - az) < 6) continue;
+      q = {x: ax + (bx - ax)*k, z: az + (bz - az)*k, h: Math.atan2(bx - ax, bz - az), w: rd.w || 6}; }
+    else { const X = LY.X, Z = LY.Z, vert = r() < 0.5, li = (r()*(NB + 1))|0, seg = (r()*NB)|0, k = 0.25 + r()*0.5; if (!segOK(vert, li, seg)) continue;
+      q = vert ? {x: X.L[li], z: lerp(Z.L[seg], Z.L[seg+1], k), h:0, w: X.rw[li]} : {x: lerp(X.L[seg], X.L[seg+1], k), z: Z.L[li], h: Math.PI/2, w: Z.rw[li]}; }
+    if (!jobIn(q.x, q.z, 14)) continue;
+    if (o.avoid && o.avoid.some(a => Math.hypot(a.x - q.x, a.z - q.z) < (o.sep || 60))) continue;
+    const dx = q.x - fx, dz = q.z - fz, d = Math.hypot(dx, dz);
+    if (o.fwd && t < 100 && (dx*o.fwd[0] + dz*o.fwd[1])/(d || 1) < 0.1) continue;
+    if (d >= minD && d <= maxD) return q;
+    const s = d < minD ? minD - d : d - maxD; if (s < bs){ bs = s; best = q; } }
+  return best;
+}
+function jobFree(x, z){ if (!jobIn(x, z, 3)) return false; const y = groundHeight(x, z); if (hideHit(x, z, 0.7, y)) return false; return !(LY.osm && typeof osmInWater === 'function' && osmInWater(x, z)); }
+// beside the road at q: the kerb on the left (where the traffic drives), or the right if that is blocked, or the edge of the road
+function jobPlace(q, extra){ const o = q.w/2 + (extra == null ? 1.4 : extra);
+  for (const s of [1, -1]){ const x = q.x + Math.cos(q.h)*o*s, z = q.z - Math.sin(q.h)*o*s; if (jobFree(x, z)) return {x, z, y: groundHeight(x, z), h: q.h + (s > 0 ? -Math.PI/2 : Math.PI/2)}; }
+  const x = q.x + Math.cos(q.h)*(q.w/2 - 0.8), z = q.z - Math.sin(q.h)*(q.w/2 - 0.8); return {x, z, y: groundHeight(x, z), h: q.h - Math.PI/2}; }
+function jobRoadNear(x, z, maxD){ if (!LY.osm || !city.roads || !city.roads.length) return null; const q = osmNearestRoad(x, z, null); return q && q.d < (maxD || 60) ? {x:q.x, z:q.z, h:q.h, w:6} : null; }
+function jobChain(n, minD, maxD, sep){ const out = []; let px = car.x, pz = car.z;
+  for (let i = 0; i < n; i++){ const q = jobRoadPt(minD, maxD, {x:px, z:pz, avoid:out, sep: sep || 50}); if (!q) break; out.push(q); px = q.x; pz = q.z; } return out; }
+
+/* ---- things in the world: the pillar of light on the target, rings to drive through, a waiting person, an emoji that floats ---- */
+function jobIcon(ic){ if (JOB.icons[ic]) return JOB.icons[ic]; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.font = '96px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, 64, 70);
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return JOB.icons[ic] = new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true, fog:false}); }
+function jobBeacon(t, col, ic){
+  let B = JOB.bc;
+  if (!B){ const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(0.5, 'rgba(255,255,255,.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
+    const tex = new THREE.CanvasTexture(c), grp = new THREE.Group();
+    const pil = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.3, 30, 20, 1, true).translate(0, 15, 0), new THREE.MeshBasicMaterial({map:tex, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, side:THREE.DoubleSide, fog:false}));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.1, 2.9, 30).rotateX(-Math.PI/2).translate(0, 0.14, 0), new THREE.MeshBasicMaterial({transparent:true, opacity:0.85, depthWrite:false, fog:false, polygonOffset:true, polygonOffsetFactor:-6, polygonOffsetUnits:-6}));
+    const sp = new THREE.Sprite(jobIcon('🏁')); sp.scale.set(3.2, 3.2, 1); sp.renderOrder = 21;
+    grp.add(pil, ring, sp); grp.visible = false; pil.renderOrder = 4; scene.add(grp); B = JOB.bc = {g:grp, pil, ring, sp, on:false}; }
+  B.on = !!t; B.g.visible = !!t; if (!t) return;
+  B.g.position.set(t.x, t.y != null ? t.y : groundHeight(t.x, t.z), t.z); B.pil.material.color.set(col); B.ring.material.color.set(col); B.sp.material = jobIcon(ic);
+}
+function jobRing(i, q, col){ let m = JOB.rings[i];
+  if (!m){ m = JOB.rings[i] = new THREE.Mesh(new THREE.TorusGeometry(3.7, 0.3, 8, 28), new THREE.MeshBasicMaterial({color:'#ffd23a', transparent:true, fog:false})); scene.add(m); }
+  m.visible = !!q; if (!q) return; m.position.set(q.x, groundHeight(q.x, q.z) + 3.3, q.z); m.rotation.y = q.h; m.material.color.set(col || '#ffd23a'); }
+function jobPerson(p, wave){ let P = JOB.ped; if (!P){ P = JOB.ped = makePed(); P.g.scale.setScalar(1); }
+  P.g.visible = !!p; if (!p) return P; P.at = p; P.g.position.set(p.x, p.y + 0.035, p.z); P.wave = wave !== false; return P; }
+function jobPersonTick(){ const P = JOB.ped; if (!P || !P.g.visible) return; const p = P.at;
+  P.g.rotation.y += angDiff(P.g.rotation.y, Math.atan2(car.x - p.x, car.z - p.z))*0.15; P.legs.forEach(l => l.rotation.x = 0);
+  if (P.wave){ P.arms[1].rotation.x = Math.PI*0.92; P.arms[1].rotation.z = Math.sin(clock*9)*0.4; P.arms[0].rotation.x = 0; P.g.position.y = p.y + 0.035 + Math.abs(Math.sin(clock*5))*0.12; }
+  else { P.arms[0].rotation.x = P.arms[1].rotation.x = 0; P.arms[1].rotation.z = 0; P.g.position.y = p.y + 0.035; } }
+function jobSay(text, at, o){ const f = walkSprite(text, Object.assign({life:2.2, y:2.6}, o || {})); if (at){ f.x = at.x; f.z = at.z; f.gy = at.y != null ? at.y : groundHeight(at.x, at.z); } return f; }
+function jobThing(geo, at){ const m = new THREE.Mesh(geo, PROP_MAT); m.castShadow = true; m.position.set(at.x, at.y != null ? at.y : groundHeight(at.x, at.z), at.z); scene.add(m); return m; }
+function jobDrop(m){ if (!m) return; scene.remove(m); if (m.geometry) m.geometry.dispose(); }
+// something small that flies from a to b in an arc, then calls done
+function jobFly(c, m, a, b, dur, done){ c.fly = {m, a, b, t:0, dur, done}; }
+function jobFlyTick(c, dt){ const f = c.fly; if (!f) return false; f.t += dt; const k = Math.min(1, f.t/f.dur), e = k*k*(3 - 2*k);
+  f.m.position.set(lerp(f.a.x, f.b.x, e), lerp(f.a.y, f.b.y, e) + Math.sin(k*Math.PI)*2.2, lerp(f.a.z, f.b.z, e)); f.m.rotation.y += dt*7; f.m.rotation.x += dt*5;
+  if (k >= 1){ c.fly = null; f.done(); } return true; }
+const jobCarTop = () => ({x: car.x, y: car.y + 1.6, z: car.z});
+
+/* ---- starting, ending ---- */
+function jobStart(){
+  if (JOB.cur) return; const k = jobKind(); if (!k) return; initAudio();
+  let c = null; try { c = JOB_MAKE[k](); } catch (e){ console.warn('job', e); }
+  if (!c){ toast('いまは おしごとが みつからないみたい。べつの ばしょで ためしてね', 2600); return; }
+  c.kind = c.kind || k; c.t = 0; c.car = S.carIdx; c.info = JOB_INFO[c.kind]; JOB.cur = c; JOB.uiT = 0;
+  sfx('tick', 0.6) || tone(660, 'triangle', 0.08, 0.15); setTimeout(() => tone(880, 'triangle', 0.08, 0.2), 120);
+  if (c.intro) toast(c.info.ic + ' ' + c.intro, 4200);
+}
+function jobClean(){ const c = JOB.cur; jobBeacon(null); for (let i = 0; i < JOB.rings.length; i++) jobRing(i, null); if (!(c && c.keepPed)) jobPerson(null);
+  if (c){ for (const m of c.things || []) jobDrop(m); if (c.fly) jobDrop(c.fly.m); if (c.npc){ c.npc.jobK = null; c.npc = null; } if (c.mark) scene.remove(c.mark); if (c.flame) scene.remove(c.flame); }
+  JOB.cur = null; JOB.mapPts = []; JOB.uiT = 0; }
+function jobEnd(ok, coins, msg){
+  const c = JOB.cur; if (!c) return; const k = c.kind, I = c.info; jobClean();
+  if (!ok){ if (msg) toast(msg, 2600); return; }
+  const n = JOB.count[k] = (JOB.count[k] || 0) + 1; store.set('job.count', JOB.count);
+  lootAdd(coins); lootPop(); starPop(car.x, car.y + 2.2, car.z, {n:14, cols:['#ffd84a', '#ffffff', I.col], size:0.2});
+  sfx('unlock') || [523, 659, 784, 1047].forEach((q, j) => setTimeout(() => tone(q, 'square', 0.05, 0.2), j*110));
+  toast(I.ic + ' ' + msg + '<br><b>コイン +' + coins + '</b>　（' + I.n + ' ' + n + 'かいめ）', 4600);
+}
+function jobKey(){ // Q, d-pad up, or a tap on the pill
+  if (S.mode !== 'drive' || S.paused) return;
+  if (!JOB.cur){ if (jobKind()) jobStart(); else if (WALK.on && !ROOM.on && !RIDE.on) toast('のりものに のると おしごとが できるよ', 2200); return; }
+  if (clock - JOB.qT < 3){ jobEnd(false, 0, 'おしごとを やめたよ'); JOB.qT = -9; } else { JOB.qT = clock; toast('おしごとを やめる？　もういちど おすと やめるよ', 2600); }
+}
+// the horn button belongs to the job while it needs it (hosing the fire)
+function jobHornDown(){ const c = JOB.cur; if (!c || !c.wantHorn || WALK.on) return false; JOB.padHeld = true; return true; }
+function jobHeld(){ return keys.has('horn') || touch.horn || JOB.padHeld; }
+
+/* ---- the jobs ---- */
+const JOB_MAKE = {
+  fire(){
+    let site = null;
+    if (LY.osm && DOORS.list.length){ const L = DOORS.list.filter(d => !d.off && jobIn(d.sx, d.sz, 20)); let best = null, bs = 1e9;
+      for (let t = 0; t < 40 && L.length; t++){ const d = L[(Math.random()*L.length)|0], ds = Math.hypot(d.sx - car.x, d.sz - car.z), s = ds < 130 ? 130 - ds : ds > 520 ? ds - 520 : 0; if (s < bs){ bs = s; best = d; if (!s) break; } }
+      if (best) site = {x: best.x - best.nx*2.5, z: best.z - best.nz*2.5, y: best.y}; }
+    if (!site){ const q = jobRoadPt(130, 500); if (!q) return null; const k = jobPlace(q, 8); site = {x:k.x, z:k.z, y:k.y}; }
+    const g = new THREE.Group(), fm = [new THREE.MeshBasicMaterial({color:'#ff6a1a', fog:false}), new THREE.MeshBasicMaterial({color:'#ffc93a', fog:false})];
+    for (let i = 0; i < 7; i++){ const m = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.6, 6).translate(0, 1.3, 0), fm[i % 2]); const a = i/7*6.28; m.position.set(Math.cos(a)*1.6*(i % 2 ? 0.5 : 1), 0, Math.sin(a)*1.6*(i % 2 ? 0.5 : 1)); m.userData.ph = Math.random()*6; g.add(m); }
+    g.position.set(site.x, site.y + 2.6, site.z); scene.add(g);
+    return { flame:g, site, hp:1, stage:0, acc:0, hiss:0, target:{x:site.x, z:site.z, y:site.y}, ic:'🔥', intro:'かじだ！ ひかりの はしらへ いそごう。サイレンも ならせるよ',
+      tick(dt, c){ const d = jobDist(site), k = 0.45 + 0.55*c.hp;
+        for (const m of g.children){ const s = k*(0.8 + 0.35*Math.sin(clock*9 + m.userData.ph)); m.scale.set(s, s*(1 + 0.3*Math.sin(clock*13 + m.userData.ph)), s); }
+        c.acc += dt; if (c.acc > 0.14){ c.acc = 0; burst(site.x, site.y + 5, site.z, 1, ['#3a3a3a', '#5a5a5a', '#7a7a7a'], {speed:0.7, up:3.4, size:0.75*k, grav:-1.6, life:2.2, floor:-1e9, jit:1.6}); }
+        if (c.stage === 0){ c.text = 'かじの げんばへ いそげ！'; c.wantHorn = false; if (d < 24){ c.stage = 1; tone(880, 'triangle', 0.08, 0.2); } return; }
+        if (d > 36){ c.stage = 0; return; }
+        c.wantHorn = true; const held = jobHeld() && Math.abs(car.v) < 6;
+        c.text = held ? 'みずを かけているよ… ' + Math.round((1 - c.hp)*100) + '%' : isTouch ? '「みずを かける」を おしつづけて！' : 'Space を おしつづけて みずを かけよう';
+        if (!held) return;
+        const fx = Math.sin(car.h), fz = Math.cos(car.h), ox = car.x + fx*1.2, oy = car.y + 2.7, oz = car.z + fz*1.2, T = 0.8, vx = (site.x - ox)/T, vz = (site.z - oz)/T, vy = (site.y + 3.4 - oy + 0.5*13*T*T)/T;
+        burst(ox, oy, oz, 3, ['#bfe3ff', '#8fc8f2', '#ffffff', '#6fb4ea'], {speed:0.9, up:vy/0.9, size:0.16, grav:13, life:T*1.05, dx:vx, dz:vz, jit:0.2, jitY:0.2, floor:-1e9});
+        c.hiss -= dt; if (c.hiss <= 0){ c.hiss = 0.22; noiseHit(audio.white, 'bandpass', 2600, 0.12, 0.3); }
+        c.hp -= dt/4.2;
+        if (c.hp <= 0){ burst(site.x, site.y + 3.5, site.z, 26, ['#ffffff', '#e8eef2', '#cfd8de'], {speed:3, up:4, size:0.5, grav:-0.8, life:2, floor:-1e9, jit:2}); jobEnd(true, 8, 'ひが きえた！ まちの みんなが よろこんでいるよ'); } } };
+  },
+  rescue(){ return jobRide('rescue'); },
+  taxi(){ return jobRide('taxi'); },
+  bus(){
+    const src = ((city.props && city.props.busstop) || []).map(q => ({x:q[0], z:q[1]})).filter(p => jobIn(p.x, p.z, 10)), stops = []; let px = car.x, pz = car.z;
+    for (let i = 0; i < 4; i++){ let best = null, bd = 1e9; for (const p of src){ if (stops.some(s => s.src === p)) continue; const d = Math.hypot(p.x - px, p.z - pz); if (d > 55 && d < 520 && d < bd){ bd = d; best = p; } }
+      let s = null;
+      if (best){ const rp = jobRoadNear(best.x, best.z, 25); s = {x: rp ? rp.x : best.x, z: rp ? rp.z : best.z, src:best, sign:null}; }
+      else { const q = jobRoadPt(110, 340, {x:px, z:pz, avoid:stops, sep:70}); if (!q) break; s = {x:q.x, z:q.z, sign: jobPlace(q)}; }
+      stops.push(s); px = s.x; pz = s.z; }
+    if (stops.length < 2) return null;
+    const things = []; for (const s of stops) if (s.sign) things.push(jobThing(mergeColored([gCy(0.05, 0.05, 2.3, 6, 0, 1.15, 0, '#8a9096'), gCy(0.34, 0.34, 0.06, 14, 0, 2.2, 0, '#2f8fe0', Math.PI/2), gCy(0.26, 0.3, 0.12, 10, 0, 0.06, 0, '#6b7178')]), s.sign));
+    return { stops, i:0, dwell:0, rang:false, things, target:stops[0], ic:'🚏', intro:'バスていを じゅんばんに まわろう。バスていでは しっかり とまってね',
+      tick(dt, c){ const s = stops[c.i], d = jobDist(s); c.target = s; JOB.mapPts = stops.slice(c.i + 1);
+        if (d < 11 && jobStopped()){ c.dwell += dt; c.text = 'おきゃくさんが のりおり しているよ…';
+          if (!c.rang){ c.rang = true; chimeSound(); const n = 1 + (Math.random()*4)|0; jobSay('のります ' + n + 'にん', jobCarTop(), {y:3.2}); }
+          if (c.dwell > 2.3){ c.i++; c.dwell = 0; c.rang = false; popSound(); if (c.i >= stops.length) jobEnd(true, 10, 'しゅうてんです。あんぜん うんてん ありがとう！'); else tone(1047, 'sine', 0.08, 0.3); } }
+        else { c.dwell = 0; c.rang = false; c.text = 'つぎの バスてい（' + (c.i + 1) + ' / ' + stops.length + '）で とまろう'; } } };
+  },
+  gomi(){
+    const qs = jobChain(5, 70, 260, 45); if (qs.length < 2) return null;
+    const geo = () => mergeColored([gIc(0.42, -0.3, 0.36, 0, '#f4f6f8', 1, 0.9, 1), gIc(0.4, 0.32, 0.34, 0.1, '#dfe9f2', 1, 0.9, 1), gIc(0.36, 0, 0.36, -0.36, '#f4f6f8', 1, 0.9, 1), gIc(0.34, 0.05, 0.86, 0, '#cfe0ee', 1, 0.9, 1),
+      gCo(0.1, 0.16, 5, -0.3, 0.8, 0, '#f4f6f8'), gCo(0.1, 0.16, 5, 0.32, 0.76, 0.1, '#dfe9f2'), gBx(1.5, 0.05, 1.3, 0, 0.03, -0.05, '#3f8f5a')]);
+    const piles = qs.map(q => { const k = jobPlace(q, 0.9); return {x:q.x, z:q.z, at:k, m: jobThing(geo(), k)}; });
+    return { piles, done:0, things: piles.map(p => p.m), target:piles[0], ic:'🗑', intro:'みちの はしの ごみぶくろを あつめよう。ちかくで とまると つみこむよ',
+      tick(dt, c){ if (jobFlyTick(c, dt)){ c.text = 'つみこみちゅう…'; return; }
+        let near = null, nd = 1e9; for (const p of piles){ if (p.got) continue; const d = jobDist(p); if (d < nd){ nd = d; near = p; } }
+        if (!near){ jobEnd(true, 8, 'ごみを ぜんぶ あつめたよ。まちが ぴかぴか！'); return; }
+        c.target = near; JOB.mapPts = piles.filter(p => !p.got && p !== near); c.text = 'ごみを あつめよう（' + c.done + ' / ' + piles.length + '）';
+        if (nd < 9 && jobStopped()){ near.got = true; noiseHit(audio.noise, 'lowpass', 500, 0.25, 0.25);
+          jobFly(c, near.m, {x:near.at.x, y:near.at.y, z:near.at.z}, jobCarTop(), 0.8, () => { near.m.visible = false; c.done++; popSound(); burst(car.x, car.y + 1.8, car.z, 6, ['#ffffff', '#dfe9f2'], {speed:1.5, up:2, size:0.14, life:0.5}); }); } } };
+  },
+  deliver(){
+    let pts = [];
+    if (LY.osm && DOORS.list.length > 3){ const L = DOORS.list.filter(d => !d.off && jobIn(d.sx, d.sz, 15) && /house|apartment/.test(d.kind)); let px = car.x, pz = car.z;
+      for (let i = 0; i < 3 && L.length; i++){ let best = null, bs = 1e9; for (let t = 0; t < 30; t++){ const d = L[(Math.random()*L.length)|0]; if (pts.some(p => p.d === d)) continue; const ds = Math.hypot(d.sx - px, d.sz - pz), s = ds < 90 ? 90 - ds : ds > 380 ? ds - 380 : 0; if (s < bs){ bs = s; best = d; if (!s) break; } }
+        if (!best) break; pts.push({x:best.sx, z:best.sz, y:best.y, d:best}); px = best.sx; pz = best.sz; } }
+    if (pts.length < 2){ pts = jobChain(3, 90, 320, 60).map(q => { const k = jobPlace(q, 7); return {x:k.x, z:k.z, y:k.y}; }); }
+    if (pts.length < 2) return null;
+    const box = () => mergeColored([gBx(0.7, 0.5, 0.6, 0, 0.25, 0, '#c99a62'), gBx(0.72, 0.1, 0.14, 0, 0.3, 0, '#f2ead8'), gBx(0.16, 0.52, 0.62, 0, 0.25, 0, '#f2ead8')]);
+    return { pts, i:0, things:[], target:pts[0], ic:'📦', intro:'にもつを 3げんの いえに とどけよう。いえの ちかくで とまってね',
+      tick(dt, c){ if (jobFlyTick(c, dt)){ c.text = 'おとどけちゅう…'; return; }
+        if (c.i >= pts.length){ jobEnd(true, 10, 'ぜんぶ とどけたよ。ありがとう！'); return; }
+        const p = pts[c.i]; c.target = p; JOB.mapPts = pts.slice(c.i + 1); c.text = 'にもつを とどけよう（' + c.i + ' / ' + pts.length + '）';
+        if (jobDist(p) < 17 && jobStopped()){ const m = jobThing(box(), jobCarTop()); c.things.push(m);
+          jobFly(c, m, jobCarTop(), {x:p.x, y:p.y + 0.1, z:p.z}, 0.9, () => { chimeSound(); jobSay(['ありがとう！', 'まってたよ！', 'ごくろうさま！'][c.i % 3], p, {y:2.2}); starPop(p.x, p.y + 1.2, p.z); c.i++; }); } } };
+  },
+  police(){
+    if ((JOB.count.police || 0) % 2 === 1){ // every other time: a car is going too fast
+      let n = null, bd = 1e9; for (const m of npcs){ if (!m.alive || /^(bus|ambulance|firetruck)$/.test(m.spec.id)) continue; const d = Math.hypot(m.x - car.x, m.z - car.z); if (d > 45 && d < 230 && d < bd){ bd = d; n = m; } }
+      if (n){ n.jobK = 1.45; const mark = new THREE.Sprite(jobIcon('❗')); mark.scale.set(2.6, 2.6, 1); mark.renderOrder = 21; scene.add(mark);
+        return { npc:n, mark, near:0, target:{x:n.x, z:n.z}, ic:'🚗', intro:'スピードの だしすぎの くるまが いるよ！ サイレンを ならして おいかけよう',
+          tick(dt, c){ if (!n.alive){ n.jobK = null; c.npc = null; if (c.caught || c.lastD < 13) jobEnd(true, 5, 'こつん！ ぶつかっちゃったけど、スピードいはんの くるまは とまったよ'); else jobEnd(false, 0, 'くるまを みうしなっちゃった… また こんどね'); return; }
+            c.target.x = n.x; c.target.z = n.z; mark.position.set(n.x, n.o.root.position.y + 3.6 + Math.sin(clock*6)*0.2, n.z);
+            const d = c.lastD = jobDist(n);
+            if (c.caught){ c.caught += dt; n.jobK = 0; c.text = 'つかまえた！'; if (c.caught > 2.2){ n.jobK = null; c.npc = null; jobEnd(true, 8, 'スピードいはんを とめたよ。「これからは ゆっくり はしります」'); } return; }
+            c.text = S.sirenOn ? 'あの くるまに おいつこう！' : isTouch ? '「プップー」で サイレンを ならして おいかけよう' : 'Space で サイレンを ならして おいかけよう';
+            c.near = d < 11 && S.sirenOn ? c.near + dt : 0;
+            if (c.near > 0.5){ c.caught = 0.01; say('とまりなさーい'); jobSay('とまりなさーい！', jobCarTop(), {y:3.2, ink:'#1d5ed6'}); setTimeout(() => jobSay('ごめんなさい…', {x:n.x, z:n.z, y:n.o.root.position.y}, {y:3}), 900); } } }; } }
+    const qs = jobCourse(5, null); if (!qs) return null;
+    return jobRun(qs, {timed:false, intro:'まちを パトロールしよう。わっかを じゅんばんに くぐってね', done:() => jobEnd(true, 6, 'パトロール おわり。まちは きょうも へいわ！')});
+  },
+  race(){
+    const key0 = hideKey(); let pick = null;
+    for (let ci = 0; ci < 3; ci++){ const qs = jobCourse(8, mulberry32(hideHash(key0 + '#race' + ci))); if (!qs) continue; const d = jobDist(qs[0]); if (!pick || d < pick.d) pick = {qs, d, ci}; }
+    if (!pick) return null; const key = key0 + '#' + pick.ci, name = 'コース ' + 'ABC'[pick.ci];
+    return jobRun(pick.qs, {timed:true, name, intro: name + '：スタートの わっかを くぐると タイムを はかるよ' + (JOB.best[key] ? '（じこベスト ' + JOB.best[key].toFixed(1) + 'びょう）' : ''),
+      done: c => { const t = c.time, old = JOB.best[key], rec = !old || t < old; if (rec){ JOB.best[key] = +t.toFixed(2); const ks = Object.keys(JOB.best); if (ks.length > 90) delete JOB.best[ks[0]]; store.set('job.best', JOB.best); }
+        jobEnd(true, rec ? 10 : 5, name + ' ゴール！　タイム <b>' + t.toFixed(1) + 'びょう</b>' + (rec ? (old ? '　しんきろく！（まえは ' + old.toFixed(1) + 'びょう）' : '　はじめての きろく！') : '　（ベスト ' + old.toFixed(1) + 'びょう）')); }});
+  }
+};
+// a string of points along the roads, each some way on from the one before, mostly keeping going the same way
+function jobCourse(n, r){
+  const qs = []; let q = r ? jobRoadPt(0, 1e9, {r, x:(LY.BX0 + LY.BX1)/2 + (r() - 0.5)*(LY.BX1 - LY.BX0)*0.6, z:(LY.BZ0 + LY.BZ1)/2 + (r() - 0.5)*(LY.BZ1 - LY.BZ0)*0.6}) : jobRoadPt(70, 260);
+  if (!q) return null; qs.push(q); let fwd = null;
+  for (let i = 1; i < n; i++){ const p = qs[i - 1], nx = jobRoadPt(85, 175, {r: r || Math.random, x:p.x, z:p.z, fwd, avoid:qs, sep:50}); if (!nx) break;
+    const dx = nx.x - p.x, dz = nx.z - p.z, l = Math.hypot(dx, dz) || 1; fwd = [dx/l, dz/l]; if (i === 1) p.h = Math.abs(angDiff(p.h, Math.atan2(dx, dz))) > Math.PI/2 ? p.h + Math.PI : p.h; nx.h = Math.abs(angDiff(nx.h, Math.atan2(dx, dz))) > Math.PI/2 ? nx.h + Math.PI : nx.h; qs.push(nx); }
+  return qs.length >= 3 ? qs : null;
+}
+function jobRun(qs, o){
+  return { kind: o.timed ? 'race' : 'police', qs, i:0, time:0, ic:'🏁', intro:o.intro, target:qs[0],
+    tick(dt, c){ const q = qs[c.i]; c.target = q; JOB.mapPts = qs.slice(c.i + 1);
+      for (let k = 0; k < qs.length; k++){ if (k < c.i){ jobRing(k, null); continue; } jobRing(k, qs[k], k === c.i ? (Math.sin(clock*8) > 0 ? '#fff2a0' : '#ffc21a') : '#c9d2dc'); JOB.rings[k].material.opacity = k === c.i ? 1 : 0.45; }
+      if (o.timed && c.i > 0) c.time += dt;
+      c.text = o.timed ? (c.i === 0 ? o.name + '　スタートの わっかへ' : o.name + '　' + c.i + ' / ' + (qs.length - 1) + '　⏱ ' + c.time.toFixed(1)) : 'パトロール　' + c.i + ' / ' + qs.length;
+      if (Math.hypot(q.x - car.x, q.z - car.z) < 6 && Math.abs(car.y - groundHeight(q.x, q.z)) < 7){ c.i++; starPop(q.x, groundHeight(q.x, q.z) + 3, q.z); tone(c.i === 1 && o.timed ? 1047 : 784 + c.i*40, 'triangle', 0.09, 0.2);
+        if (c.i >= qs.length) o.done(c); } } };
+}
+// ambulance and taxi: someone waits at the kerb; stop by them, then take them where they need to go
+function jobRide(kind){
+  const q = jobRoadPt(110, 420); if (!q) return null; const at = jobPlace(q), res = kind === 'rescue';
+  let dest = null, name = '';
+  if (LY.osm && city.pois){ const ok = res ? p => p.ic === '🏥' : p => p.n && '🚉🏫⛩🛕🏥📮📚🌳🛝🏪🛒🥐🧸🍴☕🍔🏦🏨🛍🏛'.includes(p.ic); let best = null, bs = 1e9;
+    for (const p of city.pois){ if (!ok(p) || !jobIn(p.x, p.z, 10)) continue; const d = Math.hypot(p.x - q.x, p.z - q.z), s = (d < 180 ? 180 - d : d > 800 ? d - 800 : 0) + Math.random()*(res ? 1 : 200); if (s < bs){ bs = s; best = p; } }
+    if (best){ const rp = jobRoadNear(best.x, best.z, 90); if (rp && Math.hypot(rp.x - q.x, rp.z - q.z) > 60){ dest = rp; name = best.n || (res ? 'びょういん' : ''); } } }
+  if (!dest){ dest = jobRoadPt(220, 700, {x:q.x, z:q.z}); if (!dest) return null; name = res ? 'びょういん' : ['えき', 'こうえん', 'スーパー', 'がっこう', 'ともだちの いえ', 'おばあちゃんの いえ'][(Math.random()*6)|0]; }
+  jobPerson(at, true);
+  return { stage:0, target:{x:q.x, z:q.z}, ic: res ? '🆘' : '🙋', intro: res ? 'たすけを よんでいる ひとが いるよ。サイレンを ならして いそごう' : 'てを あげている おきゃくさんを のせよう',
+    tick(dt, c){ jobPersonTick();
+      if (c.stage === 0){ c.target = q; c.ic = res ? '🆘' : '🙋'; c.text = res ? 'たすけを よんでいる ひとの ところへ！' : 'おきゃくさんの ちかくで とまろう';
+        if (jobDist(q) < 10 && jobStopped()){ c.stage = 1; c.t1 = c.t; c.len = Math.hypot(dest.x - q.x, dest.z - q.z); jobPerson(null); doorSound(); popSound();
+          const w = res ? 'びょういんまで おねがいします' : name + 'まで おねがいします'; say(w); jobSay(w, jobCarTop(), {y:3.2, life:3}); } return; }
+      c.target = dest; c.ic = res ? '🏥' : '📍'; c.text = res ? name + 'へ いそいで！' : name + ' まで おねがいします';
+      if (jobDist(dest) < 12 && jobStopped()){ const k = jobPlace(dest), fast = c.t - c.t1 < c.len/8 + 18; doorSound();
+        jobPerson(k, true); c.keepPed = true; setTimeout(() => { if (!JOB.cur) jobPerson(null); }, 4200);
+        jobSay(res ? 'たすかりました！' : 'ありがとう！', k, {y:2.4}); say('ありがとう');
+        const coins = res ? (fast ? 11 : 8) : 3 + Math.min(9, Math.round(c.len/90));
+        jobEnd(true, coins, res ? name + 'に ついたよ。' + (fast ? 'とっても はやかった！' : 'もう あんしん！') : name + 'に とうちゃく。「ありがとう、また のるね」'); } } };
+}
+
+/* ---- every frame: the job itself, the beacon, the pill at the top, the horn button's word ---- */
+function jobTick(dt){
+  const J = JOB;
+  if (J.city !== city){ const same = J.cur && J.data && OSM.on && OSM.data === J.data; J.city = city; J.data = OSM.on ? OSM.data : null; if (J.cur && !same) jobEnd(false); }
+  if (S.mode !== 'drive'){ if (J.cur) jobEnd(false); jobUi(); return; }
+  const c = J.cur;
+  if (c && dt > 0){ c.t += dt; if (!WALK.on && !RIDE.on && !ROOM.on){ try { c.tick(dt, c); } catch (e){ console.warn('job tick', e); jobEnd(false); } } }
+  const B = J.bc, cc = J.cur;
+  if (cc && cc.target && !ROOM.on){ if (!B || !B.on || B.t !== cc.target || B.ic !== cc.ic){ jobBeacon(cc.target, cc.info.col, cc.ic || cc.info.ic); J.bc.t = cc.target; J.bc.ic = cc.ic; }
+    const g = J.bc.g, t = cc.target; g.position.set(t.x, t.y != null ? t.y : groundHeight(t.x, t.z), t.z); const far = clamp(jobDist(t)/60, 0.5, 2.2);
+    J.bc.pil.scale.set(1, far, 1); J.bc.pil.material.opacity = 0.55 + 0.25*Math.sin(clock*4); J.bc.ring.rotation.y = clock; J.bc.sp.position.y = 6.5*Math.min(1.6, far) + Math.sin(clock*3)*0.4; J.bc.sp.scale.setScalar(3.2*Math.max(1, far*0.8)); g.visible = true; }
+  else if (B && B.on){ jobBeacon(null); }
+  if (!WALK.on && !ROOM.on && WALK.fx.length) walkFxUpdate(dt);
+  { const h = document.getElementById('tHorn'), want = !!(cc && cc.wantHorn && !WALK.on); if (h && want !== J.hornTxt){ J.hornTxt = want; if (!WALK.on) h.textContent = want ? 'みずを かける' : 'プップー'; } }
+  jobUi(dt);
+}
+function jobUi(dt){
+  const J = JOB, wrap = document.getElementById('jobWrap'); if (!wrap) return; J.uiT -= dt || 1; if (J.uiT > 0) return; J.uiT = 0.12;
+  const c = J.cur, k = jobKind(), show = S.mode === 'drive' && !ROOM.on && !RIDE.on && !!(c || k);
+  if (wrap.hidden === show) wrap.hidden = !show; document.body.classList.toggle('jobon', show); if (!show) return;
+  const x = document.getElementById('jobX'), a = document.getElementById('jobA'), box = document.getElementById('jobBox'); let html, deg = null;
+  if (!c){ const I = JOB_INFO[k]; html = I.ic + ' <b>' + I.n + '</b>　' + (isTouch ? 'おして はじめる' : '<kbd>Q</kbd> で はじめる'); }
+  else if (WALK.on) html = c.info.ic + ' くるまに もどって つづけよう';
+  else { html = c.info.ic + ' ' + (c.text || c.info.n); const t = c.target; if (t){ const d = jobDist(t); html += '　<b>' + (d < 95 ? Math.round(d/5)*5 : Math.round(d/10)*10) + 'm</b>';
+      const h = camState.init ? camState.h : car.h; deg = (((h - Math.atan2(t.x - car.x, t.z - car.z))*180/Math.PI % 360) + 540) % 360 - 180; } }
+  if (html !== J.html){ J.html = html; document.getElementById('jobT').innerHTML = html; }
+  x.hidden = !c; box.classList.toggle('idle', !c); a.style.display = deg == null ? 'none' : ''; if (deg != null) a.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
+}
+// the minimap: the place to go (red, pulsing) and the ones after it (small)
+function jobMap(c, s, k, zoom, vis, R){
+  const J = JOB.cur; if (!J) return; const z = k/zoom;
+  c.fillStyle = '#ffb020'; c.strokeStyle = '#ffffff'; c.lineWidth = 1.4*z;
+  for (const p of JOB.mapPts){ const dx = (p.x - car.x)*s, dz = (p.z - car.z)*s; if (Math.abs(dx) > vis || Math.abs(dz) > vis) continue; c.beginPath(); c.arc(dx, dz, 3.6*z, 0, 7); c.fill(); c.stroke(); }
+  const t = J.target; if (!t) return; let dx = (t.x - car.x)*s, dz = (t.z - car.z)*s; const l = Math.hypot(dx, dz); if (l > R){ dx *= R/l; dz *= R/l; }
+  c.fillStyle = J.info.col; c.lineWidth = 2.2*z; c.beginPath(); c.arc(dx, dz, (6.5 + Math.sin(clock*6)*1.5)*z, 0, 7); c.fill(); c.stroke();
+}
+{ const box = document.getElementById('jobBox'), x = document.getElementById('jobX');
+  if (box) box.addEventListener('click', e => { e.currentTarget.blur(); if (!JOB.cur) jobKey(); });
+  if (x) x.addEventListener('click', e => { e.currentTarget.blur(); JOB.qT = -9; jobKey(); }); }
+
 /* ---------------- loop ---------------- */
 function onResize(){ renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); POST.resize(); }
 addEventListener('resize', onResize);
@@ -8748,7 +9042,7 @@ function frame(now){
   sun.position.set(car.x + SUN_DIR.x*200, car.y + SUN_DIR.y*200, car.z + SUN_DIR.z*200);
   if (ROOM.on) roomCamera(dt); else if (RIDE.on) rideCamera(dt); else updateCamera(dt);
   cullChunks();
-  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt);
+  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt); jobTick(dt);
   sky.position.copy(camera.position);
   POST.render();
 }
@@ -8771,6 +9065,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
