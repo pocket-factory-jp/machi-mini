@@ -63,6 +63,10 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 #addr[hidden]{display:none}
 #loot{position:absolute;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 58px + var(--mm,132px));display:flex;align-items:center;gap:6px;padding:5px 13px 5px 8px;color:#fff;font-weight:800;font-size:17px;pointer-events:none;transition:transform .12s}
 #loot.pop{animation:lootpop .25s}
+#dayClk{margin-left:8px;padding-left:9px;border-left:1px solid rgba(255,255,255,.25);font-size:14px;white-space:nowrap}
+#wxLens{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#wxLens b{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.75),rgba(200,225,245,.28) 45%,rgba(120,160,200,.12) 70%,rgba(255,255,255,0));box-shadow:inset 0 -1px 2px rgba(255,255,255,.35);opacity:0;transition:opacity .25s}
+#wxLens i{position:absolute;left:50%;top:26vh;bottom:-8vh;width:10px;margin-left:-5px;border-radius:6px;background:linear-gradient(90deg,rgba(16,20,24,.62),rgba(60,66,72,.4));box-shadow:0 0 0 1px rgba(255,255,255,.08);transform-origin:50% 100%}
 @keyframes lootpop{50%{transform:scale(1.18)}}
 #loot .coin{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3a0,#ffc21a 55%,#c98400);box-shadow:0 0 0 2px #a86c00 inset}
 #hideBox{position:absolute;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 98px + var(--mm,132px));display:flex;align-items:center;gap:8px;padding:5px 12px 5px 9px;color:#fff;font-weight:800;font-size:14px;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 28px)}
@@ -224,6 +228,7 @@ button.way:active{background:rgba(255,255,255,.16)}
 </style>
 
 <div id="stage"></div>
+<div id="wxLens" hidden aria-hidden="true"><i></i></div>
 
 <section id="select" aria-label="くるまをえらぶ">
   <div class="seltop">
@@ -258,7 +263,7 @@ button.way:active{background:rgba(255,255,255,.16)}
     <button class="pill hb" id="pauseBtn" aria-label="メニュー（とめる）">⏸ メニュー</button>
   </div>
   <div id="compass" class="pill" aria-hidden="true"><canvas width="640" height="76"></canvas></div>
-  <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b></div>
+  <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b><span id="dayClk"></span></div>
   <div id="hideBox" class="pill" hidden aria-live="polite"><span>🙈 <b id="hideN">0/8</b></span><span id="hideM" class="hm"><i></i><i></i><i></i><i></i><i></i></span><span id="hideW">つめたい</span><svg id="hideA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></div>
   <div id="toast" class="hide"></div>
   <div id="walkHint" class="pill" hidden></div>
@@ -324,6 +329,11 @@ button.way:active{background:rgba(255,255,255,.16)}
         <h3>おと</h3>
         <div class="row"><button class="ghost" id="bgmBtn" aria-pressed="true">BGM</button><button class="ghost" id="sndBtn" aria-pressed="true">こうかおん</button></div>
         <div class="vols"></div>
+        <h3>じかん</h3>
+        <div class="chips" id="dayChips" role="radiogroup" aria-label="じかん"><button data-d="7.5">🌅 あさ</button><button data-d="12">☀ ひる</button><button data-d="17.3">🌇 ゆうがた</button><button data-d="21">🌙 よる</button><button data-d="flow">⏩ すすむ</button><button data-d="real">🕰 ほんとうの じかん</button></div>
+        <p class="osmhelp" id="dayHint"></p>
+        <h3>てんき</h3>
+        <div class="chips" id="wxChips" role="radiogroup" aria-label="てんき"><button data-w="sun">☀ はれ</button><button data-w="rain">☔ あめ</button><button data-w="snow">⛄ ゆき</button><button data-w="auto">🎲 ときどき かわる</button></div>
       </div>
       <div class="spage" data-p="help">
         <h3>あそびかた</h3>
@@ -333,6 +343,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li>ひかる ドアの まえで「はいる」を おすと、たてものの なかに はいれるよ。</li>
           <li><b>かくれんぼ</b>：まちの どこかに どうぶつの なかまが かくれているよ。おりて あるいて さがそう。メーターが あかく なるほど ちかいよ（たてものの なかに いる こも いるよ）。</li>
           <li>「ひこうき」「ジェットき」「ヘリコプター」などを えらぶと そらを とべるよ。</li>
+          <li>「せってい」で <b>じかん</b>（あさ・ひる・ゆうがた・よる・すすむ・ほんとうの じかん）と <b>てんき</b>（はれ・あめ・ゆき・ときどき かわる）を えらべるよ。よるは まどや がいとうが ひかるよ。</li>
         </ul>
         <h3 class="touchonly">スマホ・タブレット</h3>
         <p class="touchonly keys2">左の ◀ ▶ で ハンドル、右の アクセル と ブレーキ で はしるよ。オートアクセルに すると、ハンドルだけで あそべるよ。ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！</p>
@@ -404,13 +415,16 @@ const SUN_DIR = new THREE.Vector3(0.42, 0.78, 0.46).normalize();
 function skyMaterial(){
   return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite:false, fog:false,
-    uniforms:{ top:{value:new THREE.Color('#f6eee2')}, horizon:{value:HORIZON.clone()}, bottom:{value:new THREE.Color('#b99a78')}, sunDir:{value:SUN_DIR} },
+    uniforms:{ top:{value:new THREE.Color('#f6eee2')}, horizon:{value:HORIZON.clone()}, bottom:{value:new THREE.Color('#b99a78')}, sunDir:{value:SUN_DIR}, glow:{value:new THREE.Color(1, 0.9, 0.7)}, night:{value:0}, disc:{value:0} },
     vertexShader:'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader:[
-      'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vDir;',
+      'uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 glow; uniform float night; uniform float disc; varying vec3 vDir;',
       'void main(){ vec3 d = normalize(vDir); float h = d.y; vec3 c;',
       ' if (h > 0.0) c = mix(horizon, top, pow(h, 0.55)); else c = mix(horizon, bottom, pow(min(-h*3.0,1.0), 0.5));',
-      ' float s = max(dot(d, sunDir), 0.0); c += vec3(1.0,0.9,0.7) * pow(s, 10.0) * 0.25;',
+      ' float s = max(dot(d, sunDir), 0.0); c += glow * pow(s, 10.0) * 0.25;',
+      ' c += glow * disc * smoothstep(0.9990, 0.9994, s);   // the sun or the moon',
+      ' if (night > 0.01 && h > 0.0){ vec3 q = floor(d*420.0); float n = fract(sin(dot(q, vec3(12.9898,78.233,37.719)))*43758.5453);   // stars',
+      '  c += vec3(0.85,0.9,1.0) * step(0.9982, n) * night * smoothstep(0.02, 0.3, h) * (0.4 + 0.6*fract(n*91.7)); }',
       ' gl_FragColor = vec4(c, 1.0);',
       ' #include <tonemapping_fragment>',
       ' #include <encodings_fragment>',
@@ -836,6 +850,7 @@ KB_MAT_JP = KB_MAT.clone();
 KB_MAT_JP.onBeforeCompile = sh => {
   sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float pmask;\nattribute vec3 iroof;')
     .replace('#include <color_vertex>', 'vColor = vec3(1.0);\n#ifdef USE_COLOR\n vColor *= color;\n#endif\n#ifdef USE_INSTANCING_COLOR\n vColor *= pmask < 0.5 ? vec3(1.0) : (pmask < 1.5 ? instanceColor.xyz : iroof);\n#endif');
+  wxPatch(sh);
 };
 KB_MAT_JP.customProgramCacheKey = () => 'kbjp';
   return KB_MAT_JP; }
@@ -937,6 +952,7 @@ function knProps(PROPS){
     PROP_MAT_PAINT.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float pmask;')
         .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n vColor.xyz = color.xyz * mix(vec3(1.0), instanceColor.xyz, pmask);\n#endif');
+      wxPatch(sh);
     };
     const base = PROPS.parked;
     const P = (name, W, st) => knHas('car_' + name) ? Object.assign({}, base, {geo: knCarProp(name, W, st), mat: PROP_MAT_PAINT}) : null;
@@ -3334,7 +3350,7 @@ function curSp(){ return WALK.on ? WALK_SPEC : CARS[S.carIdx]; }
         falls back to the town-people look (red shirt, yellow cap) if the pack is missing ---- */
 let HERO_MAT = null;
 function buildWalkerJp(){
-  const P = KN.idx.jp_hero.parts, mat = HERO_MAT || (HERO_MAT = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.75}));
+  const P = KN.idx.jp_hero.parts, mat = HERO_MAT || (HERO_MAT = noSnow(new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.75})));
   const root = new THREE.Group(), nodes = {};
   for (const k of ['body', 'legL', 'legR', 'armL', 'armR', 'head']){
     const e = P[k], g = new THREE.Group(); g.position.set(e.pivot[0], e.pivot[1], e.pivot[2]);
@@ -3798,7 +3814,7 @@ function roomCamera(dt){
 /* ---- the room itself ---- */
 function roomScene(){
   if (ROOM.scene) return;
-  const sc = ROOM.scene = new THREE.Scene(); sc.background = new THREE.Color('#2b231d'); sc.environment = scene.environment || null;
+  const sc = ROOM.scene = new THREE.Scene(); sc.background = new THREE.Color('#2b231d'); sc.environment = DAY.envRoom || scene.environment || null;
   sc.add(new THREE.HemisphereLight('#fff4e4', '#7a6450', 0.78));
   const k = ROOM.key = new THREE.DirectionalLight('#fff0da', 1.7); k.castShadow = !SOFT_GL; k.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
   k.shadow.bias = -0.0005; k.shadow.normalBias = 0.03; sc.add(k); sc.add(k.target);
@@ -4858,7 +4874,7 @@ function buildOsmCity(seed){
         const woodMat = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.9});
         woodMat.onBeforeCompile = sh => {
           sh.vertexShader = sh.vertexShader.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float pmask;')
-            .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n vColor.xyz = color.xyz * mix(vec3(1.0), instanceColor.xyz, pmask);\n#endif'); };
+            .replace('#include <color_vertex>', '#include <color_vertex>\n#ifdef USE_INSTANCING_COLOR\n vColor.xyz = color.xyz * mix(vec3(1.0), instanceColor.xyz, pmask);\n#endif'); wxPatch(sh); };
         // leaves: shades around 1 (top lighter, underside darker) times the tree's own colour; trunk keeps its bark colour
         const wgeo = key => { const list = [], masks = [];
           for (const pk of ['leaf', 'trunk']){ const g0 = knPart('jp_tree_' + key, pk); if (!g0) continue; const g = g0.toNonIndexed(), a = g.attributes.color.array, n = a.length/3;
@@ -5427,7 +5443,7 @@ function buildOsmCity(seed){
   }
   scene.add(group);
   const graph = osmBuildGraphs(roads, pathPieces, railPieces);
-  city = {group, grid, ramps, av:LYAV, map, mapScale: ms, mox, moz, broken:[], inst, chunks, kb, TB, gaps, giants, osm:true, roads, blds, labels, waterPolys, waterLines, bridges, graph, trains:null};
+  city = {group, grid, ramps, av:LYAV, map, mapScale: ms, mox, moz, broken:[], inst, chunks, kb, TB, gaps, giants, osm:true, roads, blds, labels, waterPolys, waterLines, bridges, graph, trains:null, props, lu:luPolys, pois};
   if (AERIAL.on) setTimeout(aerialBuild, 0);
   city.trains = osmTrainsBuild(graph.railLines, group);
   try { city.rail = railBuild({group, pieces:railPieces, roads, paths:pathPieces, ribbon, blockedAt, addPoly, graph, trains:city.trains, pois:D.pois, bounds:[BX0, BZ0, BX1, BZ1]}); } catch (err){ console.warn('rail', err); city.rail = null; }
@@ -6742,7 +6758,7 @@ function buildCity(seed){
     group.add(farW, farR); kb.far = [farW, farR];
   }
   scene.add(group);
-  city = {group, grid, ramps, av:AV, map, mapScale: ms, mox, moz, broken:[], inst, chunks, kb, TB, gaps, giants};
+  city = {group, grid, ramps, av:AV, map, mapScale: ms, mox, moz, broken:[], inst, chunks, kb, TB, gaps, giants, props};
   lootBuild(seed);
 }
 function ico(rad, x, y, z){ const g = new THREE.IcosahedronGeometry(rad, 1); g.translate(x,y,z); return g; }
@@ -7126,7 +7142,7 @@ function makeNpc(){
   let want = pick(Math.random, NPC_TYPES), spec = ALL_SPECS.find(c => c.id === want);
   if (spec.knOnly && !knCarFits(spec)) spec = ALL_SPECS.find(c => c.id === 'sedan');
   const color = (spec.id === 'bus' || spec.npcColors) ? pick(Math.random, spec.colors) : pick(Math.random, NPC_COLS);
-  const o = buildCar(spec, color, true); scene.add(o.root, o.blob); o.root.visible = o.blob.visible = false;
+  const o = buildCar(spec, color, true); noSnowAll(o.root); scene.add(o.root, o.blob); o.root.visible = o.blob.visible = false;
   return {o, spec, color, alive:false, timer:0, x:0, z:0, h:0, v:0, spin:0, wait:0, ghost:0};
 }
 function npcPlan(n){
@@ -7225,7 +7241,7 @@ const pedGeo = {
   bag: new THREE.BoxGeometry(0.36,0.42,0.18)
 };
 const pedMatCache = {};
-const pmat = c => pedMatCache[c] || (pedMatCache[c] = new THREE.MeshStandardMaterial({color:c, roughness:0.8}));
+const pmat = c => pedMatCache[c] || (pedMatCache[c] = noSnow(new THREE.MeshStandardMaterial({color:c, roughness:0.8})));
 const SHIRTS = ['#e04f4f','#3f7fd9','#f2c230','#47a86b','#ffffff','#f08bb4','#8a63d2','#ff8c3a','#2f3640','#7fd0c4'];
 const PANTS = ['#2b3a55','#3d3d3d','#6b5a45','#1f4f7a','#d8cfc0'];
 const SKINS = ['#f1c9a5','#e0ac82','#c68863','#8d5a3c','#f6d7bd'];
@@ -7343,7 +7359,7 @@ function startPos(){ if (LY.osm){ const q = city && city.roads ? osmNearestRoad(
 function currentColor(){ const sp = CARS[S.carIdx]; const i = clamp(S.colorIdx[sp.id]||0, 0, sp.colors.length-1); return sp.colors[i]; }
 function spawnCar(){
   disposeCar(carObj);
-  carObj = buildCar(CARS[S.carIdx], currentColor());
+  carObj = buildCar(CARS[S.carIdx], currentColor()); noSnowAll(carObj.root);
   scene.add(carObj.root); scene.add(carObj.blob);
   placeCar(); setupEngine(CARS[S.carIdx]);
 }
@@ -8424,6 +8440,275 @@ function hideTick(dt){
   if (showA){ const h = camState.init ? camState.h : car.h, deg = (h - Math.atan2(near.x - car.x, near.z - car.z))*180/Math.PI; a.style.transform = 'rotate(' + (((deg % 360) + 540) % 360 - 180).toFixed(1) + 'deg)'; }
 }
 
+/* ---------------- time of day and weather ----------------
+   The hour is picked (あさ・ひる・ゆうがた・よる), runs by itself (a day in 20 minutes, the night a little faster) or follows the real clock.
+   The weather is fine, rain or snow, picked or changing now and then. One table of looks (sky, sun, fill light, fog) is blended by the hour,
+   greyed by cloud, and baked into the small environment map that lights and reflects on everything. At night street lamps and vending
+   machines glow, windows light up (a patch to the standard material, see wxPatch), and cars throw their headlights on the road.
+   Rain wets the ground and puts drops on the lens (a wiper clears them); snow settles on everything that faces up. */
+const DAY = { mode: ['fix', 'flow', 'real'].includes(store.get('day.mode', 'fix')) ? store.get('day.mode', 'fix') : 'fix', fix: +store.get('day.fix', 12) || 12, h: 12,
+  wx: ['sun', 'rain', 'snow', 'auto'].includes(store.get('day.wx', 'sun')) ? store.get('day.wx', 'sun') : 'sun', auto:'sun', autoT: 90 + Math.random()*120,
+  rain:0, snow:0, cover:0, pile:0, wet:0, night:0, saveT:0, last:0, key:'', bakeT:0, city:null, lamps:null, pools:null, nLamp:0, brokenKey:'', lightT:0,
+  head:null, heads:null, rainM:null, snowM:null, lens:null, drops:[], wipeT:0, rainSnd:null, sprayAcc:0, umb:null, clk:'', L:null };
+if (DAY.mode === 'flow') DAY.h = clamp(+store.get('day.h', 9) || 9, 0, 23.99); else if (DAY.mode === 'fix') DAY.h = DAY.fix;
+const DAYK = (() => { const C = h => new THREE.Color(h);
+  const k = (h, top, hor, bot, sun, sunI, hs, hg, hi, night, glow, exp) => ({h, top:C(top), hor:C(hor), bot:C(bot), sun:C(sun), sunI, hs:C(hs), hg:C(hg), hi, night, glow, exp});
+  const N = ['#0b1233', '#222d55', '#12161f', '#a9bdf0', 0.8, '#8390ba', '#2c3348', 0.74, 1, 0.5, 1.15], D = ['#f6eee2', '#eadbc4', '#b99a78', '#ffe2bd', 2.25, '#fff1de', '#8a6a4a', 0.72, 0, 1, 0.9];
+  return [k(0, ...N), k(4.6, ...N),
+    k(5.3, '#2a3562', '#b98078', '#3a3340', '#c9a4b4', 0.35, '#9a96bc', '#3a3444', 0.56, 0.75, 0.7, 1.0),
+    k(6.3, '#a9c4e4', '#ffd0a4', '#a08468', '#ffc890', 1.5, '#ffe8d4', '#80644a', 0.62, 0.15, 1.7, 0.92),
+    k(8, '#e6eef4', '#efe3cf', '#b99a78', '#fff0d6', 2.15, '#fff4e6', '#8a6a4a', 0.72, 0, 1, 0.9),
+    k(11, ...D), k(15.5, ...D),
+    k(17, '#f0d6b0', '#ffb877', '#a8825f', '#ffb060', 1.9, '#ffe0c0', '#8a6040', 0.64, 0.05, 1.9, 0.9),
+    k(18.2, '#62629a', '#ff8a55', '#5a4650', '#ff7a40', 0.9, '#d2a8b0', '#5a4048', 0.56, 0.6, 2.3, 0.95),
+    k(18.9, '#232a5a', '#6a4f78', '#2a2634', '#b08cb0', 0.35, '#7c7aaa', '#2a2838', 0.56, 0.9, 0.7, 1.0),
+    k(20, ...N), k(24, ...N)]; })();
+DAY.L = {top:new THREE.Color(), hor:new THREE.Color(), bot:new THREE.Color(), sun:new THREE.Color(), hs:new THREE.Color(), hg:new THREE.Color(), sunI:1, hi:1, night:0, glow:1, exp:0.9};
+
+/* ---- every standard material: snow on what faces up, a wet sheen in the rain, lit windows at night (only on materials marked WIN_GLOW) ---- */
+const WXU = { uSnow:{value:0}, uWet:{value:0}, uNight:{value:0}, uLit:{value:0.6} };
+function wxPatch(sh){
+  if (!sh.fragmentShader.includes('#include <roughnessmap_fragment>') || sh.vertexShader.includes('vUpN_')) return;
+  sh.uniforms.uSnow = WXU.uSnow; sh.uniforms.uWet = WXU.uWet; sh.uniforms.uNight = WXU.uNight; sh.uniforms.uLit = WXU.uLit;
+  const jp = sh.vertexShader.includes('iroof');
+  // a room's worth of windows is lit together: on instanced buildings by building, floor and side; elsewhere by a 3 m cell in the world
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vUpN_;\nvarying vec3 vWp_;\nvarying float vWin_;\nvarying float vRnd_;')
+    .replace('#include <defaultnormal_vertex>', ['#include <defaultnormal_vertex>', ' vUpN_ = inverseTransformDirection(transformedNormal, viewMatrix).y;', ' vWin_ = ' + (jp ? 'pmask < 0.5 ? 1.0 : 0.0' : '1.0') + ';',
+      '#ifdef USE_INSTANCING', ' vRnd_ = fract(sin(dot(vec4(instanceMatrix[3].x, instanceMatrix[3].z, floor(position.y/2.9 + 0.03), step(0.0, objectNormal.x)*2.0 + step(0.0, objectNormal.z)), vec4(12.9898, 78.233, 37.719, 9.173)))*43758.5453);',
+      '#else', ' vRnd_ = -1.0;', '#endif'].join('\n'))
+    .replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 wp_ = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\n wp_ = instanceMatrix * wp_;\n#endif\n vWp_ = (modelMatrix * wp_).xyz; }');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uSnow, uWet, uNight, uLit;\nvarying float vUpN_;\nvarying vec3 vWp_;\nvarying float vWin_;\nvarying float vRnd_;')
+    .replace('#include <color_fragment>', ['#include <color_fragment>',
+      ' vec3 base_ = diffuseColor.rgb; float up_ = smoothstep(0.5, 0.85, vUpN_);',
+      ' diffuseColor.rgb *= 1.0 - 0.2*uWet*up_;',
+      '#ifndef NO_SNOW', ' { float sn_ = uSnow*up_*0.92;', '#ifdef SNOW_LOW', ' sn_ *= 0.3;', '#endif', ' diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), sn_); }', '#endif'].join('\n'))
+    .replace('#include <roughnessmap_fragment>', ['#include <roughnessmap_fragment>',
+      ' roughnessFactor = mix(roughnessFactor, min(roughnessFactor, 0.3), uWet*up_*(1.0 - uSnow)*(1.0 - smoothstep(0.08, 0.45, dot(base_, vec3(0.3, 0.6, 0.1)))));'].join('\n'))
+    .replace('#include <emissivemap_fragment>', ['#include <emissivemap_fragment>',
+      '#ifdef WIN_GLOW',
+      ' { float lum_ = dot(base_, vec3(0.3, 0.6, 0.1));   // window glass: clearly blue, or dark and a little blue',
+      '   float glass_ = max(smoothstep(0.1, 0.2, base_.b - base_.r), (1.0 - smoothstep(0.07, 0.12, lum_))*step(base_.r*1.25, base_.b)*step(0.03, base_.b));',
+      '   glass_ *= (1.0 - smoothstep(0.25, 0.5, abs(vUpN_)))*vWin_;',
+      '   float rnd_ = vRnd_; if (rnd_ < 0.0){ vec3 cell_ = floor(vWp_*vec3(0.31, 0.36, 0.31) + 0.5); rnd_ = fract(sin(dot(cell_, vec3(12.9898, 78.233, 37.719)))*43758.5453); }',
+      '   vec3 lamp_ = fract(rnd_*13.7) > 0.86 ? vec3(0.7, 0.86, 1.0) : vec3(1.0, 0.7, 0.34);',
+      '   totalEmissiveRadiance += lamp_*glass_*step(rnd_, uLit)*uNight*(0.65 + 0.5*fract(rnd_*7.3)); }',
+      '#endif'].join('\n'));
+}
+THREE.Material.prototype.onBeforeCompile = wxPatch;
+for (const m of [KB_MAT, kbMatJp(), M.glass, M.office, M.brick, M.apartment, M.houseWall, M.darkglass, M.stone, M.shop, M.konbini]) if (m){ m.defines = m.defines || {}; m.defines.WIN_GLOW = ''; }
+for (const m of [OSM_MAT.road, OSM_MAT.line, M.avenue, M.paint, M.ramp]) if (m){ m.defines = m.defines || {}; m.defines.SNOW_LOW = ''; }   // roads keep showing through the snow
+// cars and people do not get snowed on
+function noSnow(m){ if (m && !(m.defines && 'NO_SNOW' in m.defines)){ m.defines = m.defines || {}; m.defines.NO_SNOW = ''; m.needsUpdate = true; } return m; }
+function noSnowAll(root){ root.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(noSnow); }); return root; }
+
+/* ---- the environment map, baked small from the sky as it is now (the same size every time, so nothing has to be compiled again) ---- */
+const DAYENV = (() => {
+  const crt = new THREE.WebGLCubeRenderTarget(64, {type: THREE.HalfFloatType}), cam = new THREE.CubeCamera(1, 200, crt), es = new THREE.Scene();
+  const sm = skyMaterial(); sm.uniforms = sky.material.uniforms; es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), sm));
+  const gm = new THREE.MeshBasicMaterial({color:'#6a6f74'}), g = new THREE.Mesh(new THREE.CircleGeometry(48, 24), gm); g.rotation.x = -Math.PI/2; g.position.y = -2; es.add(g);
+  const pm = new THREE.PMREMGenerator(renderer);
+  return { gm, bake(rt){ cam.update(renderer, es); return pm.fromCubemap(crt.texture, rt || null); } };
+})();
+
+/* ---- the look for an hour (blended between the two nearest rows of the table), then greyed by cloud ---- */
+function dayLook(h, cover){
+  const K = DAYK, L = DAY.L; let i = 0; while (i < K.length - 2 && K[i + 1].h <= h) i++;
+  const a = K[i], b = K[i + 1]; let t = clamp((h - a.h)/Math.max(1e-6, b.h - a.h), 0, 1); t = t*t*(3 - 2*t);
+  for (const c of ['top', 'hor', 'bot', 'sun', 'hs', 'hg']) L[c].copy(a[c]).lerp(b[c], t);
+  for (const c of ['sunI', 'hi', 'night', 'glow', 'exp']) L[c] = lerp(a[c], b[c], t);
+  if (cover > 0.001){ const g = new THREE.Color(), k = cover*0.85;
+    for (const c of ['top', 'hor', 'bot']){ const v = (L[c].r*0.3 + L[c].g*0.6 + L[c].b*0.1)*(c === 'top' ? 0.78 : 0.86); g.setRGB(v*0.97, v, v*1.04); L[c].lerp(g, k); }
+    { const v = (L.sun.r + L.sun.g + L.sun.b)/3; g.setRGB(v, v, v*1.03); L.sun.lerp(g, k); }
+    L.sunI *= 1 - 0.62*cover; L.hi *= 1 + 0.12*cover; L.glow *= 1 - 0.9*cover; }
+  return L;
+}
+function dayApply(force){
+  const D = DAY, L = dayLook(D.h, D.cover), U = sky.material.uniforms, day = D.h > 5.3 && D.h < 18.9;
+  U.top.value.copy(L.top); U.horizon.value.copy(L.hor); U.bottom.value.copy(L.bot);
+  U.glow.value.copy(L.sun).multiplyScalar(L.glow); U.night.value = L.night*(1 - 0.85*D.cover); U.disc.value = (day ? 2.2 : 3.2)*(1 - D.cover);
+  if (day){ const a = (D.h - 6)/12*Math.PI; SUN_DIR.set(0.9*Math.cos(a) + 0.42*Math.sin(a), Math.max(0.16, 0.78*Math.sin(a)), 0.46).normalize(); }
+  else SUN_DIR.set(-0.5, 0.72, 0.42).normalize();
+  const thick = Math.max(D.rain*0.75, D.snow);
+  scene.fog.color.copy(L.hor); scene.fog.near = lerp(520, 70, thick); scene.fog.far = lerp(2600, D.snow > D.rain ? 700 : 1100, thick);
+  hemi.color.copy(L.hs); hemi.groundColor.copy(L.hg); hemi.intensity = L.hi; sun.color.copy(L.sun); sun.intensity = L.sunI;
+  renderer.toneMappingExposure = L.exp;
+  D.night = L.night; WXU.uNight.value = L.night; WXU.uLit.value = D.h > 22.5 || D.h < 5 ? 0.3 : 0.72;
+  WXU.uSnow.value = D.pile; WXU.uWet.value = D.wet;
+  sharedCarMats.head.emissiveIntensity = 1.2 + 3*L.night;
+  // the environment map follows (not more often than a few times a second)
+  const key = L.top.getHexString() + L.hor.getHexString() + Math.round(L.hi*40);
+  if (force || (key !== D.key && performance.now() - D.bakeT > 300)){ D.key = key; D.bakeT = performance.now();
+    DAYENV.gm.color.copy(L.hg).lerp(L.hor, 0.35); D.env = DAYENV.bake(D.env); scene.environment = D.env.texture; }
+}
+{ // the first bake replaces the one made at start-up; the rooms keep a daytime one of their own
+  const old = scene.environment; DAY.envRoom = DAYENV.bake(null).texture;
+  dayApply(true); if (old && old !== scene.environment) old.dispose();
+}
+
+/* ---- settings (せってい → じかん・てんき) and the little clock beside the coins ---- */
+const DAY_FIX = [[7.5, '🌅 あさ'], [12, '☀ ひる'], [17.3, '🌇 ゆうがた'], [21, '🌙 よる']];
+function dayChips(){
+  const cur = DAY.mode === 'fix' ? String(DAY.fix) : DAY.mode;
+  document.querySelectorAll('#dayChips button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.d === cur)));
+  document.querySelectorAll('#wxChips button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.w === DAY.wx)));
+  const h = $('#dayHint'); if (h) h.textContent = DAY.mode === 'flow' ? 'あそんでいる あいだに あさ → ひる → ゆうがた → よる と すすむよ（20ぷんで 1にち）' : DAY.mode === 'real' ? 'いまの ほんとうの じかんと おなじ あかるさに なるよ' : '';
+}
+function daySet(d){
+  if (d === 'flow' || d === 'real'){ DAY.mode = d; } else { DAY.mode = 'fix'; DAY.fix = +d; store.set('day.fix', DAY.fix); }
+  store.set('day.mode', DAY.mode); dayChips();
+}
+function wxSet(w){ DAY.wx = w; store.set('day.wx', w); if (w === 'auto'){ DAY.auto = 'sun'; DAY.autoT = 40 + Math.random()*60; } dayChips(); }
+document.querySelectorAll('#dayChips button').forEach(b => { b.setAttribute('role', 'radio'); b.onclick = () => daySet(b.dataset.d); });
+document.querySelectorAll('#wxChips button').forEach(b => { b.setAttribute('role', 'radio'); b.onclick = () => wxSet(b.dataset.w); });
+dayChips();
+function dayClock(){
+  const D = DAY, el = document.getElementById('dayClk'); if (!el) return;
+  const hh = Math.floor(D.h), mm = Math.floor((D.h - hh)*6)*10, ic = D.snow > 0.4 ? '⛄' : D.rain > 0.4 ? '☔' : D.h >= 19 || D.h < 5 ? '🌙' : D.h < 8 ? '🌅' : D.h >= 16.5 ? '🌇' : '☀';
+  const t = ic + ' ' + hh + ':' + (mm < 10 ? '0' : '') + mm; if (t !== D.clk){ D.clk = t; el.textContent = t; }
+}
+
+/* ---- lights of the night: lamp heads and vending machines (glowing points), pools of light under the lamps, headlights on the road ---- */
+const DAY_GLOW = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,.55)'); gr.addColorStop(0.6, 'rgba(255,255,255,.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const DAY_BEAM = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  for (const x of [20, 44]){ const gr = g.createRadialGradient(x, 118, 2, x, 70, 78); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.35, 'rgba(255,255,255,.42)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.beginPath(); g.moveTo(x - 6, 128); g.lineTo(x - 30, 0); g.lineTo(x + 30, 0); g.lineTo(x + 6, 128); g.closePath(); g.fill(); }
+  return new THREE.CanvasTexture(c); })();
+const DAY_PT_MAT = new THREE.ShaderMaterial({ transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false,
+  uniforms:{k:{value:0}, scale:{value:600}},
+  vertexShader:'attribute float sz; attribute vec3 col; varying vec3 vC; uniform float scale;\nvoid main(){ vC = col; vec4 mv = modelViewMatrix*vec4(position, 1.0); gl_Position = projectionMatrix*mv; gl_PointSize = min(sz*scale/max(1.0, -mv.z), 160.0); }',
+  fragmentShader:'varying vec3 vC; uniform float k;\nvoid main(){ float d = length(gl_PointCoord - 0.5)*2.0; float a = pow(max(0.0, 1.0 - d), 2.4); gl_FragColor = vec4(vC*a*k, 1.0); }' });
+const DAY_POOL_MAT = new THREE.MeshBasicMaterial({map:DAY_GLOW, color:'#ffd9a0', transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, opacity:0, polygonOffset:true, polygonOffsetFactor:-4, polygonOffsetUnits:-4});
+const DAY_BEAM_MAT = new THREE.MeshBasicMaterial({map:DAY_BEAM, color:'#fff0cc', transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, opacity:0, polygonOffset:true, polygonOffsetFactor:-5, polygonOffsetUnits:-5});
+function dayCityLights(){
+  const D = DAY; D.city = city; D.lamps = D.pools = null; D.nLamp = 0; D.brokenKey = '';
+  if (!city || !city.props) return;
+  const PD = propDefs(), lamps = city.props.lamp || [], vend = city.props.vending || [], cap = isTouch ? 1500 : 4000;
+  // where the lamp's head is on its model: the middle of the top of it
+  let hx = 0, hy = 4.2, hz = 0;
+  try { const g = PD.lamp.geo; g.computeBoundingBox(); const top = g.boundingBox.max.y, p = g.attributes.position; let n = 0, sx = 0, sz = 0;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) > top*0.88){ n++; sx += p.getX(i); sz += p.getZ(i); }
+    if (n){ hx = sx/n; hz = sz/n; hy = top*0.94; } } catch (e){}
+  const nL = Math.min(lamps.length, cap), nV = Math.min(vend.length, 600), n = nL + nV; if (!n) return;
+  const pos = new Float32Array(n*3), col = new Float32Array(n*3), sz = new Float32Array(n);
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI/2), DAY_POOL_MAT, Math.max(1, nL)), o = new THREE.Object3D();
+  for (let i = 0; i < nL; i++){ const q = lamps[i], s = q[3] || 1, gy = q[5] != null ? q[5] : groundHeight(q[0], q[1]), sn = Math.sin(q[2]), cs = Math.cos(q[2]);
+    const x = q[0] + (hx*cs + hz*sn)*s, z = q[1] + (-hx*sn + hz*cs)*s;
+    pos[i*3] = x; pos[i*3 + 1] = gy + hy*s; pos[i*3 + 2] = z; col[i*3] = 1; col[i*3 + 1] = 0.82; col[i*3 + 2] = 0.52; sz[i] = 2.6;
+    o.position.set(x, gy + 0.1, z); o.scale.set(11, 1, 11); o.updateMatrix(); pools.setMatrixAt(i, o.matrix); }
+  for (let j = 0; j < nV; j++){ const q = vend[j], i = nL + j, gy = q[5] != null ? q[5] : groundHeight(q[0], q[1]);
+    pos[i*3] = q[0] + Math.sin(q[2])*0.3; pos[i*3 + 1] = gy + 1.25; pos[i*3 + 2] = q[1] + Math.cos(q[2])*0.3; col[i*3] = 0.75; col[i*3 + 1] = 0.9; col[i*3 + 2] = 1; sz[i] = 2.1; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('col', new THREE.BufferAttribute(col, 3)); g.setAttribute('sz', new THREE.BufferAttribute(sz, 1));
+  const pts = new THREE.Points(g, DAY_PT_MAT); pts.frustumCulled = false; pts.renderOrder = 3; pts.visible = false;
+  pools.frustumCulled = false; pools.renderOrder = 2; pools.visible = false; pools.count = nL;
+  city.group.add(pts); city.group.add(pools); D.lamps = pts; D.pools = pools; D.nLamp = nL;
+}
+function dayLights(dt){
+  const D = DAY, k = clamp((D.night - 0.25)/0.5, 0, 1);
+  if (D.city !== city){ try { dayCityLights(); } catch (e){ console.warn('day lights', e); D.city = city; } }
+  if (D.lamps){ D.lamps.visible = D.pools.visible = k > 0.01;
+    if (k > 0.01){ DAY_PT_MAT.uniforms.k.value = k*1.25; DAY_PT_MAT.uniforms.scale.value = renderer.domElement.height*0.5/Math.tan(camera.fov*Math.PI/360); DAY_POOL_MAT.opacity = k*0.34;
+      // a lamp that was knocked over goes dark until it is back
+      D.lightT -= dt; if (D.lightT <= 0){ D.lightT = 0.4; const dead = []; for (const b of city.broken) if (b.key === 'lamp' && b.i < D.nLamp) dead.push(b.i); const key = dead.join(',');
+        if (key !== D.brokenKey){ D.brokenKey = key; const sz = D.lamps.geometry.attributes.sz, set = new Set(dead), o = new THREE.Object3D(), p = D.lamps.geometry.attributes.position;
+          for (let i = 0; i < D.nLamp; i++){ const off = set.has(i); sz.array[i] = off ? 0 : 2.6; o.position.set(p.getX(i), off ? -999 : groundHeight(p.getX(i), p.getZ(i)) + 0.1, p.getZ(i)); o.scale.set(11, 1, 11); o.updateMatrix(); D.pools.setMatrixAt(i, o.matrix); }
+          sz.needsUpdate = true; D.pools.instanceMatrix.needsUpdate = true; } } } }
+  // headlights: the player's car, and the cars near by
+  if (!D.head){ const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI/2); g.translate(0, 0, 0.5);
+    D.head = new THREE.Mesh(g, DAY_BEAM_MAT); D.head.renderOrder = 2; D.head.frustumCulled = false; D.head.rotation.order = 'YXZ'; scene.add(D.head);
+    D.heads = new THREE.InstancedMesh(g, DAY_BEAM_MAT, 40); D.heads.renderOrder = 2; D.heads.frustumCulled = false; D.heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(D.heads); D.ho = new THREE.Object3D(); D.ho.rotation.order = 'YXZ'; }
+  const on = k > 0.01 && !ROOM.on; DAY_BEAM_MAT.opacity = k*0.5;
+  const mine = on && !WALK.on && !RIDE.on && !car.fly && !car.air;
+  D.head.visible = mine;
+  if (mine){ const sp = CARS[S.carIdx], fx = Math.sin(car.h), fz = Math.cos(car.h), len = 13, x0 = car.x + fx*sp.L*0.48, z0 = car.z + fz*sp.L*0.48, y0 = groundHeight(x0, z0, car.y), y1 = groundHeight(x0 + fx*len, z0 + fz*len, car.y);
+    D.head.position.set(x0, y0 + 0.09, z0); D.head.rotation.set(-Math.asin(clamp((y1 - y0)/len, -0.5, 0.5)), car.h, 0); D.head.scale.set(sp.W*2.6, 1, len); }
+  let n = 0;
+  if (on){ const o = D.ho; for (const m of npcs){ if (!m.alive || n >= 40) continue; const dx = m.x - car.x, dz = m.z - car.z; if (dx*dx + dz*dz > 170*170) continue;
+      const fx = Math.sin(m.h), fz = Math.cos(m.h); o.position.set(m.x + fx*m.spec.L*0.48, m.o.root.position.y + 0.1, m.z + fz*m.spec.L*0.48); o.rotation.set(0, m.h, 0); o.scale.set(m.spec.W*2.4, 1, 9); o.updateMatrix(); D.heads.setMatrixAt(n++, o.matrix); }
+    if (WALK.on && WALK.park && n < 40){ const P = WALK.park, sp = CARS[S.carIdx]; o.position.set(P.x + Math.sin(P.h)*sp.L*0.48, P.y + 0.1, P.z + Math.cos(P.h)*sp.L*0.48); o.rotation.set(0, P.h, 0); o.scale.set(sp.W*2.6, 1, 11); o.updateMatrix(); D.heads.setMatrixAt(n++, o.matrix); } }
+  D.heads.count = n; D.heads.visible = n > 0; if (n) D.heads.instanceMatrix.needsUpdate = true;
+}
+
+/* ---- rain and snow in the air: a box of streaks / flakes that stays round the camera (each one keeps its own place in the world) ---- */
+function wxParticles(){
+  const D = DAY; if (D.rainM) return;
+  const mk = (n, two) => { const a = new Float32Array(n*(two ? 6 : 3)), e = new Float32Array(n*(two ? 2 : 1));
+    for (let i = 0; i < n; i++){ const x = Math.random(), y = Math.random(), z = Math.random(); if (two){ a.set([x, y, z, x, y, z], i*6); e[i*2] = 0; e[i*2 + 1] = 1; } else { a.set([x, y, z], i*3); e[i] = Math.random(); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1)); return g; };
+  const head = 'attribute float e; uniform float t; uniform vec3 cen; uniform vec3 box; uniform vec3 vel; varying float vA;\n';
+  D.rainM = new THREE.LineSegments(mk(isTouch ? 800 : 1500, true), new THREE.ShaderMaterial({transparent:true, depthWrite:false, fog:false,
+    uniforms:{t:{value:0}, cen:{value:new THREE.Vector3()}, box:{value:new THREE.Vector3(44, 26, 44)}, vel:{value:new THREE.Vector3(3.5, -27, 1)}, amt:{value:0}, tint:{value:new THREE.Color('#cfe0f2')}},
+    vertexShader: head + 'void main(){ vec3 w = position*box + vel*t; vec3 p = cen + (fract((w - cen)/box) - 0.5)*box; p -= normalize(vel)*e*0.85; vA = 1.0 - e*0.85; gl_Position = projectionMatrix*viewMatrix*vec4(p, 1.0); }',
+    fragmentShader:'uniform float amt; uniform vec3 tint; varying float vA;\nvoid main(){ gl_FragColor = vec4(tint, amt*vA*0.55); }'}));
+  D.snowM = new THREE.Points(mk(isTouch ? 900 : 1700, false), new THREE.ShaderMaterial({transparent:true, depthWrite:false, fog:false,
+    uniforms:{t:{value:0}, cen:{value:new THREE.Vector3()}, box:{value:new THREE.Vector3(40, 24, 40)}, vel:{value:new THREE.Vector3(0.6, -1.9, 0.2)}, amt:{value:0}, scale:{value:600}, tint:{value:new THREE.Color('#ffffff')}},
+    vertexShader: head + 'uniform float scale;\nvoid main(){ vec3 w = position*box + vel*t + vec3(sin(t*0.9 + e*40.0), 0.0, cos(t*0.7 + e*31.0))*0.45; vec3 p = cen + (fract((w - cen)/box) - 0.5)*box; vA = 0.6 + 0.4*e; vec4 mv = viewMatrix*vec4(p, 1.0); gl_Position = projectionMatrix*mv; gl_PointSize = clamp((0.07 + 0.07*e)*scale/max(0.6, -mv.z), 1.5, 14.0); }',
+    fragmentShader:'uniform float amt; uniform vec3 tint; varying float vA;\nvoid main(){ float d = length(gl_PointCoord - 0.5)*2.0; gl_FragColor = vec4(tint, amt*vA*smoothstep(1.0, 0.4, d)); }'}));
+  for (const m of [D.rainM, D.snowM]){ m.frustumCulled = false; m.renderOrder = 30; m.visible = false; scene.add(m); }
+}
+const _wxv = new THREE.Vector3();
+function wxAir(){
+  const D = DAY, any = D.rain > 0.01 || D.snow > 0.01; if (!any && !D.rainM) return; wxParticles();
+  const inside = ROOM.on || (RIDE.on && RIDE.cam !== 2);
+  camera.getWorldDirection(_wxv); const cx = camera.position.x + _wxv.x*13, cy = camera.position.y + _wxv.y*13 + 2, cz = camera.position.z + _wxv.z*13, dim = 1 - 0.55*D.night;
+  for (const [m, a] of [[D.rainM, D.rain], [D.snowM, D.snow]]){ m.visible = a > 0.01 && !ROOM.on; if (!m.visible) continue; const U = m.material.uniforms;
+    U.t.value = clock; U.cen.value.set(cx, cy, cz); U.amt.value = a*(inside ? 0.6 : 1); U.tint.value.setRGB(dim*0.84, dim*0.9, dim*0.97); if (m === D.snowM){ U.tint.value.setRGB(dim, dim, dim); U.scale.value = renderer.domElement.height*0.5/Math.tan(camera.fov*Math.PI/360); } }
+}
+
+/* ---- drops on the lens and a wiper (only while driving), the sound of rain, spray from the wheels, an umbrella on foot ---- */
+const WX_CALM = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+function wxLens(rdt){
+  const D = DAY; let el = D.lens;
+  const show = D.rain > 0.3 && S.mode === 'drive' && !WALK.on && !ROOM.on && !RIDE.on && !S.paused && !WX_CALM;
+  if (!el){ if (!show) return; el = D.lens = document.getElementById('wxLens'); if (!el) return;
+    for (let i = 0; i < 26; i++){ const b = document.createElement('b'); el.appendChild(b); D.drops.push({b, on:false, t:Math.random()*3, a:0}); } D.wiper = el.querySelector('i'); }
+  if (el.hidden === show) el.hidden = !show; if (!show) return;
+  D.wipeT += rdt; const ph = (D.wipeT % 2.4)/2.4, tri = ph < 0.5 ? ph*2 : 2 - ph*2, e = tri*tri*(3 - 2*tri), ang = -64 + 128*e, prev = D.wipeA == null ? ang : D.wipeA; D.wipeA = ang;
+  D.wiper.style.transform = 'rotate(' + ang.toFixed(1) + 'deg)';
+  const W = innerWidth, H = innerHeight, px = W/2, py = H*1.08, lo = Math.min(prev, ang), hi = Math.max(prev, ang);
+  for (const d of D.drops){
+    if (!d.on){ d.t -= rdt; if (d.t <= 0){ d.on = true; const x = Math.random()*W, y = Math.random()*H*0.92, s = 10 + Math.random()*22; d.a = Math.atan2(x - px, py - y)*180/Math.PI;
+        d.b.style.cssText = 'left:' + x.toFixed(0) + 'px;top:' + y.toFixed(0) + 'px;width:' + s.toFixed(0) + 'px;height:' + (s*1.15).toFixed(0) + 'px;opacity:' + (0.35 + Math.random()*0.35).toFixed(2); } }
+    else if (d.a >= lo - 1.5 && d.a <= hi + 1.5){ d.on = false; d.t = 0.2 + Math.random()*1.9; d.b.style.opacity = '0'; } }
+}
+function wxSound(){
+  const D = DAY, ctx = audio.ctx; if (!ctx) return;
+  if (!D.rainSnd){ if (D.rain < 0.02) return; const s = ctx.createBufferSource(); s.buffer = audio.white; s.loop = true; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.35;
+    const g = ctx.createGain(); g.gain.value = 0; s.connect(f); f.connect(g); g.connect(audio.master); s.start(); D.rainSnd = {s, g}; }
+  const v = S.mode === 'drive' && !S.paused ? D.rain*(ROOM.on ? 0.02 : 0.07) : D.rain*0.02;
+  D.rainSnd.g.gain.setTargetAtTime(v, ctx.currentTime, 0.4);
+}
+function wxGround(dt){
+  const D = DAY; if (S.mode !== 'drive' || ROOM.on || RIDE.on) return;
+  if (!WALK.on && !car.fly && !car.air && (D.wet > 0.4 || D.pile > 0.4)){ const av = Math.abs(car.v); if (av > 7){ D.sprayAcc += dt*av*0.5;
+      const sp = CARS[S.carIdx], fx = Math.sin(car.h), fz = Math.cos(car.h), snow = D.pile > 0.4 && D.pile >= D.wet;
+      while (D.sprayAcc > 1){ D.sprayAcc -= 1; const k = Math.random() < 0.5 ? -1 : 1, px = car.x - fx*sp.L*0.4 + fz*k*sp.W*0.45, pz = car.z - fz*sp.L*0.4 - fx*k*sp.W*0.45;
+        burst(px, car.y + 0.12, pz, 1, snow ? ['#ffffff', '#eef3f8'] : ['#dcebf7', '#ffffff', '#b9d3e6'], {speed:1.2, up:2.2 + av*0.05, size:snow ? 0.16 : 0.09, grav:snow ? 9 : 16, life:0.55, dx:-fx*1.5, dz:-fz*1.5, jit:0.3, jitY:0.05}); } } }
+  // an umbrella while walking in the rain or the snow
+  const o = WALK.obj; if (!o) return; const want = WALK.on && (D.rain > 0.3 || D.snow > 0.3);
+  if (want && !D.umb){ const c = ['#e8453c', '#ffd23a', '#2f8fe0', '#3fae5a'][(Math.random()*4)|0], cone = new THREE.ConeGeometry(0.78, 0.3, 8, 1, true); cone.translate(0.1, 2.32, 0.02);
+    const m = new THREE.Mesh(mergeColored([colored(cone, c), gCy(0.018, 0.018, 1.35, 5, 0.1, 1.68, 0.02, '#5a4a3a'), gIc(0.035, 0.1, 2.49, 0.02, '#5a4a3a', 1, 1, 1, 0)]), new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.6, side:THREE.DoubleSide}));
+    m.castShadow = true; D.umb = m; }
+  if (D.umb){ if (want && D.umb.parent !== o.root) o.root.add(D.umb); D.umb.visible = want; if (want) D.umb.rotation.z = Math.sin(clock*1.7)*0.03; }
+}
+
+/* ---- every frame ---- */
+function dayTick(dt){
+  const D = DAY, now = performance.now(), rdt = D.last ? Math.min(0.1, (now - D.last)/1000) : 0; D.last = now;
+  if (D.mode === 'real'){ const d = new Date(), h = d.getHours() + d.getMinutes()/60 + d.getSeconds()/3600, df = ((h - D.h + 36) % 24) - 12; D.h = (D.h + clamp(df, -rdt*9, rdt*9) + 24) % 24; }
+  else if (D.mode === 'flow'){ if (S.mode === 'drive'){ D.h = (D.h + dt*0.02*(D.h > 20.5 || D.h < 4.6 ? 2.5 : 1)) % 24; D.saveT += dt; if (D.saveT > 10){ D.saveT = 0; store.set('day.h', +D.h.toFixed(2)); } } }
+  else { const df = ((D.fix - D.h + 36) % 24) - 12; D.h = (D.h + clamp(df, -rdt*9, rdt*9) + 24) % 24; }
+  // the weather drifts towards what was picked (or, on "now and then", what the dice said)
+  if (D.wx === 'auto' && S.mode === 'drive'){ D.autoT -= dt; if (D.autoT <= 0){ const mo = new Date().getMonth(), cold = mo === 11 || mo < 2;
+      if (D.auto !== 'sun'){ D.auto = 'sun'; D.autoT = 150 + Math.random()*200; } else { D.auto = Math.random() < 0.6 ? (cold ? 'snow' : 'rain') : (cold ? 'rain' : 'sun'); D.autoT = 80 + Math.random()*90; } } }
+  const want = D.wx === 'auto' ? D.auto : D.wx, ease = (v, to, s) => v + clamp(to - v, -rdt/s, rdt/s);
+  D.rain = ease(D.rain, want === 'rain' ? 1 : 0, 5); D.snow = ease(D.snow, want === 'snow' ? 1 : 0, 5); D.cover = Math.max(D.rain, D.snow);
+  D.pile = clamp(D.pile + (D.snow > 0.5 ? rdt/28 : -rdt/(D.rain > 0.3 ? 8 : 30)), 0, 1);
+  D.wet = clamp(D.wet + (D.rain > 0.3 ? rdt/6 : -rdt/40), 0, 1);
+  dayApply(false); dayLights(dt); wxAir(); wxLens(rdt); wxSound(); wxGround(dt); dayClock();
+}
+
 /* ---------------- loop ---------------- */
 function onResize(){ renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); POST.resize(); }
 addEventListener('resize', onResize);
@@ -8463,7 +8748,7 @@ function frame(now){
   sun.position.set(car.x + SUN_DIR.x*200, car.y + SUN_DIR.y*200, car.z + SUN_DIR.z*200);
   if (ROOM.on) roomCamera(dt); else if (RIDE.on) rideCamera(dt); else updateCamera(dt);
   cullChunks();
-  kbUpdate(); doorTick(dt); hideTick(dt);
+  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt);
   sky.position.copy(camera.position);
   POST.render();
 }
@@ -8486,6 +8771,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
