@@ -194,6 +194,9 @@ button.towncard:active{transform:scale(.98)}
 .sclose{width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.1);font-size:18px;font-weight:800}
 .sbody{overflow-y:auto;overscroll-behavior:contain;padding:4px 16px calc(env(safe-area-inset-bottom,0px) + 18px);-webkit-user-select:text;user-select:text}
 .spage{display:none;flex-direction:column;gap:10px} .spage.on{display:flex}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5} #flash.on{animation:flash .45s ease-out} @keyframes flash{0%{opacity:.85}100%{opacity:0}}
+#albumBody{display:flex;flex-direction:column;gap:10px} .phg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px} .phg figure{margin:0;background:rgba(255,255,255,.08);border-radius:12px;overflow:hidden;display:flex;flex-direction:column} .phg img{width:100%;display:block} .phg figcaption{font-size:12px;padding:4px 8px;min-height:1.4em} .phg figure div{display:flex;gap:6px;padding:0 6px 6px} .phg .ghost{flex:1;min-height:32px;font-size:13px;text-align:center;text-decoration:none;color:inherit;display:flex;align-items:center;justify-content:center;border-radius:10px}
+.zk{display:flex;flex-direction:column;gap:4px} .zk span{display:flex;flex-wrap:wrap;gap:4px} .zk i{font-style:normal;font-size:13px;padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.14)} .zk i.no{opacity:.45}
 .spage h3{margin:8px 0 0;font-size:13px;color:var(--ink-dim);font-weight:800}
 #sheet *,#sheet *::before,.garage *{box-sizing:border-box}
 .spage.cols .b{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -267,6 +270,7 @@ button.way:active{background:rgba(255,255,255,.16)}
   <div id="mapwrap" role="button" tabindex="0" aria-label="ちずの おおきさを かえる"><canvas id="map" width="264" height="264" aria-label="ちず"></canvas><b id="mapz">中</b></div>
   <div id="addr" class="pill" hidden></div>
   <div class="topbtns">
+    <button class="pill hb" id="photoBtn" aria-label="しゃしんを とる">📷</button>
     <button class="pill hb" id="camBtn">🎥 カメラ</button>
     <button class="pill hb" id="walkBtn">🚶 おりる</button>
     <button class="pill hb" id="pauseBtn" aria-label="メニュー（とめる）">⏸ メニュー</button>
@@ -274,6 +278,7 @@ button.way:active{background:rgba(255,255,255,.16)}
   <div id="compass" class="pill" aria-hidden="true"><canvas width="640" height="76"></canvas></div>
   <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b><span id="dayClk"></span></div>
   <div id="hideBox" class="pill" hidden aria-live="polite"><span>🙈 <b id="hideN">0/8</b></span><span id="hideM" class="hm"><i></i><i></i><i></i><i></i><i></i></span><span id="hideW">つめたい</span><svg id="hideA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></div>
+  <div id="flash"></div>
   <div id="toast" class="hide"></div>
   <div id="jobWrap" hidden><button id="jobBox" class="pill"><span id="jobT"></span><svg id="jobA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></button><button id="jobX" class="pill" aria-label="おしごとを やめる" hidden>✕</button></div>
   <div id="walkHint" class="pill" hidden></div>
@@ -303,8 +308,11 @@ button.way:active{background:rgba(255,255,255,.16)}
         <button class="big" id="resetBtn">🛣 みちに もどる</button>
         <button class="big" id="menuBtn">🚗 くるまを かえる</button>
         <button class="big" id="pauseTown">🗺 まちを かえる</button>
+        <button class="big" id="pausePhoto">📷 しゃしんを とる</button>
+        <button class="big" id="pauseAlbum">📒 ずかん・アルバム</button>
         <button class="big" id="pauseSet">🔊 おと・せってい</button>
       </div>
+      <div class="spage" data-p="album"><div id="albumBody"></div></div>
       <div class="spage cols" data-p="town">
         <div class="b b-now">
           <h3>① いまの まち</h3>
@@ -355,6 +363,9 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li>「ひこうき」「ジェットき」「ヘリコプター」などを えらぶと そらを とべるよ。</li>
           <li>「せってい」で <b>じかん</b>（あさ・ひる・ゆうがた・よる・すすむ・ほんとうの じかん）と <b>てんき</b>（はれ・あめ・ゆき・ときどき かわる）を えらべるよ。よるは まどや がいとうが ひかるよ。</li>
           <li><b>おしごと</b>：はたらく くるまに のって、うえの「おしごと」を おす（<kbd>Q</kbd>／パッドの 十字キー上）と はじまるよ。しょうぼうしゃ＝かじを けす、きゅうきゅうしゃ＝びょういんへ、パトカー＝パトロールと おいかけっこ、ゴミしゅうしゅうしゃ、タクシー、バス、トラック＝たっきゅうびん。ほかの くるまは わっかを くぐる レース。やめるときは ✕ を 2かい。</li>
+          <li><b>どろんこ</b>：たんぼや 水たまり、土の みちを はしると くるまが よごれるよ。🚿 の <b>せんしゃ ゲート</b>（ちずの みずいろ）を くぐると ぴかぴか。</li>
+          <li><b>あるいて あそぶ</b>：じはんきで のみもの（あしが はやくなる）、こうえんの ブランコ・すべりだい、ねこや いぬを なでる（2かいで ついてくる）、むしとり、みずべで つり、💬 の ひとの おねがい。どれも ちかくで <kbd>Space</kbd>（スマホは まんなかの ボタン）。</li>
+          <li><b>しゃしん</b>：📷（<kbd>P</kbd>）で とれるよ。メニューの「ずかん・アルバム」で みられるよ。</li>
         </ul>
         <h3 class="touchonly">スマホ・タブレット</h3>
         <p class="touchonly keys2">左の ◀ ▶ で ハンドル、右の アクセル と ブレーキ で はしるよ。オートアクセルに すると、ハンドルだけで あそべるよ。ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！</p>
@@ -3591,6 +3602,7 @@ const SHOP_ALL = Object.values(SHOP_ITEMS).reduce((a, l) => a + l.length, 0);
 function walkAction(){
   if (ROOM.on){ roomAction(); return; } if (ROOM.busy) return;
   if (RIDE.on){ toggleCam(); return; }
+  if (WALK.on && WALK.act && WALK.act.key){ WALK.act.key(); return; }
   if (!WALK.on || WALK.act) return; initAudio();
   { const f = rideFind(); if (f){ rideOn(f); return; } }
   if (WALK.door){ roomEnter(WALK.door); return; }
@@ -7415,6 +7427,7 @@ addEventListener('keydown', e => {
     if (e.code==='Enter') startDrive();
   } else {
     if (e.code==='KeyC') toggleCam();
+    if (e.code==='KeyP') photoAsk();
     if (e.code==='KeyE') walkToggle();
     if (e.code==='KeyJ') walkJump();
     if (e.code==='KeyQ') jobKey();
@@ -7808,13 +7821,14 @@ $('#sndBtn').setAttribute('aria-pressed', String(!S.muted));
 $('#bgmBtn').setAttribute('aria-pressed', String(S.bgm));
 
 /* ---------- pull-out panels (まち・せってい・あそびかた, and the pause menu while driving) ---------- */
-const SHEET_T = {pause: '⏸ おやすみちゅう', town: '🗺 まち', set: '⚙ せってい', help: '？ あそびかた'};
+const SHEET_T = {album: '📒 ずかん・アルバム', pause: '⏸ おやすみちゅう', town: '🗺 まち', set: '⚙ せってい', help: '？ あそびかた'};
 function sheetOpen(p){
   const el = $('#sheet'); el.hidden = false;
   el.querySelectorAll('.spage').forEach(x => x.classList.toggle('on', x.dataset.p === p));
   el.querySelector('.spanel').classList.toggle('narrow', p !== 'town');
   $('#sheetTitle').textContent = SHEET_T[p]; S.sheet = p;
   if (S.mode === 'drive'){ S.paused = true; keys.clear(); for (const k in touch) touch[k] = false; hornRelease(); }
+  if (p === 'album') albumRender();
   if (p === 'town'){ townRender(); recentRender(); wideChip(); wideHaveLoad().then(widePageUI); }
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
@@ -8972,7 +8986,7 @@ function jobTick(dt){
   if (J.city !== city){ const same = J.cur && J.data && OSM.on && OSM.data === J.data; J.city = city; J.data = OSM.on ? OSM.data : null; if (J.cur && !same) jobEnd(false); }
   if (S.mode !== 'drive'){ if (J.cur) jobEnd(false); jobUi(); return; }
   const c = J.cur;
-  if (c && dt > 0){ c.t += dt; if (!WALK.on && !RIDE.on && !ROOM.on){ try { c.tick(dt, c); } catch (e){ console.warn('job tick', e); jobEnd(false); } } }
+  if (c && dt > 0){ c.t += dt; if ((c.foot || !WALK.on) && !RIDE.on && !ROOM.on){ try { c.tick(dt, c); } catch (e){ console.warn('job tick', e); jobEnd(false); } } }
   const B = J.bc, cc = J.cur;
   if (cc && cc.target && !ROOM.on){ if (!B || !B.on || B.t !== cc.target || B.ic !== cc.ic){ jobBeacon(cc.target, cc.info.col, cc.ic || cc.info.ic); J.bc.t = cc.target; J.bc.ic = cc.ic; }
     const g = J.bc.g, t = cc.target; g.position.set(t.x, t.y != null ? t.y : groundHeight(t.x, t.z), t.z); const far = clamp(jobDist(t)/60, 0.5, 2.2);
@@ -8988,7 +9002,7 @@ function jobUi(dt){
   if (wrap.hidden === show) wrap.hidden = !show; document.body.classList.toggle('jobon', show); if (!show) return;
   const x = document.getElementById('jobX'), a = document.getElementById('jobA'), box = document.getElementById('jobBox'); let html, deg = null;
   if (!c){ const I = JOB_INFO[k]; html = I.ic + ' <b>' + I.n + '</b>　' + (isTouch ? 'おして はじめる' : '<kbd>Q</kbd> で はじめる'); }
-  else if (WALK.on) html = c.info.ic + ' くるまに もどって つづけよう';
+  else if (WALK.on && !c.foot) html = c.info.ic + ' くるまに もどって つづけよう';
   else { html = c.info.ic + ' ' + (c.text || c.info.n); const t = c.target; if (t){ const d = jobDist(t); html += '　<b>' + (d < 95 ? Math.round(d/5)*5 : Math.round(d/10)*10) + 'm</b>';
       const h = camState.init ? camState.h : car.h; deg = (((h - Math.atan2(t.x - car.x, t.z - car.z))*180/Math.PI % 360) + 540) % 360 - 180; } }
   if (html !== J.html){ J.html = html; document.getElementById('jobT').innerHTML = html; }
@@ -9096,7 +9110,7 @@ function footVend(s){
   WALK.act = {t:0, dur:3.1, upd(dt, t){ faceTo(s.x, s.z, dt, 6);
       if (t > 0.45 && !got){ got = true; if (pay) lootAdd(-1); if (audio.ctx){ tone(740, 'square', 0.05, 0.07); setTimeout(() => noiseHit(audio.noise, 'lowpass', 320, 0.3, 0.16), 380); }
         setTimeout(() => walkSprite(it[0], {emoji:true, life:2.0, y:2.35, rise:0.1, size:0.8}), 420); }
-      if (t > 1.9 && !drank){ drank = true; const isNew = !FOOT.drinks.has(it[1]); FOOT.drinks.add(it[1]); store.set('foot.drinks', [...FOOT.drinks]); WALK.boostT = clock + 25;
+      if (t > 1.9 && !drank){ drank = true; FOOT.ev.drink++; const isNew = !FOOT.drinks.has(it[1]); FOOT.drinks.add(it[1]); store.set('foot.drinks', [...FOOT.drinks]); WALK.boostT = clock + 25;
         sfx('star') || tone(1047, 'triangle', 0.08, 0.3, 1568); starPop(car.x, car.y + 1.6, car.z, {n:10, cols:['#ffe98a', '#ffffff', '#7ad0ff'], size:0.16});
         toast('🥤 じはんきで ' + it[0] + ' ' + it[1] + 'を ' + (pay ? 'かったよ（コイン −1）' : 'もらったよ（おまけ！）') + '<br>ごくごく… <b>げんき いっぱい！</b>　しばらく あしが はやくなるよ' + (isNew ? '<br>のみもの ずかん ' + FOOT.drinks.size + ' / ' + DRINKS.length : ''), 4200); } },
     pose(o, t){ if (t < 1.2){ const k = Math.min(1, t*4, (1.2 - t)*5); o.arms[1].rotation.set(-1.45*k, 0, -0.05); }
@@ -9159,7 +9173,7 @@ function petSpawn(p){
 function petDo(s){
   const p = s.pet, K = p.K; let done = false;
   WALK.act = {t:0, dur:2.3, upd(dt, t){ faceTo(p.x, p.z, dt, 8); p.st = 'sit'; p.t = 2.5; p.h += angDiff(p.h, Math.atan2(car.x - p.x, car.z - p.z))*Math.min(1, dt*6);
-      if (t > 0.6 && !done){ done = true; p.love++; petVoice(K.dog); p.hop = 0.5;
+      if (t > 0.6 && !done){ done = true; p.love++; FOOT.ev.pet++; petVoice(K.dog); p.hop = 0.5;
         for (let i = 0; i < 4; i++) setTimeout(() => { const f = walkSprite('❤', {emoji:true, life:1.3, y:1.0 + i*0.12, rise:0.9, size:0.34}); f.x = p.x + (Math.random() - 0.5)*0.6; f.z = p.z + (Math.random() - 0.5)*0.6; f.gy = p.y; }, i*160);
         const isNew = !FOOT.friends.has(K.n); let msg = K.ic + ' ' + K.n + 'を なでたよ　' + (K.dog ? 'しっぽ ふりふり！' : 'ごろごろ…');
         if (p.love >= 2 && !p.follow && FOOT.pets.filter(o => o.follow).length < 3){ p.follow = true; msg = K.ic + ' ' + K.n + 'と <b>なかよく なった！</b>　ついてくるよ';
@@ -9196,7 +9210,7 @@ function petTick(dt){
 }
 
 /* ---- build per town, tick ---- */
-function footList(){ FOOT.list = FOOT.base.concat(FOOT.petItems); }
+function footList(){ FOOT.list = FOOT.base.concat(FOOT.petItems, FOOT.bugItems || [], FOOT.fishItem ? [FOOT.fishItem] : [], FOOT.ask ? [FOOT.ask.item] : []); }
 function footBuild(){
   const F = FOOT; if (F.grp){ scene.remove(F.grp); F.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); F.grp = null; }
   F.base = []; F.play = []; for (const p of F.pets){ scene.remove(p.g); p.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } F.pets = []; F.petItems = [];
@@ -9223,6 +9237,128 @@ function footTick(dt){
   if (dt > 0) petTick(dt);
   if (WALK.on && clock < (WALK.boostT || 0) && Math.abs(WALK.v) > 3){ F.sparkT -= dt; if (F.sparkT <= 0){ F.sparkT = 0.09; burst(car.x, car.y + 0.5, car.z, 1, ['#ffe98a', '#ffffff', '#7ad0ff'], {speed:0.5, up:1.2, size:0.12, grav:2, life:0.5, jit:0.2, jitY:0.3}); } }
 }
+
+/* ---------------- catching bugs, fishing, people who ask a favour, photos and the album ---------------- */
+const BUGS = [['🦋','ちょうちょ'], ['🐝','みつばち'], ['🐞','てんとうむし'], ['🦗','ばった'], ['🐛','あおむし'], ['🐜','あり'], ['🐌','かたつむり'], ['🐸','かえる'], ['✨','ほたる']];
+const FISH = [['🐟','ふな'], ['🐠','きんぎょ'], ['🦞','ザリガニ'], ['🐢','かめ'], ['🦀','かに'], ['🦐','えび'], ['🐡','ふぐ'], ['👢','ながぐつ']];
+Object.assign(FOOT, {bugs:[], bugT:0, bugSet: new Set(store.get('foot.bugs', []) || []), fishSet: new Set(store.get('foot.fish', []) || []), fishItem:null, fishT:0, water:false, ev:{drink:0, bug:0, fish:0, pet:0}, ask:null, askT:0});
+function footZukan(set, key, name, all, label, coins){ const isNew = !set.has(name); if (!isNew) return ''; set.add(name); store.set(key, [...set]); lootAdd(coins); lootPop(); sfx('unlock'); return '<br><b>はじめて！ コイン +' + coins + '</b>　' + label + ' ' + set.size + ' / ' + all; }
+
+/* ---- bugs: little sprites that flutter near you; Space swings the net ---- */
+function bugPick(x, z){ const night = DAY.h < 5 || DAY.h > 19, wet = DAY.rain > 0.3, s = PLAY.surf ? surfAt(x, z) : 2, pool = [];
+  if (night){ pool.push(8, 8, 3); if (s === 3 || s === 4) pool.push(7, 8); } else if (wet){ pool.push(6, 6, 7, 4); } else { pool.push(0, 0, 1, 2, 3, 4, 5); if (s === 3 || s === 4) pool.push(7, 7); if (s === 2) pool.push(3, 0); }
+  if (DAY.snow > 0.3) return -1; return pool[(Math.random()*pool.length)|0]; }
+function bugDo(s){
+  const b = s.bug, K = BUGS[b.k]; let done = false; const ok = Math.random() < 0.72;
+  WALK.act = {t:0, dur:1.5, upd(dt, t){ faceTo(b.x, b.z, dt, 10);
+      if (t > 0.45 && !done){ done = true; if (audio.ctx) noiseHit(audio.white, 'bandpass', 1400, 0.12, 0.18);
+        if (ok){ FOOT.ev.bug++; b.on = false; b.sp.visible = false; s.off = true; b.t = 6 + Math.random()*8; walkSprite(K[0], {emoji:true, life:1.8, y:2.4, rise:0.15, size:0.8}); tone(880, 'triangle', 0.08, 0.12); setTimeout(() => tone(1320, 'triangle', 0.08, 0.2), 100);
+          toast(K[0] + ' ' + K[1] + 'を つかまえた！　やさしく にがして あげたよ' + footZukan(FOOT.bugSet, 'foot.bugs', K[1], BUGS.length, 'いきもの ずかん', 2), 3200); }
+        else { b.flee = 2.5; walkSprite('にげられた！', {life:1.3, y:2.5, size:0.5}); } } },
+    pose(o, t){ const k = t < 0.45 ? -t/0.45 : Math.min(1, (t - 0.45)*7); o.arms[1].rotation.set(-2.7 + (k > 0 ? k*1.9 : k*0.3), 0, -0.2); o.arms[0].rotation.set(-2.5 + (k > 0 ? k*1.7 : 0), 0, 0.2); o.body.rotation.x = k > 0 ? 0.35*k*Math.min(1, (1.5 - t)*3) : -0.1; } };
+}
+function bugTick(dt){
+  const F = FOOT, walking = WALK.on && !ROOM.on && !RIDE.on;
+  if (!walking){ for (const b of F.bugs){ if (b.on){ b.on = false; b.sp.visible = false; b.item.off = true; } } return; }
+  if (!F.bugs.length){ for (let i = 0; i < 4; i++){ const sp = new THREE.Sprite(jobIcon('🦋')); sp.scale.set(0.55, 0.55, 1); sp.visible = false; sp.renderOrder = 19; scene.add(sp);
+      const b = {sp, on:false, x:0, z:0, y:0, k:0, t:1 + i*2, ph:Math.random()*9, cx:0, cz:0, flee:0}; b.item = {x:0, z:0, r:2.1, n:'', off:true, bug:b, look:{ic:'🦋', act:'あみで つかまえる'}, do:bugDo}; F.bugs.push(b); } F.bugItems = F.bugs.map(b => b.item); footList(); }
+  for (const b of F.bugs){
+    if (!b.on){ b.t -= dt; if (b.t > 0) continue; b.t = 2; const a = Math.random()*6.283, d = 7 + Math.random()*16, x = car.x + Math.sin(a)*d, z = car.z + Math.cos(a)*d; if (!jobFree(x, z)) continue; const k = bugPick(x, z); if (k < 0) continue;
+      b.k = k; b.cx = x; b.cz = z; b.x = x; b.z = z; b.gy = groundHeight(x, z); if (Math.abs(b.gy - car.y) > 3) continue; b.on = true; b.sp.visible = true; b.sp.material = jobIcon(BUGS[k][0]); b.item.off = false; b.item.n = BUGS[k][1]; b.item.look = {ic:BUGS[k][0], act:'あみで つかまえる'}; b.low = k >= 3 && k <= 7; continue; }
+    const d = Math.hypot(b.x - car.x, b.z - car.z); if (d > 45){ b.on = false; b.sp.visible = false; b.item.off = true; b.t = 1; continue; }
+    b.ph += dt; if (b.flee > 0){ b.flee -= dt; const a = Math.atan2(b.x - car.x, b.z - car.z); b.cx += Math.sin(a)*dt*5; b.cz += Math.cos(a)*dt*5; }
+    const r = b.low ? 0.5 : 1.6; b.x = b.cx + Math.sin(b.ph*0.9)*r; b.z = b.cz + Math.cos(b.ph*0.7)*r; const y = b.low ? 0.25 + Math.abs(Math.sin(b.ph*3))*(b.k === 3 || b.k === 7 ? 0.5 : 0.05) : 1.0 + Math.sin(b.ph*2.3)*0.35;
+    b.sp.position.set(b.x, b.gy + y, b.z); b.sp.material.rotation = 0; b.sp.scale.setScalar(b.k === 8 ? 0.4 + Math.sin(b.ph*5)*0.12 : 0.55); b.item.x = b.x; b.item.z = b.z; }
+}
+
+/* ---- fishing: stand at the water's edge; Space casts, Space again when the float dips ---- */
+function fishDo(s){
+  const fx = Math.sin(car.h), fz = Math.cos(car.h), bx = car.x + fx*4.2, bz = car.z + fz*4.2, by = groundHeight(bx, bz); let st = 0, bite = 1.6 + Math.random()*3.2, hit = -1, fl = null, done = false;
+  const end = (msg) => { done = true; if (fl){ fl.life = 0.01; } if (msg) toast(msg, 3200); };
+  WALK.act = {t:0, dur:9, key(){ const t = this.t; if (done || t < 0.8) return; if (st === 1 && t >= bite && t < bite + 1.1){ st = 2; hit = t; this.dur = t + 1.6; const K = FISH[(Math.random()*FISH.length)|0]; FOOT.ev.fish++;
+          if (audio.ctx){ noiseHit(audio.white, 'bandpass', 1500, 0.25, 0.4); tone(660, 'triangle', 0.08, 0.12); setTimeout(() => tone(990, 'triangle', 0.08, 0.25), 110); }
+          burst(bx, by + 0.2, bz, 14, ['#d8ecff', '#a8d0ee', '#ffffff'], {speed:2.5, up:4, size:0.12, grav:16, life:0.7}); walkSprite(K[0], {emoji:true, life:1.6, y:2.5, rise:0.2, size:0.9});
+          end(K[0] + ' ' + K[1] + 'が つれた！' + (K[1] === 'ながぐつ' ? '　…あれれ？' : '　すぐに にがして あげたよ') + footZukan(FOOT.fishSet, 'foot.fish', K[1], FISH.length, 'さかな ずかん', 2)); }
+        else if (st === 1){ st = 3; this.dur = t + 0.8; walkSprite('はやすぎた！', {life:1.2, y:2.5, size:0.5}); end(''); } },
+    upd(dt, t){ if (t > 0.7 && st === 0){ st = 1; fl = walkSprite('🔴', {emoji:true, life:20, y:0.25, rise:0, size:0.3}); fl.x = bx; fl.z = bz; fl.gy = by; if (audio.ctx) noiseHit(audio.white, 'bandpass', 1800, 0.12, 0.25); burst(bx, by + 0.1, bz, 6, ['#d8ecff', '#ffffff'], {speed:1.2, up:2, size:0.09, grav:14, life:0.5}); }
+      if (st === 1 && fl){ const biting = t >= bite && t < bite + 1.1; fl.y = biting ? 0.08 + Math.sin(t*30)*0.06 : 0.25 + Math.sin(t*3)*0.03;
+        if (biting && !this.told){ this.told = true; walkSprite('！', {life:1.0, y:2.6, ink:'#e8453c'}); if (audio.ctx) tone(1200, 'square', 0.06, 0.1); burst(bx, by + 0.1, bz, 5, ['#ffffff', '#d8ecff'], {speed:1, up:2.2, size:0.09, grav:14, life:0.4}); }
+        if (t > bite + 1.1){ st = 3; this.dur = t + 0.9; walkSprite('にげられた…', {life:1.3, y:2.5, size:0.5}); end(''); } } },
+    pose(o, t){ const cast = Math.min(1, t/0.7), up = st === 2 ? Math.min(1, (t - hit)*5) : 0; o.arms[1].rotation.set(-1.3 - (1 - cast)*1.4 - up*1.2, 0, -0.1); o.arms[0].rotation.set(-0.9 - up*1.4, 0, 0.35); o.body.rotation.x = up ? -0.25*up : 0.08; } };
+  if (!isTouch) toast('🎣 うきが しずんだら <kbd>Space</kbd>！', 2200); else toast('🎣 うきが しずんだら「つりを する」を もういちど！', 2400);
+}
+function fishTick(dt){
+  const F = FOOT; if (!F.fishItem){ F.fishItem = {x:0, z:0, r:3, n:'みずべ', off:true, look:{ic:'🎣', act:'つりを する'}, do:fishDo}; footList(); }
+  F.fishT -= dt; if (F.fishT > 0) return; F.fishT = 0.3; const it = F.fishItem; it.off = true;
+  if (!WALK.on || ROOM.on || RIDE.on || !LY.osm || typeof osmInWater !== 'function' || WALK.act) return;
+  const fx = Math.sin(car.h), fz = Math.cos(car.h); if (osmInWater(car.x, car.z)) return;
+  if (osmInWater(car.x + fx*3, car.z + fz*3) || osmInWater(car.x + fx*5, car.z + fz*5)){ it.off = false; it.x = car.x; it.z = car.z; F.water = true; }
+}
+
+/* ---- someone asks a favour (an errand on foot; it uses the job pill and beacon) ---- */
+JOB_INFO.errand = {ic:'💬', n:'おねがい', col:'#ff8fb0'};
+const ASKS = { drink:['のどが からから…。じはんきで のみものを かってきて くれない？', 'じはんきで のみものを かおう', 'のみものを わたす'], bug:['むしや いきものを 1ぴき つかまえて、みせて ほしいな', 'あみで いきものを つかまえよう', 'つかまえた はなしを する'],
+  pet:['この へんの ねこか いぬを なでて、げんきか みてきて くれる？', 'ねこか いぬを なでよう', 'げんきだったと つたえる'], fish:['さかなつりが みたいな。なにか つってきて！', 'みずべで つりを しよう', 'つれた はなしを する'] };
+function askDo(s){
+  const A = FOOT.ask, P = A.ped; initAudio();
+  if (JOB.cur && JOB.cur.kind === 'errand' && JOB.cur.stage === 2){ A.thanks = 2.5; jobSay('ありがとう！', {x:A.x, z:A.z, y:A.y}, {y:2.7, ink:'#e8457c'}); say('ありがとう'); jobEnd(true, 6, 'おねがいを かなえたよ。「ありがとう！ たすかったよ」'); A.leaveT = 4; s.off = true; return; }
+  if (JOB.cur) return;
+  const kinds = ['drink', 'bug', 'pet']; if (FOOT.water) kinds.push('fish'); if (!(city.props && city.props.vending && city.props.vending.length)) kinds.shift();
+  const need = kinds[(Math.random()*kinds.length)|0], T = ASKS[need], n0 = FOOT.ev[need];
+  let tg = null; if (need === 'drink'){ let bd = 1e9; for (const v of city.props.vending){ const d = Math.hypot(v[0] - car.x, v[1] - car.z); if (d < bd){ bd = d; tg = {x:v[0], z:v[1]}; } } }
+  const c = {kind:'errand', foot:true, stage:1, need, target:tg, ic: need === 'drink' ? '🥤' : null, text:T[1], t:0, car:S.carIdx, info:JOB_INFO.errand, keepPed:false,
+    tick(dt, c){ if (c.stage === 1 && FOOT.ev[need] > n0){ c.stage = 2; c.target = {x:A.x, z:A.z, y:A.y}; c.ic = '💬'; c.text = 'たのんだ ひとの ところへ もどろう'; s.off = false; s.look = {ic:'💬', act:T[2]}; sfx('tick', 0.6); toast('💬 できた！　たのんだ ひとの ところへ もどろう', 2600); } } };
+  JOB.cur = c; JOB.uiT = 0; s.off = true; jobSay('おねがい！', {x:A.x, z:A.z, y:A.y}, {y:2.7}); say('おねがい'); toast('💬 「' + T[0] + '」', 5200); sfx('tick', 0.6) || tone(660, 'triangle', 0.08, 0.15);
+  WALK.act = {t:0, dur:1.2, upd(dt){ faceTo(A.x, A.z, dt, 8); }, pose(o, t){ o.head.rotation.x = Math.sin(t*8)*0.15; } };
+}
+function askTick(dt){
+  const F = FOOT, walking = WALK.on && !ROOM.on && !RIDE.on; let A = F.ask;
+  if (!A){ if (!walking) return; const P = makePed(); scene.add(P.g); P.g.scale.setScalar(1); const mk = new THREE.Sprite(jobIcon('💬')); mk.scale.set(0.9, 0.9, 1); mk.position.y = 2.5; mk.renderOrder = 19; P.g.add(mk); P.g.visible = false;
+    A = F.ask = {ped:P, mk, on:false, x:0, z:0, y:0, thanks:0, leaveT:0}; A.item = {x:0, z:0, r:2.4, n:'まちの ひと', off:true, look:{ic:'💬', act:'はなしを きく'}, do:askDo}; footList(); }
+  const errand = JOB.cur && JOB.cur.kind === 'errand';
+  if (!errand && JOB.cur && A.on){ A.item.off = true; } else if (!errand && A.on && A.leaveT <= 0) A.item.off = false;
+  if (errand && JOB.cur.stage === 1) A.item.off = true;
+  if (A.leaveT > 0){ A.leaveT -= dt; if (A.leaveT <= 0){ A.on = false; A.ped.g.visible = false; A.item.off = true; F.askT = 20; } }
+  if (!A.on){ F.askT -= dt; if (F.askT > 0 || !walking || errand) return; F.askT = 1.5;
+    for (let t = 0; t < 8; t++){ const a = Math.random()*6.283, d = 16 + Math.random()*26, x = car.x + Math.sin(a)*d, z = car.z + Math.cos(a)*d; if (!jobFree(x, z)) continue; const y = groundHeight(x, z); if (Math.abs(y - car.y) > 3) continue;
+      A.x = x; A.z = z; A.y = y; A.on = true; A.item.x = x; A.item.z = z; A.item.off = !!JOB.cur; A.item.look = {ic:'💬', act:'はなしを きく'}; A.ped.g.position.set(x, y + 0.035, z); A.ped.g.visible = true; break; } return; }
+  if (!errand && A.leaveT <= 0 && Math.hypot(A.x - car.x, A.z - car.z) > 130){ A.on = false; A.ped.g.visible = false; A.item.off = true; F.askT = 2; return; }
+  const P = A.ped, d = Math.hypot(A.x - car.x, A.z - car.z); P.g.visible = !ROOM.on; A.mk.visible = !A.item.off; A.mk.position.y = 2.5 + Math.sin(clock*3)*0.08;
+  if (d < 30) P.g.rotation.y += angDiff(P.g.rotation.y, Math.atan2(car.x - A.x, car.z - A.z))*Math.min(1, dt*5);
+  A.thanks = Math.max(0, A.thanks - dt); const wave = A.thanks > 0 || (!A.item.off && d < 14);
+  P.arms[1].rotation.x = wave ? Math.PI*0.92 : 0; P.arms[1].rotation.z = wave ? Math.sin(clock*9)*0.4 : 0; P.g.position.y = A.y + 0.035 + (A.thanks > 0 ? Math.abs(Math.sin(clock*7))*0.15 : 0);
+}
+
+/* ---- photos and the album ---- */
+const PHOTO = {want:false, list: store.get('photo.list', []) || [], themes: new Set(store.get('photo.themes', []) || []), MAX:12};
+const PHOTO_THEMES = ['じんじゃ', 'おてら', 'おみせ', 'こうえん', 'どうぶつ', 'よる', 'ゆうやけ', 'あめ', 'ゆき', 'そらの うえ'];
+function photoAsk(){ if (S.mode !== 'drive' || ROOM.busy) return; if (S.sheet) sheetClose(); PHOTO.want = true; }
+function photoSnap(){
+  PHOTO.want = false; const src = renderer.domElement, w = 480, h = Math.round(w*src.height/src.width), cv = document.createElement('canvas'); cv.width = w; cv.height = h; let url = '';
+  try { cv.getContext('2d').drawImage(src, 0, 0, w, h); url = cv.toDataURL('image/jpeg', 0.8); } catch (e){ return; }
+  const th = [], fx = Math.sin(camState.init ? camState.h : car.h), fz = Math.cos(camState.init ? camState.h : car.h); let cap = '';
+  if (!ROOM.on){ let bd = 70; for (const s of PLAY.spots || []){ const dx = s.x - car.x, dz = s.z - car.z, d = Math.hypot(dx, dz); if (d < bd && (d < 12 || (dx*fx + dz*fz)/d > 0.3)){ bd = d; cap = s.n || ''; th[0] = {shrine:'じんじゃ', temple:'おてら', shop:'おみせ', park:'こうえん'}[s.type]; } }
+    if (FOOT.pets.some(p => p.on && Math.hypot(p.x - car.x, p.z - car.z) < 12)) th.push('どうぶつ');
+    if (DAY.h < 5 || DAY.h > 19) th.push('よる'); else if (DAY.h > 16.6 && DAY.h < 18.7) th.push('ゆうやけ'); if (DAY.rain > 0.3) th.push('あめ'); if (DAY.snow > 0.3) th.push('ゆき'); if (car.fly && car.y > 20) th.push('そらの うえ'); }
+  const tl = th.filter(Boolean), fresh = tl.filter(t => !PHOTO.themes.has(t)); fresh.forEach(t => PHOTO.themes.add(t)); if (fresh.length) store.set('photo.themes', [...PHOTO.themes]);
+  const hh = Math.floor(DAY.h), mm = Math.floor((DAY.h % 1)*60); PHOTO.list.push({d:url, c:((cap ? cap + '　' : '') + tl.filter(t => !cap || !/じんじゃ|おてら|おみせ|こうえん/.test(t)).join('・')).trim(), t:hh + ':' + String(mm).padStart(2, '0')});
+  while (PHOTO.list.length > PHOTO.MAX) PHOTO.list.shift();
+  for (let i = 0; i < 6; i++){ try { localStorage.setItem('machidrive.photo.list', JSON.stringify(PHOTO.list)); break; } catch (e){ PHOTO.list.shift(); } }
+  const fl = document.getElementById('flash'); if (fl){ fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
+  if (audio.ctx){ noiseHit(audio.white, 'highpass', 3000, 0.25, 0.06); setTimeout(() => noiseHit(audio.white, 'highpass', 2200, 0.2, 0.09), 90); }
+  let msg = '📷 パシャ！　アルバムに いれたよ'; if (fresh.length){ lootAdd(2*fresh.length); lootPop(); msg += '<br><b>はじめての しゃしん「' + fresh.join('・') + '」　コイン +' + 2*fresh.length + '</b>　' + PHOTO.themes.size + ' / ' + PHOTO_THEMES.length; }
+  toast(msg, 3400);
+}
+function albumRender(){
+  const el = document.getElementById('albumBody'); if (!el) return; const row = (ic, n, set, all, list) => '<div class="zk"><b>' + ic + ' ' + n + '　' + set.size + ' / ' + all + '</b><span>' + list.map(k => { const nm = Array.isArray(k) ? k[1] : k, e = Array.isArray(k) ? k[0] : (k.ic || ''); return set.has(nm) ? '<i>' + (e ? e + ' ' : '') + nm + '</i>' : '<i class="no">？</i>'; }).join('') + '</span></div>';
+  let h = '<h3>📷 アルバム（' + PHOTO.list.length + ' / ' + PHOTO.MAX + '）</h3>';
+  h += PHOTO.list.length ? '<div class="phg">' + PHOTO.list.map((p, i) => '<figure><img src="' + p.d + '" alt=""><figcaption>' + (p.c || 'まちの しゃしん') + '</figcaption><div><a class="ghost" download="machi-' + (i + 1) + '.jpg" href="' + p.d + '">ほぞん</a><button class="ghost" data-del="' + i + '">けす</button></div></figure>').reverse().join('') + '</div>' : '<p class="osmhelp">まだ しゃしんが ないよ。あそんでいる ときに 📷 を おすと とれるよ。</p>';
+  h += '<h3>📒 ずかん</h3>' + row('📷', 'しゃしんの テーマ', PHOTO.themes, PHOTO_THEMES.length, PHOTO_THEMES) + row('🦋', 'いきもの', FOOT.bugSet, BUGS.length, BUGS) + row('🎣', 'さかな', FOOT.fishSet, FISH.length, FISH) + row('🐾', 'なかよし', FOOT.friends, PET_KINDS.length, PET_KINDS.map(k => [k.ic, k.n])) + row('🥤', 'のみもの', FOOT.drinks, DRINKS.length, DRINKS);
+  el.innerHTML = h; el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { PHOTO.list.splice(+b.dataset.del, 1); store.set('photo.list', PHOTO.list); albumRender(); });
+}
+{ const b = document.getElementById('photoBtn'); if (b) b.onclick = e => { e.currentTarget.blur(); photoAsk(); };
+  const a = document.getElementById('pauseAlbum'); if (a) a.onclick = () => sheetOpen('album'); const p = document.getElementById('pausePhoto'); if (p) p.onclick = () => photoAsk(); }
+function foot2Tick(dt){ if (S.mode !== 'drive' || dt <= 0) return; bugTick(dt); fishTick(dt); askTick(dt); }
 
 /* ---------------- loop ---------------- */
 function onResize(){ renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); POST.resize(); }
@@ -9263,9 +9399,9 @@ function frame(now){
   sun.position.set(car.x + SUN_DIR.x*200, car.y + SUN_DIR.y*200, car.z + SUN_DIR.z*200);
   if (ROOM.on) roomCamera(dt); else if (RIDE.on) rideCamera(dt); else updateCamera(dt);
   cullChunks();
-  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt); jobTick(dt); washTick(dt); footTick(dt);
+  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt); jobTick(dt); washTick(dt); footTick(dt); foot2Tick(dt);
   sky.position.copy(camera.position);
-  POST.render();
+  POST.render(); if (PHOTO.want) photoSnap();
 }
 (async () => {
   await loadKenney();
@@ -9286,6 +9422,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { FOOT, WALK, walkAction, WASH, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { osmInWater, PHOTO, photoAsk, BUGS, FOOT, WALK, walkAction, WASH, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
