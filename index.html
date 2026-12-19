@@ -1362,7 +1362,7 @@ function osmIcon(t){
   if (a === 'bank') return '🏦'; if (a === 'fuel') return '⛽'; if (a === 'pharmacy') return '💊';
   if (s === 'convenience') return '🏪'; if (s === 'supermarket') return '🛒'; if (s === 'bakery') return '🥐'; if (s === 'books') return '📚'; if (s === 'toys') return '🧸';
   if (s) return '🛍';
-  if (t.leisure === 'park') return '🌳'; if (t.leisure === 'playground') return '🛝'; if (t.leisure === 'stadium' || t.leisure === 'sports_centre') return '🏟';
+  if (t.leisure === 'park') return '🌳'; if (t.leisure === 'playground') return '🎠'; if (t.leisure === 'stadium' || t.leisure === 'sports_centre') return '🏟';
   if (t.tourism === 'museum') return '🏛'; if (t.tourism === 'hotel') return '🏨'; if (t.tourism === 'attraction' || t.historic) return '📷';
   return null;
 }
@@ -3503,7 +3503,7 @@ function walkStep(dt, input){
   else {
     W.gasT = input.gas > 0 ? W.gasT + dt : 0;
     const run = input.run || W.gasT > 1.6;
-    const vT = input.gas > 0 ? (run ? 8.5 : 5)*Math.max(0.45, input.gas) : input.brake > 0 ? -2.2 : 0;
+    const vT = input.gas > 0 ? (run ? 8.5 : 5)*(clock < (W.boostT || 0) ? 1.4 : 1)*Math.max(0.45, input.gas) : input.brake > 0 ? -2.2 : 0;
     W.v += clamp(vT - W.v, -dt*26, dt*(W.v < 0 || vT < W.v ? 26 : 14));
     car.h += input.steer*(input.analog ? 3.4 : 3.0)*(W.v > 6 ? 0.8 : 1)*dt;
   }
@@ -3559,6 +3559,7 @@ function walkNearTick(dt){
   let best = null, bd = 1e9; const list = PLAY.spots || [];
   for (const s of list){ if (s.type === 'park') continue; const d = Math.hypot(s.x - car.x, s.z - car.z); if (d < s.r && d < bd){ bd = d; best = s; } }
   if (!best) for (const s of list){ if (s.type !== 'park' || car.x < s.minx || car.x > s.maxx || car.z < s.minz || car.z > s.maxz) continue; if (pointInPoly(car.x, car.z, s.p)){ best = s; break; } }
+  { const f = footNear(best && best.type !== 'park' ? bd : 1e9); if (f) best = f; }
   W.near = best; walkHint(best);
 }
 function walkHint(s){
@@ -3568,11 +3569,11 @@ function walkHint(s){
   let html = '';
   if (RIDE.on) html = '';
   else if (WALK.on && RIDE.near) html = '🚃 ' + (isTouch ? '「のる」で でんしゃに のれるよ' : '<kbd>Space</kbd> でんしゃに のる');
-  else if (WALK.on && WALK.door && !ROOM.on) html = '🚪 ' + (isTouch ? '「はいる」で たてものに はいれるよ' : '<kbd>Space</kbd> はいる'); else if (WALK.on && s){ const L = SPOT_LOOK[s.type]; html = L.ic + ' <b>' + (s.n || '') + '</b>　' + (isTouch ? '「' + L.act + '」を おしてね' : '<kbd>Space</kbd> ' + L.act); }
+  else if (WALK.on && WALK.door && !ROOM.on) html = '🚪 ' + (isTouch ? '「はいる」で たてものに はいれるよ' : '<kbd>Space</kbd> はいる'); else if (WALK.on && s){ const L = s.look || SPOT_LOOK[s.type]; html = L.ic + ' <b>' + (s.n || '') + '</b>　' + (isTouch ? '「' + L.act + '」を おしてね' : '<kbd>Space</kbd> ' + L.act); }
   else if (nearCar) html = '🚗 ' + (isTouch ? '「のる」で くるまに のれるよ' : '<kbd>E</kbd> くるまに のる');
   if (html !== WALK.hint){ WALK.hint = html; el.innerHTML = html; el.hidden = !html; }
   { const db = document.getElementById('doorBtn'), tn = WALK.on && !RIDE.on && RIDE.near, dr = !!(WALK.on && !RIDE.on && (WALK.door || tn) && !ROOM.on); if (db){ db.hidden = !dr; if (dr) db.textContent = tn ? '🚃 のる' : '🚪 はいる'; } document.body.classList.toggle('atdoor', dr); }
-  const h = document.getElementById('tHorn'); if (h && WALK.on){ const t = RIDE.on ? 'けしき' : RIDE.near ? 'のる' : WALK.door && !ROOM.on ? 'はいる' : s ? SPOT_LOOK[s.type].act : 'こんにちは'; if (h.textContent !== t) h.textContent = t; }
+  const h = document.getElementById('tHorn'); if (h && WALK.on){ const t = RIDE.on ? 'けしき' : RIDE.near ? 'のる' : WALK.door && !ROOM.on ? 'はいる' : s ? (s.look || SPOT_LOOK[s.type]).act : 'こんにちは'; if (h.textContent !== t) h.textContent = t; }
 }
 
 /* ---- things to do on foot ---- */
@@ -3595,6 +3596,7 @@ function walkAction(){
   if (WALK.door){ roomEnter(WALK.door); return; }
   const s = WALK.near;
   if (!s) return walkGreet();
+  if (s.do){ s.do(s); if (WALK.act) WALK.v = 0; return; }
   const tx = s.fx != null ? s.fx : s.x, tz = s.fz != null ? s.fz : s.z;
   if (s.type === 'shrine'){
     let rang = false, claps = 0, done = false;
@@ -5292,7 +5294,7 @@ function buildOsmCity(seed){
   // the crossings were added to `lines` above, so rebuild that mesh
   for (const m of accChunks(lines, OSM_MAT.line)) group.add(m);
   // name boards for stations, schools, shrines, shops… (shown when near)
-  const labels = [], ORDER = '🚉🏫⛩🛕⛪🏥🏛📮👮🚒📚🌳🛝🏟🏪🛒🥐🧸🍴☕🍔🏦⛽💊🏨📷🛍';
+  const labels = [], ORDER = '🚉🏫⛩🛕⛪🏥🏛📮👮🚒📚🌳🎠🏟🏪🛒🥐🧸🍴☕🍔🏦⛽💊🏨📷🛍';
   const pois = (D.pois || []).filter(po => po.x > BX0 && po.x < BX1 && po.z > BZ0 && po.z < BZ1)
     .sort((a, b) => ORDER.indexOf(a.ic) - ORDER.indexOf(b.ic));
   for (const po of pois){
@@ -8946,7 +8948,7 @@ function jobRun(qs, o){
 function jobRide(kind){
   const q = jobRoadPt(110, 420); if (!q) return null; const at = jobPlace(q), res = kind === 'rescue';
   let dest = null, name = '';
-  if (LY.osm && city.pois){ const ok = res ? p => p.ic === '🏥' : p => p.n && '🚉🏫⛩🛕🏥📮📚🌳🛝🏪🛒🥐🧸🍴☕🍔🏦🏨🛍🏛'.includes(p.ic); let best = null, bs = 1e9;
+  if (LY.osm && city.pois){ const ok = res ? p => p.ic === '🏥' : p => p.n && '🚉🏫⛩🛕🏥📮📚🌳🎠🏪🛒🥐🧸🍴☕🍔🏦🏨🛍🏛'.includes(p.ic); let best = null, bs = 1e9;
     for (const p of city.pois){ if (!ok(p) || !jobIn(p.x, p.z, 10)) continue; const d = Math.hypot(p.x - q.x, p.z - q.z), s = (d < 180 ? 180 - d : d > 800 ? d - 800 : 0) + Math.random()*(res ? 1 : 200); if (s < bs){ bs = s; best = p; } }
     if (best){ const rp = jobRoadNear(best.x, best.z, 90); if (rp && Math.hypot(rp.x - q.x, rp.z - q.z) > 60){ dest = rp; name = best.n || (res ? 'びょういん' : ''); } } }
   if (!dest){ dest = jobRoadPt(220, 700, {x:q.x, z:q.z}); if (!dest) return null; name = res ? 'びょういん' : ['えき', 'こうえん', 'スーパー', 'がっこう', 'ともだちの いえ', 'おばあちゃんの いえ'][(Math.random()*6)|0]; }
@@ -9077,6 +9079,151 @@ function washMap(c, s, k, zoom, vis, R){
     c.fillStyle = '#ffffff'; c.beginPath(); c.arc(dx, dz - 0.6*z, 1.5*z, 0, 7); c.fill(); }
 }
 
+/* ---------------- more to do on foot: drinks from a vending machine, the playground, cats and dogs ---------------- */
+// Things here join the walk "near → hint → Space" flow through FOOT.list: {x, z, r, n, look:{ic, act}, do(s)}.
+const FOOT = {city:null, list:[], base:[], grp:null, play:[], pets:[], petItems:[], petMat:null, sparkT:0, visT:0, spawnT:0,
+  drinks: new Set(store.get('foot.drinks', []) || []), friends: new Set(store.get('foot.friends', []) || []), played: new Set(store.get('foot.played', []) || [])};
+const DRINKS = [['🧃','りんごジュース'], ['🥤','サイダー'], ['🍵','おちゃ'], ['🥛','ぎゅうにゅう'], ['🧋','ミルクティー'], ['☕','あったかい ココア'], ['🍊','みかんジュース'], ['💧','おみず']];
+const PET_KINDS = [ {ic:'🐱', n:'みけねこ', c:'#f4efe6', c2:'#d9822b', c3:'#3a3028'}, {ic:'🐱', n:'くろねこ', c:'#2a2a30', c2:'#2a2a30', c3:'#3a3a44'}, {ic:'🐱', n:'しろねこ', c:'#f7f5f0', c2:'#f7f5f0', c3:'#f0c8c8'}, {ic:'🐱', n:'ちゃとら', c:'#e0933c', c2:'#c97a26', c3:'#f6e3c6'},
+  {ic:'🐶', n:'しばいぬ', c:'#d99a4e', c2:'#f6ead4', c3:'#f6ead4', dog:1}, {ic:'🐶', n:'くろしば', c:'#2e2a28', c2:'#d9a066', c3:'#f2e6d2', dog:1}, {ic:'🐶', n:'しろい いぬ', c:'#f5f3ee', c2:'#f5f3ee', c3:'#e8dccb', dog:1}, {ic:'🐶', n:'ぶちの いぬ', c:'#f5f3ee', c2:'#3a3430', c3:'#3a3430', dog:1} ];
+function footNear(bd){ if (ROOM.on || RIDE.on) return null; let best = null;
+  for (const s of FOOT.list){ const dx = s.x - car.x, dz = s.z - car.z; if (dx > 6 || dx < -6 || dz > 6 || dz < -6 || s.off) continue; const d = Math.hypot(dx, dz); if (d < s.r && d < bd){ bd = d; best = s; } } return best; }
+function footFirst(key, coins){ if (FOOT.played.has(key)) return ''; FOOT.played.add(key); store.set('foot.played', [...FOOT.played]); lootAdd(coins); lootPop(); return '<br><b>はじめて！ コイン +' + coins + '</b>'; }
+
+/* ---- drinks ---- */
+function footVend(s){
+  const it = DRINKS[(Math.random()*DRINKS.length)|0], pay = LOOT.total > 0; let got = false, drank = false;
+  WALK.act = {t:0, dur:3.1, upd(dt, t){ faceTo(s.x, s.z, dt, 6);
+      if (t > 0.45 && !got){ got = true; if (pay) lootAdd(-1); if (audio.ctx){ tone(740, 'square', 0.05, 0.07); setTimeout(() => noiseHit(audio.noise, 'lowpass', 320, 0.3, 0.16), 380); }
+        setTimeout(() => walkSprite(it[0], {emoji:true, life:2.0, y:2.35, rise:0.1, size:0.8}), 420); }
+      if (t > 1.9 && !drank){ drank = true; const isNew = !FOOT.drinks.has(it[1]); FOOT.drinks.add(it[1]); store.set('foot.drinks', [...FOOT.drinks]); WALK.boostT = clock + 25;
+        sfx('star') || tone(1047, 'triangle', 0.08, 0.3, 1568); starPop(car.x, car.y + 1.6, car.z, {n:10, cols:['#ffe98a', '#ffffff', '#7ad0ff'], size:0.16});
+        toast('🥤 じはんきで ' + it[0] + ' ' + it[1] + 'を ' + (pay ? 'かったよ（コイン −1）' : 'もらったよ（おまけ！）') + '<br>ごくごく… <b>げんき いっぱい！</b>　しばらく あしが はやくなるよ' + (isNew ? '<br>のみもの ずかん ' + FOOT.drinks.size + ' / ' + DRINKS.length : ''), 4200); } },
+    pose(o, t){ if (t < 1.2){ const k = Math.min(1, t*4, (1.2 - t)*5); o.arms[1].rotation.set(-1.45*k, 0, -0.05); }
+      else { const k = Math.min(1, (t - 1.2)*5, (3.1 - t)*5); o.arms[1].rotation.set(-2.25*k, 0, 0.55*k); o.head.rotation.x = -0.4*k*(t > 1.4 && t < 2.5 ? 1 : 0.2); } } };
+}
+
+/* ---- the playground: a swing and a slide ---- */
+function footSwingGeo(){ const P = [], c = '#e8453c';
+  for (const s of [-1, 1]){ P.push(gBx(0.1, 2.55, 0.1, s*1.55, 1.25, 0.55, c, 0.22), gBx(0.1, 2.55, 0.1, s*1.55, 1.25, -0.55, c, -0.22)); }
+  P.push(gBx(3.3, 0.1, 0.1, 0, 2.45, 0, c)); return mergeColored(P); }
+function footSeatGeo(){ return mergeColored([gBx(0.03, 1.85, 0.03, -0.2, -0.925, 0, '#8a8f98'), gBx(0.03, 1.85, 0.03, 0.2, -0.925, 0, '#8a8f98'), gBx(0.5, 0.05, 0.22, 0, -1.85, 0, '#2f8fe0')]); }
+function footSlideGeo(){ const P = [], th = Math.atan2(1.4, 3.0), y = '#ffd23a', b = '#2f8fe0';
+  for (const s of [-1, 1]){ P.push(gBx(0.08, 1.6, 0.08, s*0.36, 0.8, -1.5, b), gBx(0.08, 1.6, 0.08, s*0.36, 0.8, -0.7, b), gBx(0.06, 1.75, 0.06, s*0.36, 0.83, -1.92, b, -0.26), gBx(0.06, 0.55, 0.06, s*0.36, 1.9, -1.1, b), gBx(0.06, 0.24, 3.3, s*0.36, 1.02, 0.8, b, th)); }
+  P.push(gBx(0.8, 0.08, 0.8, 0, 1.6, -1.1, y), gBx(0.66, 0.06, 3.31, 0, 0.9, 0.8, y, th), gBx(0.66, 0.06, 0.5, 0, 0.2, 2.5, y));
+  for (let i = 0; i < 5; i++) P.push(gBx(0.7, 0.05, 0.07, 0, 0.3 + i*0.3, -2.12 + i*0.08, '#f2f4f6')); P.push(gBx(0.78, 0.06, 0.06, 0, 2.15, -1.5, b), gBx(0.78, 0.06, 0.06, 0, 2.15, -0.7, b));
+  return mergeColored(P); }
+const footRot = (q, lx, lz) => ({x: q.x + lx*Math.cos(q.h) + lz*Math.sin(q.h), z: q.z - lx*Math.sin(q.h) + lz*Math.cos(q.h)});
+function footSwing(s){
+  const q = s.q; let said = false; s.off = true;
+  WALK.act = {t:0, dur:6.4, a:0, upd(dt, t){ const amp = Math.min(0.78, t*0.3)*Math.min(1, (6.4 - t)*1.4), a = this.a = Math.sin(t*2.5)*amp; q.piv[0].rotation.x = -a; q.piv[1].rotation.x = Math.sin(t*2.5 + 2)*0.12;
+      const p = footRot(q, -0.75, 1.85*Math.sin(a)); car.x = p.x; car.z = p.z; car.h += angDiff(car.h, q.h)*Math.min(1, dt*10);
+      if (Math.abs(a) < 0.05 && t > 1 && t < 5.6 && audio.ctx && clock - (q.sT || 0) > 0.5){ q.sT = clock; tone(420, 'sine', 0.025, 0.25, 300); }
+      if (t > 3 && !said){ said = true; walkSprite(['びゅーん！', 'たかーい！', 'きもちいい！'][(Math.random()*3)|0], {life:1.8, y:3.2}); }
+      if (t >= 6.4 - dt*1.5){ s.off = false; q.piv[0].rotation.x = 0; const p2 = footRot(q, -0.75, 0.75); car.x = p2.x; car.z = p2.z; const m = footFirst('swing', 2); toast('🎠 ブランコ たのしかった！' + m, m ? 3200 : 1800); } },
+    pose(o, t){ const a = this.a; o.root.position.y = q.y + 2.45 - 1.85*Math.cos(a) - 0.48; o.body.rotation.x = -a*0.45; o.legs[0].rotation.x = o.legs[1].rotation.x = -1.35 - a*0.7;
+      o.arms[0].rotation.set(-2.5, 0, 0.22); o.arms[1].rotation.set(-2.5, 0, -0.22); o.head.rotation.x = a*0.2; } };
+}
+function footSlide(s){
+  const q = s.q, k = q.sc || 1; let said = false, y = 0; s.off = true; const at = (lz, ly) => { const p = footRot(q, 0, lz*k); car.x = p.x; car.z = p.z; y = ly*k; };
+  WALK.act = {t:0, dur:4.3, upd(dt, t){ car.h += angDiff(car.h, q.h)*Math.min(1, dt*10);
+      if (t < 1.5){ const e = t/1.5; at(lerp(-2.5, -1.3, e), 1.62*Math.min(1, Math.max(0, e*1.25 - 0.12))); if (audio.ctx && Math.floor(t*4) !== Math.floor((t - dt)*4)) tone(500 + t*160, 'triangle', 0.03, 0.06); }
+      else if (t < 2.0){ at(lerp(-1.3, -0.7, (t - 1.5)/0.5), 1.62); }
+      else if (t < 3.1){ const e = (t - 2.0)/1.1, ee = e*e; at(lerp(-0.7, 2.5, ee), lerp(1.62, 0.22, ee)); if (!said){ said = true; walkSprite('シューッ！', {life:1.4, y:3.0}); if (audio.ctx) noiseHit(audio.white, 'bandpass', 900, 0.1, 1.0); } }
+      else { at(lerp(2.5, 3.1, Math.min(1, (t - 3.1)*2)), Math.max(0, 0.22 - (t - 3.1)*0.6)); }
+      if (t >= 4.3 - dt*1.5){ s.off = false; y = 0; const m = footFirst('slide', 2); toast('🎠 すべりだい たのしかった！' + m, m ? 3200 : 1800); } },
+    pose(o, t){ o.root.position.y += y; if (t < 1.5){ const sw = Math.sin(t*9); o.arms[0].rotation.set(-1.8 + sw*0.5, 0, 0.1); o.arms[1].rotation.set(-1.8 - sw*0.5, 0, -0.1); o.legs[0].rotation.x = sw*0.6; o.legs[1].rotation.x = -sw*0.6; o.body.rotation.x = 0.2; }
+      else if (t < 3.1){ o.legs[0].rotation.x = o.legs[1].rotation.x = -1.45; o.body.rotation.x = -0.3; o.root.position.y -= 0.62*k; const u = t > 2 ? 1 : 0; o.arms[0].rotation.set(-2.8*u, 0, 0.3); o.arms[1].rotation.set(-2.8*u, 0, -0.3); }
+      else { const u = Math.min(1, (t - 3.1)*4); o.arms[0].rotation.set(-2.8, 0, 0.3*u); o.arms[1].rotation.set(-2.8, 0, -0.3*u); o.root.position.y += Math.abs(Math.sin((t - 3.1)*8))*0.15; } } };
+}
+
+/* ---- cats and dogs ---- */
+function petMake(K){
+  if (!FOOT.petMat) FOOT.petMat = noSnow(new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.85}));
+  const g = new THREE.Group(), M = FOOT.petMat, mesh = (geo, x, y, z) => { const m = new THREE.Mesh(geo, M); m.position.set(x, y, z); m.castShadow = !(isTouch || SOFT_GL); g.add(m); return m; };
+  const P = [gBx(0.22, 0.2, 0.5, 0, 0.34, 0, K.c), gBx(0.23, 0.12, 0.2, 0, 0.4, -0.08, K.c2), gBx(0.24, 0.21, 0.22, 0, 0.52, 0.3, K.c), gBx(0.05, 0.05, 0.02, 0.06, 0.55, 0.415, '#1b1b1b'), gBx(0.05, 0.05, 0.02, -0.06, 0.55, 0.415, '#1b1b1b')];
+  if (K.dog) P.push(gBx(0.12, 0.09, 0.1, 0, 0.47, 0.44, K.c3), gBx(0.05, 0.04, 0.03, 0, 0.5, 0.5, '#1b1b1b'), gBx(0.07, 0.12, 0.05, 0.11, 0.6, 0.27, K.c2), gBx(0.07, 0.12, 0.05, -0.11, 0.6, 0.27, K.c2));
+  else P.push(gCo(0.06, 0.12, 4, 0.08, 0.68, 0.3, K.c2), gCo(0.06, 0.12, 4, -0.08, 0.68, 0.3, K.c), gBx(0.04, 0.03, 0.02, 0, 0.5, 0.415, '#f0a0a8'));
+  mesh(mergeColored(P), 0, 0, 0);
+  const legG = gBx(0.07, 0.26, 0.07, 0, -0.13, 0, K.c3), legs = [[0.08, 0.18], [-0.08, 0.18], [0.08, -0.18], [-0.08, -0.18]].map(a => mesh(legG, a[0], 0.26, a[1]));
+  const tail = mesh(K.dog ? gBx(0.06, 0.2, 0.06, 0, 0.1, 0, K.c) : gBx(0.05, 0.34, 0.05, 0, 0.17, 0, K.c2), 0, 0.4, -0.25); tail.rotation.x = K.dog ? -0.5 : -0.25;
+  g.scale.setScalar(K.dog ? 1.3 : 1.05); scene.add(g); return {g, legs, tail};
+}
+function petVoice(dog){ if (!audio.ctx) return; if (dog){ tone(330, 'square', 0.06, 0.1, 200); setTimeout(() => tone(350, 'square', 0.06, 0.12, 190), 170); } else { tone(720, 'sine', 0.07, 0.4, 1040); setTimeout(() => tone(1000, 'sine', 0.05, 0.3, 620), 180); } }
+function petSpawn(p){
+  for (let t = 0; t < 12; t++){ const a = Math.random()*6.283, d = 14 + Math.random()*30, x = car.x + Math.sin(a)*d, z = car.z + Math.cos(a)*d; if (!jobFree(x, z)) continue; const y = groundHeight(x, z); if (Math.abs(y - car.y) > 4) continue;
+    if (FOOT.pets.some(o => o !== p && o.on && Math.hypot(o.x - x, o.z - z) < 8)) continue;
+    p.x = x; p.z = z; p.y = y; p.h = Math.random()*6.283; p.on = true; p.st = 'idle'; p.t = 1 + Math.random()*3; p.love = 0; p.follow = false; p.v = 0; p.g.visible = true; p.item.off = false; return true; }
+  return false;
+}
+function petDo(s){
+  const p = s.pet, K = p.K; let done = false;
+  WALK.act = {t:0, dur:2.3, upd(dt, t){ faceTo(p.x, p.z, dt, 8); p.st = 'sit'; p.t = 2.5; p.h += angDiff(p.h, Math.atan2(car.x - p.x, car.z - p.z))*Math.min(1, dt*6);
+      if (t > 0.6 && !done){ done = true; p.love++; petVoice(K.dog); p.hop = 0.5;
+        for (let i = 0; i < 4; i++) setTimeout(() => { const f = walkSprite('❤', {emoji:true, life:1.3, y:1.0 + i*0.12, rise:0.9, size:0.34}); f.x = p.x + (Math.random() - 0.5)*0.6; f.z = p.z + (Math.random() - 0.5)*0.6; f.gy = p.y; }, i*160);
+        const isNew = !FOOT.friends.has(K.n); let msg = K.ic + ' ' + K.n + 'を なでたよ　' + (K.dog ? 'しっぽ ふりふり！' : 'ごろごろ…');
+        if (p.love >= 2 && !p.follow && FOOT.pets.filter(o => o.follow).length < 3){ p.follow = true; msg = K.ic + ' ' + K.n + 'と <b>なかよく なった！</b>　ついてくるよ';
+          if (isNew){ FOOT.friends.add(K.n); store.set('foot.friends', [...FOOT.friends]); lootAdd(3); lootPop(); sfx('unlock'); msg += '<br><b>コイン +3</b>　なかよし ずかん ' + FOOT.friends.size + ' / ' + PET_KINDS.length; } }
+        else if (p.love === 1) msg += '<br>もういちど なでると なかよく なれそう';
+        toast(msg, 3400); } },
+    pose(o, t){ const k = Math.min(1, t*4, (2.3 - t)*4); o.body.rotation.x = 0.55*k; o.legs[0].rotation.x = -0.5*k; o.legs[1].rotation.x = 0.35*k; o.root.position.y -= 0.16*k; o.arms[1].rotation.set(-1.0*k + Math.sin(t*9)*0.22*k, 0, -0.1); o.head.rotation.x = 0.2*k; } };
+}
+function petTick(dt){
+  const F = FOOT, walking = WALK.on && !ROOM.on && !RIDE.on && S.mode === 'drive';
+  if (!walking){ if (F.petsOn){ F.petsOn = false; for (const p of F.pets){ if (p.follow && p.on && !ROOM.on && !RIDE.on){ const f = walkSprite('またね！', {life:1.6, y:1.4, size:0.4}); f.x = p.x; f.z = p.z; f.gy = p.y; } if (!ROOM.on){ p.on = false; p.g.visible = false; p.item.off = true; p.follow = false; } else p.g.visible = false; } } return; }
+  if (!F.pets.length){ const r = mulberry32(hideHash(hideKey() + '#pets')), ks = PET_KINDS.map((k, i) => i).sort(() => r() - 0.5).slice(0, 5);
+    for (const i of ks){ const K = PET_KINDS[i], m = petMake(K), p = {K, g:m.g, legs:m.legs, tail:m.tail, on:false, x:0, z:0, y:0, h:0, v:0, st:'idle', t:0, love:0, follow:false, ph:0, hop:0};
+      p.item = {x:0, z:0, r:1.7, n:K.n, off:true, pet:p, look:{ic:K.ic, act:'なでる'}, do:petDo}; m.g.visible = false; F.pets.push(p); F.petItems.push(p.item); } footList(); }
+  F.petsOn = true; F.spawnT -= dt;
+  if (F.spawnT <= 0){ F.spawnT = 1.2; for (const p of F.pets){ if (p.on && !p.follow && Math.hypot(p.x - car.x, p.z - car.z) > 85){ p.on = false; p.g.visible = false; p.item.off = true; } if (!p.on){ petSpawn(p); break; } } }
+  let fi = 0;
+  for (const p of F.pets){ if (!p.on) continue; p.g.visible = true; const dx = car.x - p.x, dz = car.z - p.z, d = Math.hypot(dx, dz), sp = p.K.dog ? 1.9 : 1.3; let tv = 0, th = p.h;
+    if (p.follow){ fi++; const keep = 1.3 + fi*0.8; if (d > 60){ const a = car.h + Math.PI + fi; p.x = car.x + Math.sin(a)*3; p.z = car.z + Math.cos(a)*3; }
+      if (d > keep){ th = Math.atan2(dx, dz); tv = Math.min(9.5, 1.5 + (d - keep)*2.4); p.st = 'walk'; } else { p.st = 'sit'; th = Math.atan2(dx, dz); } }
+    else { p.t -= dt;
+      if (p.st === 'walk'){ const tx = p.tx - p.x, tz = p.tz - p.z; if (Math.hypot(tx, tz) < 0.4 || p.t <= 0){ p.st = Math.random() < 0.5 ? 'sit' : 'idle'; p.t = 2 + Math.random()*5; } else { th = Math.atan2(tx, tz); tv = sp; } }
+      else if (p.t <= 0){ const a = Math.random()*6.283, r = 3 + Math.random()*8; p.tx = p.x + Math.sin(a)*r; p.tz = p.z + Math.cos(a)*r; p.st = 'walk'; p.t = 7; }
+      if (d < 4.5 && p.st !== 'walk'){ th = Math.atan2(dx, dz); if (!p.met && d < 3.2){ p.met = true; petVoice(p.K.dog); } } else if (d > 8) p.met = false; }
+    p.h += angDiff(p.h, th)*Math.min(1, dt*7); p.v += clamp(tv - p.v, -dt*20, dt*12);
+    if (p.v > 0.05){ const nx = p.x + Math.sin(p.h)*p.v*dt, nz = p.z + Math.cos(p.h)*p.v*dt, gy = groundHeight(nx, nz);
+      if (!p.follow && (!jobFree(nx, nz) || Math.abs(gy - p.y) > 0.6)){ p.st = 'idle'; p.t = 0.5; p.v = 0; } else if (p.follow && hideHit(nx, nz, 0.2, gy) && d < 14){ p.h += dt*4; } else { p.x = nx; p.z = nz; p.y = p.follow ? walkGround(nx, nz, p.y + 0.5) : gy; } }
+    p.ph += p.v*dt*9; p.hop = Math.max(0, p.hop - dt);
+    const sw = Math.sin(p.ph)*Math.min(0.7, p.v*0.35), sit = p.st === 'sit' && p.v < 0.1;
+    p.legs[0].rotation.x = sw; p.legs[3].rotation.x = sw; p.legs[1].rotation.x = -sw; p.legs[2].rotation.x = -sw; if (sit){ p.legs[2].rotation.x = p.legs[3].rotation.x = -1.3; }
+    p.g.position.set(p.x, p.y + Math.abs(Math.sin(p.hop*12))*0.12*(p.hop > 0 ? 1 : 0), p.z); p.g.rotation.set(sit ? -0.32 : 0, p.h, 0, 'YXZ');
+    p.tail.rotation.z = Math.sin(clock*(p.K.dog ? 14 : 2.5))*(p.K.dog ? (d < 6 ? 0.6 : 0.15) : 0.25);
+    p.item.x = p.x; p.item.z = p.z; }
+}
+
+/* ---- build per town, tick ---- */
+function footList(){ FOOT.list = FOOT.base.concat(FOOT.petItems); }
+function footBuild(){
+  const F = FOOT; if (F.grp){ scene.remove(F.grp); F.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); F.grp = null; }
+  F.base = []; F.play = []; for (const p of F.pets){ scene.remove(p.g); p.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } F.pets = []; F.petItems = [];
+  if (!city) { footList(); return; }
+  const pr = city.props || {};
+  for (const v of pr.vending || []) F.base.push({x:v[0], z:v[1], r:2.3, n:'じはんき', look:{ic:'🥤', act:'のみものを かう'}, do:footVend});
+  const grp = new THREE.Group(), sites = [], r = mulberry32(31);
+  const free = (x, z) => jobFree(x, z) && !sites.some(a => Math.hypot(a.x - x, a.z - z) < 5.5);
+  const tryAt = (cx, cz, poly, rad) => { for (let t = 0; t < 14; t++){ const a = r()*6.283, d = t < 2 ? 0 : 3 + r()*(rad || 10), x = cx + Math.sin(a)*d, z = cz + Math.cos(a)*d; if (poly && !pointInPoly(x, z, poly)) continue; if (!free(x, z) || !free(x + 2, z) || !free(x - 2, z) || !free(x, z + 2) || !free(x, z - 2)) continue; const q = {x, z, y: groundHeight(x, z), h: r()*6.283}; sites.push(q); return q; } return null; };
+  const addSwing = q => { if (!q) return; const m = new THREE.Mesh(footSwingGeo(), PROP_MAT); m.castShadow = true; const g = new THREE.Group(); g.position.set(q.x, q.y, q.z); g.rotation.y = q.h; g.add(m); q.piv = [-0.75, 0.75].map(x => { const pv = new THREE.Group(); pv.position.set(x, 2.45, 0); const sm = new THREE.Mesh(footSeatGeo(), PROP_MAT); sm.castShadow = true; pv.add(sm); g.add(pv); return pv; }); grp.add(g); q.g = g; F.play.push(q);
+    F.base.push({x:q.x, z:q.z, r:2.6, n:'ブランコ', q, look:{ic:'🎠', act:'ブランコに のる'}, do:footSwing}); };
+  const addSlide = q => { if (!q) return; const m = new THREE.Mesh(footSlideGeo(), PROP_MAT); m.castShadow = true; m.position.set(q.x, q.y, q.z); m.rotation.y = q.h; grp.add(m); q.g = m; F.play.push(q);
+    F.base.push({x:q.x, z:q.z, r:3.2, n:'すべりだい', q, look:{ic:'🎠', act:'すべりだいで あそぶ'}, do:footSlide}); };
+  let n = 0;
+  for (const s of PLAY.spots || []){ if (s.type !== 'park' || n >= 14) continue; n++; const rad = Math.min(18, Math.max(5, Math.min(s.maxx - s.minx, s.maxz - s.minz)/3)); addSwing(tryAt(s.x, s.z, s.p, rad)); addSlide(tryAt(s.x, s.z, s.p, rad)); }
+  for (const v of pr.slide || []){ if (n >= 22) break; n++; sites.push({x:v[0], z:v[1]}); addSwing(tryAt(v[0], v[1], null, 6)); }
+  scene.add(grp); F.grp = grp; footList();
+}
+function footTick(dt){
+  const F = FOOT; if (S.mode !== 'drive'){ if (F.grp) F.grp.visible = false; petTick(dt); return; }
+  if (F.city !== city){ F.city = city; try { footBuild(); } catch (e){ console.warn('foot', e); F.base = F.base || []; footList(); } }
+  if (F.grp) F.grp.visible = !ROOM.on;
+  F.visT -= dt; if (F.visT <= 0){ F.visT = 0.7; for (const q of F.play) q.g.visible = Math.hypot(q.x - car.x, q.z - car.z) < 320; }
+  if (dt > 0) petTick(dt);
+  if (WALK.on && clock < (WALK.boostT || 0) && Math.abs(WALK.v) > 3){ F.sparkT -= dt; if (F.sparkT <= 0){ F.sparkT = 0.09; burst(car.x, car.y + 0.5, car.z, 1, ['#ffe98a', '#ffffff', '#7ad0ff'], {speed:0.5, up:1.2, size:0.12, grav:2, life:0.5, jit:0.2, jitY:0.3}); } }
+}
+
 /* ---------------- loop ---------------- */
 function onResize(){ renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); POST.resize(); }
 addEventListener('resize', onResize);
@@ -9116,7 +9263,7 @@ function frame(now){
   sun.position.set(car.x + SUN_DIR.x*200, car.y + SUN_DIR.y*200, car.z + SUN_DIR.z*200);
   if (ROOM.on) roomCamera(dt); else if (RIDE.on) rideCamera(dt); else updateCamera(dt);
   cullChunks();
-  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt); jobTick(dt); washTick(dt);
+  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt); jobTick(dt); washTick(dt); footTick(dt);
   sky.position.copy(camera.position);
   POST.render();
 }
@@ -9139,6 +9286,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { WASH, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { FOOT, WALK, walkAction, WASH, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
