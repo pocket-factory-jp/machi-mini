@@ -8786,6 +8786,8 @@ function jobChain(n, minD, maxD, sep){ const out = []; let px = car.x, pz = car.
 function jobIcon(ic){ if (JOB.icons[ic]) return JOB.icons[ic]; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
   g.font = '96px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ic, 64, 70);
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return JOB.icons[ic] = new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true, fog:false}); }
+// Same emoji, but hidden behind buildings and other things (bugs living in the world, not markers).
+function worldIcon(ic){ const k = '@' + ic; if (JOB.icons[k]) return JOB.icons[k]; const m = jobIcon(ic).clone(); m.depthTest = true; m.depthWrite = false; m.alphaTest = 0.1; m.fog = true; return JOB.icons[k] = m; }
 function jobBeacon(t, col, ic){
   let B = JOB.bc;
   if (!B){ const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(0.5, 'rgba(255,255,255,.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
@@ -9189,7 +9191,8 @@ function petTick(dt){
     for (const i of ks){ const K = PET_KINDS[i], m = petMake(K), p = {K, g:m.g, legs:m.legs, tail:m.tail, on:false, x:0, z:0, y:0, h:0, v:0, st:'idle', t:0, love:0, follow:false, ph:0, hop:0};
       p.item = {x:0, z:0, r:1.7, n:K.n, off:true, pet:p, look:{ic:K.ic, act:'なでる'}, do:petDo}; m.g.visible = false; F.pets.push(p); F.petItems.push(p.item); } footList(); }
   F.petsOn = true; F.spawnT -= dt;
-  if (F.spawnT <= 0){ F.spawnT = 1.2; for (const p of F.pets){ if (p.on && !p.follow && Math.hypot(p.x - car.x, p.z - car.z) > 85){ p.on = false; p.g.visible = false; p.item.off = true; } if (!p.on){ petSpawn(p); break; } } }
+  if (F.spawnT <= 0){ F.spawnT = 6 + Math.random()*8; let out = 0; for (const p of F.pets){ if (p.on && !p.follow && Math.hypot(p.x - car.x, p.z - car.z) > 85){ p.on = false; p.g.visible = false; p.item.off = true; } if (p.on && !p.follow) out++; }
+    if (out < 2 && Math.random() < 0.6){ const idle = F.pets.filter(p => !p.on); if (idle.length) petSpawn(idle[(Math.random()*idle.length)|0]); } }
   let fi = 0;
   for (const p of F.pets){ if (!p.on) continue; p.g.visible = true; const dx = car.x - p.x, dz = car.z - p.z, d = Math.hypot(dx, dz), sp = p.K.dog ? 1.9 : 1.3; let tv = 0, th = p.h;
     if (p.follow){ fi++; const keep = 1.3 + fi*0.8; if (d > 60){ const a = car.h + Math.PI + fi; p.x = car.x + Math.sin(a)*3; p.z = car.z + Math.cos(a)*3; }
@@ -9260,12 +9263,12 @@ function bugDo(s){
 function bugTick(dt){
   const F = FOOT, walking = WALK.on && !ROOM.on && !RIDE.on;
   if (!walking){ for (const b of F.bugs){ if (b.on){ b.on = false; b.sp.visible = false; b.item.off = true; } } return; }
-  if (!F.bugs.length){ for (let i = 0; i < 4; i++){ const sp = new THREE.Sprite(jobIcon('🦋')); sp.scale.set(0.55, 0.55, 1); sp.visible = false; sp.renderOrder = 19; scene.add(sp);
-      const b = {sp, on:false, x:0, z:0, y:0, k:0, t:1 + i*2, ph:Math.random()*9, cx:0, cz:0, flee:0}; b.item = {x:0, z:0, r:2.1, n:'', off:true, bug:b, look:{ic:'🦋', act:'あみで つかまえる'}, do:bugDo}; F.bugs.push(b); } F.bugItems = F.bugs.map(b => b.item); footList(); }
+  if (!F.bugs.length){ for (let i = 0; i < 2; i++){ const sp = new THREE.Sprite(worldIcon('🦋')); sp.scale.set(0.55, 0.55, 1); sp.visible = false; sp.renderOrder = 3; scene.add(sp);
+      const b = {sp, on:false, x:0, z:0, y:0, k:0, t:4 + i*8, ph:Math.random()*9, cx:0, cz:0, flee:0}; b.item = {x:0, z:0, r:2.1, n:'', off:true, bug:b, look:{ic:'🦋', act:'あみで つかまえる'}, do:bugDo}; F.bugs.push(b); } F.bugItems = F.bugs.map(b => b.item); footList(); }
   for (const b of F.bugs){
-    if (!b.on){ b.t -= dt; if (b.t > 0) continue; b.t = 2; const a = Math.random()*6.283, d = 7 + Math.random()*16, x = car.x + Math.sin(a)*d, z = car.z + Math.cos(a)*d; if (!jobFree(x, z)) continue; const k = bugPick(x, z); if (k < 0) continue;
-      b.k = k; b.cx = x; b.cz = z; b.x = x; b.z = z; b.gy = groundHeight(x, z); if (Math.abs(b.gy - car.y) > 3) continue; b.on = true; b.sp.visible = true; b.sp.material = jobIcon(BUGS[k][0]); b.item.off = false; b.item.n = BUGS[k][1]; b.item.look = {ic:BUGS[k][0], act:'あみで つかまえる'}; b.low = k >= 3 && k <= 7; continue; }
-    const d = Math.hypot(b.x - car.x, b.z - car.z); if (d > 45){ b.on = false; b.sp.visible = false; b.item.off = true; b.t = 1; continue; }
+    if (!b.on){ b.t -= dt; if (b.t > 0) continue; b.t = 6 + Math.random()*6; const a = Math.random()*6.283, d = 7 + Math.random()*16, x = car.x + Math.sin(a)*d, z = car.z + Math.cos(a)*d; if (!jobFree(x, z)) continue; const k = bugPick(x, z); if (k < 0) continue;
+      b.k = k; b.cx = x; b.cz = z; b.x = x; b.z = z; b.gy = groundHeight(x, z); if (Math.abs(b.gy - car.y) > 3) continue; b.on = true; b.sp.visible = true; b.sp.material = worldIcon(BUGS[k][0]); b.item.off = false; b.item.n = BUGS[k][1]; b.item.look = {ic:BUGS[k][0], act:'あみで つかまえる'}; b.low = k >= 3 && k <= 7; continue; }
+    const d = Math.hypot(b.x - car.x, b.z - car.z); if (d > 45){ b.on = false; b.sp.visible = false; b.item.off = true; b.t = 8 + Math.random()*8; continue; }
     b.ph += dt; if (b.flee > 0){ b.flee -= dt; const a = Math.atan2(b.x - car.x, b.z - car.z); b.cx += Math.sin(a)*dt*5; b.cz += Math.cos(a)*dt*5; }
     const r = b.low ? 0.5 : 1.6; b.x = b.cx + Math.sin(b.ph*0.9)*r; b.z = b.cz + Math.cos(b.ph*0.7)*r; const y = b.low ? 0.25 + Math.abs(Math.sin(b.ph*3))*(b.k === 3 || b.k === 7 ? 0.5 : 0.05) : 1.0 + Math.sin(b.ph*2.3)*0.35;
     b.sp.position.set(b.x, b.gy + y, b.z); b.sp.material.rotation = 0; b.sp.scale.setScalar(b.k === 8 ? 0.4 + Math.sin(b.ph*5)*0.12 : 0.55); b.item.x = b.x; b.item.z = b.z; }
