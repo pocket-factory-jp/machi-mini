@@ -363,7 +363,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li>「ひこうき」「ジェットき」「ヘリコプター」などを えらぶと そらを とべるよ。</li>
           <li>「せってい」で <b>じかん</b>（あさ・ひる・ゆうがた・よる・すすむ・ほんとうの じかん）と <b>てんき</b>（はれ・あめ・ゆき・ときどき かわる）を えらべるよ。よるは まどや がいとうが ひかるよ。</li>
           <li><b>おしごと</b>：はたらく くるまに のって、うえの「おしごと」を おす（<kbd>Q</kbd>／パッドの 十字キー上）と はじまるよ。しょうぼうしゃ＝かじを けす、きゅうきゅうしゃ＝びょういんへ、パトカー＝パトロールと おいかけっこ、ゴミしゅうしゅうしゃ、タクシー、バス、トラック＝たっきゅうびん。ほかの くるまは わっかを くぐる レース。やめるときは ✕ を 2かい。</li>
-          <li><b>あるいて あそぶ</b>：じはんきで のみもの（あしが はやくなる）、こうえんの ブランコ・すべりだい、ねこや いぬを なでる（2かいで ついてくる）、むしとり、みずべで つり、💬 の ひとの おねがい。どれも ちかくで <kbd>Space</kbd>（スマホは まんなかの ボタン）。</li>
+          <li><b>あるいて あそぶ</b>：じはんきで のみもの（あしが はやくなる）、こうえんの ブランコ・すべりだい、ねこや いぬを なでる（2かいで ついてくる）、むしとり、みずべで つり、💬 の ひとの おねがい。たてものの なかでは いすに すわる・ベッドで ねる・キッチンで りょうり・テレビ・ほん・こたつ・こくばん など。どれも ちかくで <kbd>Space</kbd>（スマホは まんなかの ボタン）。</li>
           <li><b>しゃしん</b>：📷（<kbd>P</kbd>）で とれるよ。メニューの「ずかん・アルバム」で みられるよ。</li>
         </ul>
         <h3 class="touchonly">スマホ・タブレット</h3>
@@ -3699,7 +3699,7 @@ let DOOR_GLOW_MAT = null;
 const ROOM_KIND = {house:'home', apartment:'home', shop:'shop', konbini:'konbini', factory:'factory', office:'office', station:'office', school:'school', hospital:'clinic'};
 const ROOM_NAME = {home:'おうち', shop:'おみせ', konbini:'コンビニ', factory:'こうじょう', office:'オフィス', school:'きょうしつ', clinic:'びょういん'};
 const ROOM = {on:false, busy:false, scene:null, key:null, g:null, obj:null, door:null, type:'', W:9, D:8, x:0, z:0, h:Math.PI, v:0, gasT:0, phase:0, dx:0, act:null, atDoor:false,
-  obs:[], anim:[], peds:[], cam:{h:Math.PI, pos:new THREE.Vector3(), look:new THREE.Vector3(), init:false, fov:48}};
+  obs:[], anim:[], peds:[], uses:[], use:null, near:null, fx:[], dark:false, lt:1, fastT:0, board:null, hemi:null, mark:null, cam:{h:Math.PI, pos:new THREE.Vector3(), look:new THREE.Vector3(), init:false, fov:48}};
 const ROOM_MAT = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.62, metalness:0.04});
 const ROOM_GLASS = new THREE.MeshStandardMaterial({color:'#cfeaf7', roughness:0.08, metalness:0.1, transparent:true, opacity:0.35, depthWrite:false});
 
@@ -3745,7 +3745,7 @@ function roomEnter(d){
     try { roomBuild(d); try { hideRoomIn(d); } catch (e2){ console.warn('hide room', e2); } } catch (e){ console.warn('room', e); roomClear(); ROOM.busy = false; roomFade(false, () => {}); return; }
     ROOM.on = true; WALK.door = null; WALK.hint = null; document.body.classList.add('inroom'); roomUi(); roomHintTick();
     roomFade(false, () => { ROOM.busy = false; });
-    toast('🚪 ' + ROOM_NAME[ROOM.type] + 'に はいったよ<br>' + (isTouch ? 'ドアの まえで「でる」を おすと そとに でられるよ' : 'ドアの まえで <kbd>Space</kbd> そとに でる'), 2800);
+    toast('🚪 ' + ROOM_NAME[ROOM.type] + 'に はいったよ<br>' + (ROOM.uses.length ? 'いすや ベッドの ちかくで ' + (isTouch ? 'まんなかの ボタン' : '<kbd>Space</kbd>') + '：すわる・ねる・りょうり など<br>' : '') + (isTouch ? 'ドアの まえで「でる」を おすと そとに でられるよ' : 'ドアの まえで <kbd>Space</kbd> そとに でる'), 3600);
     if (ROOM.type === 'shop' || ROOM.type === 'konbini') setTimeout(() => say('いらっしゃいませ'), 380);
     else if (ROOM.type === 'clinic') setTimeout(() => say('こんにちは'), 380);
   });
@@ -3765,14 +3765,22 @@ function roomUi(){
   if (b) b.textContent = 'そとに でる'; if (t) t.textContent = 'でる';
 }
 function roomHintTick(){
-  const R = ROOM, at = Math.hypot(R.x - R.dx, R.z - R.D/2) < 2.3; R.atDoor = at;
-  const el = document.getElementById('walkHint'), html = at ? '🚪 ' + (isTouch ? '「でる」で そとへ' : '<kbd>Space</kbd> そとに でる') : '';
+  const R = ROOM, U = R.use, dd = Math.hypot(R.x - R.dx, R.z - R.D/2), n0 = !U && !R.act ? roomUseNear() : null;
+  const at = !U && dd < 2.3 && !(n0 && n0.d < dd); R.atDoor = at;
+  const near = R.near = at ? null : n0, UK = U && ROOM_USE[U.u.kind], NK = near && ROOM_USE[near.kind];
+  const el = document.getElementById('walkHint'), html = U ? (UK.timed ? '' : UK.ic + ' ' + (UK.busy || UK.act) + '　' + (isTouch ? '「' + UK.stop + '」' : '<kbd>Space</kbd> ' + UK.stop))
+    : at ? '🚪 ' + (isTouch ? '「でる」で そとへ' : '<kbd>Space</kbd> そとに でる') : near ? NK.ic + ' ' + (isTouch ? '「' + NK.act + '」を おしてね' : '<kbd>Space</kbd> ' + NK.act) : '';
+  if (R.mark){ R.mark.visible = !!near; if (near){ const k = 'e:' + NK.ic; if (R.mark.userData.k !== k){ R.mark.userData.k = k; R.mark.material.map = rfxTex(k); R.mark.material.needsUpdate = true; }
+      R.mark.position.set(near.mx != null ? near.mx : near.x, (near.my || 1.9) + Math.sin(clock*4)*0.08, near.mz != null ? near.mz : near.z); } }
   if (el && html !== WALK.hint){ WALK.hint = html; el.innerHTML = html; el.hidden = !html; }
   const db = document.getElementById('doorBtn'); if (db){ db.hidden = !at; if (at) db.textContent = '🚪 でる'; } document.body.classList.toggle('atdoor', at);
-  const h = document.getElementById('tHorn'); if (h){ const t = at ? 'でる' : 'やっほー'; if (h.textContent !== t) h.textContent = t; }
+  const h = document.getElementById('tHorn'); if (h){ const t = U ? (UK.timed ? '…' : UK.stop) : at ? 'でる' : near ? NK.act : 'やっほー'; if (h.textContent !== t) h.textContent = t; }
 }
 function roomAction(){
-  const R = ROOM; if (R.busy) return; if (R.atDoor){ roomLeave(); return; } if (R.act) return;
+  const R = ROOM; if (R.busy) return;
+  if (R.use){ if (!ROOM_USE[R.use.u.kind].timed && R.use.t > 0.3) roomUseEnd(); return; }
+  if (R.atDoor){ roomLeave(); return; } if (R.act) return;
+  if (R.near){ roomUseStart(R.near); return; }
   R.act = {t:0, dur:1.3}; const w = ['やっほー', 'こんにちは', 'ルンルン'][(Math.random()*3)|0]; say(w);
   for (const p of R.peds) p.waveT = 1.6;
 }
@@ -3780,6 +3788,12 @@ function roomAction(){
 /* ---- moving about inside ---- */
 function roomStep(dt, input){
   const R = ROOM;
+  if (R.fastT > 0) R.fastT -= dt;
+  if (R.use){ const U = R.use, K = ROOM_USE[U.u.kind]; U.t += dt; R.v = 0; let done = false;
+    try { done = K.step ? K.step(U, U.u, dt) : false; } catch (e){ console.warn('room use', e); done = true; }
+    if (!done && U.t > 0.45 && (input.gas > 0.2 || input.brake > 0.2 || Math.abs(input.steer) > 0.5)) done = true;
+    if (done) roomUseEnd();
+    for (const a of R.anim) a(dt); roomHintTick(); car.v = 0; return {thr:0, brk:0}; }
   if (R.busy) R.v = 0;
   else if (R.act){ R.v = 0; R.act.t += dt; if (R.act.t >= R.act.dur) R.act = null; }
   else {
@@ -3815,7 +3829,11 @@ function roomPose(dt){
   o.legs[0].rotation.x = sw; o.legs[1].rotation.x = -sw; o.arms[0].rotation.set(-sw*1.1, 0, 0.08); o.arms[1].rotation.set(sw*1.1, 0, -0.08);
   o.body.rotation.set(R.v > 6 ? 0.18 : R.v > 0.5 ? 0.06 : 0, 0, 0); o.head.rotation.set(0, 0, 0);
   if (R.act){ const t = R.act.t, k = Math.min(1, t*6, (R.act.dur - t)*6); o.arms[1].rotation.set(-2.9*k, 0, -0.2 + Math.sin(t*16)*0.35*k); o.head.rotation.z = Math.sin(t*5)*0.12; }
-  if (o.blob) o.blob.position.set(R.x, 0.03, R.z);
+  if (R.use){ const U = R.use; ROOM_USE[U.u.kind].pose(o, U, U.u); }
+  if (o.blob){ o.blob.position.set(o.root.position.x, 0.03, o.root.position.z); o.blob.visible = !(R.use && R.use.u.kind === 'bed'); }
+  roomFxStep(dt);
+  { const want = R.dark ? 0.22 : R.use && R.use.u.kind === 'bed' && R.use.t > 0.8 ? 0.42 : 1; R.lt += (want - R.lt)*Math.min(1, dt*3);
+    if (R.key) R.key.intensity = 1.7*R.lt; if (R.hemi) R.hemi.intensity = 0.78*(0.3 + 0.7*R.lt); }
   // the people in the room look at you and wave back
   for (const p of R.peds){ const want = Math.atan2(R.x - p.x, R.z - p.z), near = Math.hypot(R.x - p.x, R.z - p.z) < 6;
     p.ry += angDiff(p.ry, near ? want : p.h0)*Math.min(1, dt*3); p.g.rotation.y = p.ry;
@@ -3837,19 +3855,217 @@ function roomCamera(dt){
   C.fov = lerp(C.fov, m.fov + 4, Math.min(1, dt*3)); camera.fov = C.fov; camera.updateProjectionMatrix();
 }
 
+/* ---- things to do with the furniture: sit, sleep, cook, watch TV, read... (K.use in ROOM_BUILD puts them in R.uses) ---- */
+const RFX_TEX = {};
+function rfxTex(key){
+  if (RFX_TEX[key]) return RFX_TEX[key]; const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  if (key === 'steam'){ const gr = g.createRadialGradient(64, 64, 4, 64, 64, 60); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); }
+  else if (key.startsWith('e:')){ g.font = '92px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(key.slice(2), 64, 72); }
+  else { const [txt, col] = key.split('|'); g.font = '900 92px "M PLUS Rounded 1c", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 14; g.strokeStyle = '#ffffff'; g.lineJoin = 'round'; g.strokeText(txt, 64, 70); g.fillStyle = col || '#333333'; g.fillText(txt, 64, 70); }
+  const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return RFX_TEX[key] = t;
+}
+function roomPuff(key, x, y, z, o){ o = o || {}; const R = ROOM; if (!R.scene) return;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:rfxTex(key), transparent:true, depthWrite:false})), s = o.size || 0.4;
+  sp.position.set(x, y, z); sp.scale.set(s, s, 1); sp.renderOrder = 5; R.scene.add(sp);
+  R.fx.push({sp, t:0, life:o.life || 1.6, vx:o.vx || 0, vy:o.vy == null ? 0.5 : o.vy, vz:o.vz || 0, s, grow:o.grow || 0, wob:o.wob || 0});
+}
+function roomFxStep(dt){ const R = ROOM;
+  for (let i = R.fx.length - 1; i >= 0; i--){ const f = R.fx[i]; f.t += dt; const k = f.t/f.life;
+    f.sp.position.x += (f.vx + Math.cos(f.t*4)*f.wob)*dt; f.sp.position.y += f.vy*dt; f.sp.position.z += f.vz*dt; const s = f.s*(1 + f.grow*k); f.sp.scale.set(s, s, 1);
+    f.sp.material.opacity = Math.min(1, f.t*6)*(k > 0.6 ? (1 - k)/0.4 : 1);
+    if (f.t >= f.life){ R.scene.remove(f.sp); f.sp.material.dispose(); R.fx.splice(i, 1); } }
+}
+const ROOM_COOK = new Set(store.get('room.cook', []) || []);
+const DISHES = [
+  {ic:'🍛', n:'カレーライス', col:'#c77a1e', food:() => [gIc(0.16, -0.07, 0.07, 0, '#fffaf0', 1, 0.45, 1), gIc(0.15, 0.08, 0.06, 0, '#c77a1e', 1, 0.35, 1), gBx(0.06, 0.05, 0.06, 0.1, 0.1, 0.04, '#f08a24')]},
+  {ic:'🍳', n:'オムライス', col:'#f6d04d', food:() => [gIc(0.18, 0, 0.09, 0, '#f6d04d', 1.3, 0.55, 0.8), gBx(0.2, 0.02, 0.05, 0, 0.18, 0, '#d8322a', 0, 0.4)]},
+  {ic:'🍜', n:'ラーメン', col:'#e0b060', food:() => [gCy(0.25, 0.15, 0.2, 16, 0, 0.12, 0, '#e8453c'), gCy(0.23, 0.23, 0.02, 16, 0, 0.21, 0, '#e0b060'), gIc(0.06, 0.08, 0.23, 0.02, '#fff3c0', 1, 0.6, 1), gBx(0.12, 0.14, 0.01, -0.1, 0.26, -0.12, '#1f3a26'), gCy(0.05, 0.05, 0.02, 10, -0.05, 0.225, 0.1, '#ffd6e0')]},
+  {ic:'🥞', n:'ホットケーキ', col:'#d9984a', food:() => [gCy(0.19, 0.19, 0.06, 16, 0, 0.07, 0, '#d9984a'), gCy(0.18, 0.18, 0.06, 16, 0, 0.13, 0, '#e0a457'), gBx(0.08, 0.04, 0.08, 0, 0.18, 0, '#fff2a0')]},
+  {ic:'🍙', n:'おにぎり', col:'#fffdf5', food:() => [gCy(0.04, 0.13, 0.18, 3, -0.08, 0.11, 0, '#fffdf5'), gBx(0.1, 0.07, 0.14, -0.08, 0.06, 0.02, '#1f3a26'), gCy(0.04, 0.13, 0.18, 3, 0.1, 0.11, 0.02, '#fffdf5'), gBx(0.1, 0.07, 0.14, 0.1, 0.06, 0.04, '#1f3a26')]},
+  {ic:'🍖', n:'ハンバーグ', col:'#6b3a1e', food:() => [gIc(0.14, -0.02, 0.07, 0, '#6b3a1e', 1.2, 0.45, 1), gIc(0.08, -0.02, 0.11, 0, '#8a2f1a', 1, 0.3, 1), gIc(0.06, 0.17, 0.07, 0.06, '#3fae5a'), gIc(0.05, 0.16, 0.06, -0.08, '#f08a24', 1, 0.6, 1)]},
+  {ic:'🍝', n:'スパゲッティ', col:'#f0d080', food:() => [gIc(0.18, 0, 0.06, 0, '#f0d080', 1, 0.4, 1), gIc(0.09, 0, 0.12, 0, '#d8322a', 1, 0.5, 1)]},
+  {ic:'🍳', n:'めだまやき', col:'#ffffff', food:() => [gCy(0.17, 0.17, 0.02, 14, 0, 0.05, 0, '#ffffff'), gIc(0.07, 0.02, 0.07, 0, '#f6b52d', 1, 0.6, 1), gBx(0.22, 0.02, 0.05, -0.02, 0.05, 0.12, '#c8553a')]},
+];
+const READ_BOOKS = ['きょうりゅう ずかん', 'でんしゃの ほん', 'おばけの えほん', 'うちゅうの ふしぎ', 'くるまの ずかん', 'むかしばなし', 'どうぶつ ずかん', 'まちの ちず'];
+const CHALK = (() => { const C = (x, y, r, n) => Array.from({length:n + 1}, (_, i) => [x + Math.cos(i/n*Math.PI*2)*r, y + Math.sin(i/n*Math.PI*2)*r]);
+  return [
+    [Array.from({length:11}, (_, i) => { const a = -Math.PI/2 + i*Math.PI/5, r = i % 2 ? 0.42 : 1; return [Math.cos(a)*r, Math.sin(a)*r]; })],
+    [Array.from({length:33}, (_, i) => { const t = i/32*Math.PI*2; return [Math.pow(Math.sin(t), 3)*0.9, -(13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t))/17]; })],
+    [C(0, 0, 0.9, 24), C(-0.32, -0.25, 0.08, 6), C(0.32, -0.25, 0.08, 6), Array.from({length:9}, (_, i) => { const a = 0.35 + i/8*(Math.PI - 0.7); return [Math.cos(a)*0.5, 0.1 + Math.sin(a)*0.4]; })],
+    [C(0, -0.35, 0.18, 10), ...Array.from({length:6}, (_, i) => C(Math.cos(i*Math.PI/3)*0.36, -0.35 + Math.sin(i*Math.PI/3)*0.36, 0.17, 10)), [[0, -0.17], [0, 1]], [[0, 0.6], [0.35, 0.4]]],
+    [[[-0.7, 1], [-0.7, 0], [0.7, 0], [0.7, 1], [-0.7, 1]], [[-0.9, 0.05], [0, -0.8], [0.9, 0.05]], [[-0.15, 1], [-0.15, 0.5], [0.15, 0.5], [0.15, 1]]],
+    [[[-1, 0.5], [-1, 0], [-0.5, 0], [-0.3, -0.45], [0.4, -0.45], [0.6, 0], [1, 0.05], [1, 0.5], [-1, 0.5]], C(-0.55, 0.55, 0.2, 10), C(0.55, 0.55, 0.2, 10)],
+    [C(0, 0, 0.42, 16), ...Array.from({length:8}, (_, i) => { const a = i*Math.PI/4; return [[Math.cos(a)*0.6, Math.sin(a)*0.6], [Math.cos(a)*0.95, Math.sin(a)*0.95]]; })],
+  ]; })();
+// sitting: hips on y, facing h; legs out at legA (−π/2 = straight ahead)
+function rmSit(o, U, x, y, z, h, legA){
+  const k = Math.min(1, U.t*5), e = k*k*(3 - 2*k);
+  o.root.position.set(lerp(U.x0, x, e), lerp(0.02, y - 0.86 + 0.03, e), lerp(U.z0, z, e)); o.root.rotation.set(0, U.h0 + angDiff(U.h0, h)*e, 0);
+  o.legs[0].rotation.set(legA*e, 0, 0.05); o.legs[1].rotation.set(legA*e, 0, -0.05);
+  o.arms[0].rotation.set(-0.45*e, 0, 0.12); o.arms[1].rotation.set(-0.45*e, 0, -0.12); o.body.rotation.set(0, 0, 0); o.head.rotation.set(0, 0, 0);
+  return e;
+}
+function rmStand(o, U){ const k = Math.min(1, U.t*6); o.root.position.set(lerp(U.x0, ROOM.x, k), 0.02, lerp(U.z0, ROOM.z, k)); o.root.rotation.set(0, U.h0 + angDiff(U.h0, ROOM.h)*k, 0);
+  o.legs[0].rotation.set(0, 0, 0); o.legs[1].rotation.set(0, 0, 0); o.arms[0].rotation.set(0, 0, 0.08); o.arms[1].rotation.set(0, 0, -0.08); o.body.rotation.set(0, 0, 0); o.head.rotation.set(0, 0, 0); }
+function rmGo(U, x, z, h){ const R = ROOM; R.x = x; R.z = z; R.h = h; }
+function rmMesh(geo, col, par){ const m = new THREE.Mesh(geo, col ? new THREE.MeshStandardMaterial({color:col, roughness:0.7}) : ROOM_MAT); if (col) m.material.userData.own = true; m.castShadow = true; (par || ROOM.g).add(m); return m; }
+function rmHeld(U, list, par, x, y, z){ const m = new THREE.Mesh(mergeColored(list), ROOM_MAT); m.position.set(x, y, z); m.castShadow = true; par.add(m); U.held.push(m); return m; }
+const ROOM_USE = {
+  sit: {ic:'🪑', act:'すわる', busy:'すわっているよ', stop:'たつ',
+    start(U, u){ U.back = true; rmGo(U, u.x, u.z, u.h); say(['よいしょ', 'ふう', 'すわろっと'][(Math.random()*3)|0]); },
+    pose(o, U, u){ const e = rmSit(o, U, u.x, u.y, u.z, u.h, -1.42);
+      if (U.t > 1.2){ const s = Math.sin(U.t*3.2)*0.2; o.legs[0].rotation.x += s; o.legs[1].rotation.x -= s; o.head.rotation.z = Math.sin(U.t*1.6)*0.06; } } },
+  desk: {ic:'✏️', act:'すわる', busy:'', stop:'たつ',
+    start(U, u){ U.back = true; rmGo(U, u.x, u.z, u.h); U.fxT = 2.5; },
+    step(U, u, dt){ U.fxT -= dt;
+      if (u.type){ if (audio.ctx && U.t > 0.5 && Math.random() < dt*9) tone(1800 + Math.random()*600, 'square', 0.012, 0.02); }
+      else if (audio.ctx && U.t > 0.5 && Math.random() < dt*3) noiseHit(audio.white, 'bandpass', 3200, 0.03, 0.12);
+      if (U.fxT <= 0){ U.fxT = 3.2; const hx = u.x + Math.sin(u.h)*0.4, hz = u.z + Math.cos(u.h)*0.4;
+        if (u.type) roomPuff('✉|#2f8fe0', hx, 1.7, hz, {size:0.45, vy:0.6}); else { roomPuff('★|#f2c230', hx, 1.7, hz, {size:0.5, vy:0.6}); chimeSound(); } } },
+    pose(o, U, u){ rmSit(o, U, u.x, u.y, u.z, u.h, -1.42); const k = Math.min(1, U.t*4), w = Math.sin(U.t*(u.type ? 18 : 9));
+      o.arms[0].rotation.set((-1.05 + w*0.06)*k, 0, 0.2); o.arms[1].rotation.set((-1.05 - w*0.06)*k, 0, -0.2); o.head.rotation.x = 0.3*k; o.body.rotation.x = 0.1*k; } },
+  kotatsu: {ic:'🍊', act:'こたつ', busy:'ぬくぬく', stop:'たつ',
+    start(U, u){ U.back = true; rmGo(U, u.x, u.z, u.h); say('ぬくぬく'); U.fxT = 1.5; },
+    step(U, u, dt){ U.fxT -= dt; if (U.fxT <= 0){ U.fxT = 2.6; roomPuff('♥|#ff7aa8', u.x, 1.6, u.z, {size:0.35, vy:0.45, wob:0.3}); } },
+    pose(o, U, u){ rmSit(o, U, u.x, u.y, u.z, u.h, -1.57); const k = Math.min(1, U.t*4); o.arms[0].rotation.set(-1.25*k, 0, 0.25); o.arms[1].rotation.set(-1.25*k, 0, -0.25);
+      o.head.rotation.z = Math.sin(U.t*1.3)*0.12; o.body.rotation.x = 0.12*k; } },
+  bed: {ic:'🛏', act:'ねる', busy:'すやすや…', stop:'おきる',
+    start(U, u){ U.back = true; const R = ROOM; rmGo(U, u.rx, u.rz, u.h + Math.PI); U.fxT = 1.2; say('おやすみなさい');
+      const len = u.len || 1.4, fx = Math.sin(u.h), fz = Math.cos(u.h), g = new THREE.BoxGeometry(u.bw || 1.8, 0.12, len), c = 1.85 - len/2;
+      const m = rmMesh(g, u.col || "#7cb8e8"); m.position.set(u.x + fx*c, u.y + 0.43, u.z + fz*c); m.rotation.y = u.h; m.scale.y = 0.01; U.tmp.push(m); U.blanket = m;
+      if (!R.sleepTip){ R.sleepTip = true; toast('🛏 ベッドで ねているよ　' + (isTouch ? '「おきる」' : '<kbd>Space</kbd>') + ' で おきる', 2400); } },
+    step(U, u, dt){ U.fxT -= dt; if (U.blanket) U.blanket.scale.y = Math.min(1, U.t*3 + 0.01);
+      if (U.t > 1 && U.fxT <= 0){ U.fxT = 1.1; roomPuff('Z|#5b7fb8', u.x + (Math.random() - 0.5)*0.2, u.y + 0.7, u.z, {size:0.28 + Math.random()*0.12, vy:0.4, vx:0.12, wob:0.15, life:2.2}); if (audio.ctx) tone(180, 'sine', 0.02, 0.6, 150); } },
+    end(U){ if (U.t < 4) return; const D = DAY; let msg = '';
+      if (D.mode === 'flow' && (D.h > 18.5 || D.h < 5.5)){ D.h = 7; store.set('day.h', 7); msg = '<br>あさに なったよ'; }
+      WALK.boostT = clock + 30; say('おはよう'); sfx('star') || popSound(); toast('☀ ぐっすり ねむれた！ <b>げんき いっぱい</b>' + msg + '<br>しばらく あしが はやくなるよ', 3000);
+      for (let i = 0; i < 6; i++) roomPuff('★|#f2c230', ROOM.x + (Math.random() - 0.5)*1.2, 1.4 + Math.random()*0.6, ROOM.z + (Math.random() - 0.5)*1.2, {size:0.3, vy:0.8}); },
+    pose(o, U, u){ const k = Math.min(1, U.t*3.5), e = k*k*(3 - 2*k), fx = Math.sin(u.h), fz = Math.cos(u.h);
+      o.root.position.set(lerp(U.x0, u.x + fx*1.62, e), lerp(0.02, u.y + 0.17, e), lerp(U.z0, u.z + fz*1.62, e)); o.root.rotation.set(-Math.PI/2*e, U.h0 + angDiff(U.h0, u.h)*e, 0);
+      o.legs[0].rotation.set(0, 0, 0.04); o.legs[1].rotation.set(0, 0, -0.04); o.arms[0].rotation.set(0, 0, 0.1); o.arms[1].rotation.set(0, 0, -0.1); o.body.rotation.set(0, 0, 0);
+      o.head.rotation.set(0, 0, U.t > 1 ? Math.sin(U.t*0.7)*0.15 : 0); o.body.position.y = o.body.userData.y0 + (U.t > 1 ? Math.sin(U.t*1.8)*0.012 : 0); } },
+  tv: {ic:'📺', act:'テレビ', busy:'テレビを みているよ', stop:'やめる',
+    start(U, u){ const R = ROOM; rmGo(U, R.x, R.z, Math.atan2(u.tv[0] - R.x, u.tv[2] - R.z)); U.ch = (Math.random()*3)|0; U.fxT = 0;
+      const c = U.cv = document.createElement('canvas'); c.width = 128; c.height = 72; const t = U.tex = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.76, 0.96), new THREE.MeshBasicMaterial({map:t})); m.material.userData.own = true; m.position.set(u.tv[0], u.tv[1], u.tv[2]); m.rotation.y = u.ry || 0; ROOM.g.add(m); U.tmp.push(m);
+      if (audio.ctx) tone(900, 'sine', 0.05, 0.08); U.laughT = 3 + Math.random()*3; },
+    step(U, u, dt){ U.fxT -= dt; if (U.fxT <= 0){ U.fxT = 0.08; tvDraw(U); if (audio.ctx && Math.random() < 0.18) tone([523, 587, 659, 784, 880][(Math.random()*5)|0]*(U.ch === 2 ? 1 : 0.5), 'triangle', 0.03, 0.18); }
+      U.laughT -= dt; if (U.laughT <= 0){ U.laughT = 4 + Math.random()*4; say(['あはは', 'すごーい', 'おもしろい'][(Math.random()*3)|0]); U.laugh = U.t; roomPuff('♪|#ff7aa8', ROOM.x, 1.7, ROOM.z, {size:0.35, vy:0.5}); }
+      if (U.t > 0.3 && Math.random() < dt*0.08) U.ch = (U.ch + 1) % 3; },
+    pose(o, U, u){ rmSit(o, U, U.x0, 0.12, U.z0, ROOM.h, -1.57); const L = U.laugh != null ? U.t - U.laugh : 9;
+      o.arms[0].rotation.set(-0.3, 0, 0.5); o.arms[1].rotation.set(-0.3, 0, -0.5);
+      if (L < 1.2){ o.body.rotation.x = -0.15*Math.sin(L*Math.PI/1.2); o.head.rotation.z = Math.sin(L*18)*0.1; } } },
+  cook: {ic:'🍳', act:'りょうり', busy:'りょうり ちゅう', stop:'', timed:true,
+    start(U, u){ rmGo(U, u.sx, u.sz, u.h); U.dish = DISHES[(Math.random()*DISHES.length)|0]; U.fxT = 0; say('りょうり するよ');
+      const pan = rmMesh(mergeColored([gCy(0.27, 0.22, 0.08, 16, 0, 0.04, 0, '#3b3b3b'), gBx(0.42, 0.04, 0.06, 0.45, 0.07, 0, '#3b3b3b')]));
+      pan.position.set(u.p[0], u.p[1], u.p[2]); pan.rotation.y = u.h + Math.PI/2; U.tmp.push(pan);
+      U.food = rmMesh(new THREE.CylinderGeometry(0.2, 0.2, 0.04, 14), '#f4e6c0'); U.food.position.set(u.p[0], u.p[1] + 0.09, u.p[2]); U.tmp.push(U.food); U.c0 = new THREE.Color('#f4e6c0'); U.c1 = new THREE.Color(U.dish.col); },
+    step(U, u, dt){ const t = U.t; U.fxT -= dt;
+      if (t < 3.4 && U.fxT <= 0){ U.fxT = 0.25; roomPuff('steam', u.p[0] + (Math.random() - 0.5)*0.25, u.p[1] + 0.25, u.p[2] + (Math.random() - 0.5)*0.25, {size:0.4, vy:0.75, grow:1.6, life:1.2, wob:0.2});
+        if (audio.ctx) noiseHit(audio.white, 'bandpass', 2600 + Math.random()*2200, 0.05, 0.22); }
+      if (U.food && t < 3.4){ U.food.material.color.lerpColors(U.c0, U.c1, clamp(t/3, 0, 1)); const j = (t % 1.1) < 0.35 ? Math.sin((t % 1.1)/0.35*Math.PI) : 0; U.food.position.y = u.p[1] + 0.09 + j*0.3; U.food.rotation.x = j*Math.PI; }
+      if (t > 3.4 && !U.done){ U.done = true; for (const m of U.tmp){ m.parent && m.parent.remove(m); m.geometry.dispose(); if (m.material.userData.own) m.material.dispose(); } U.tmp = [];
+        const d = U.dish, plate = rmMesh(mergeColored([gCy(0.3, 0.25, 0.04, 18, 0, 0.02, 0, '#ffffff')])), food = rmMesh(mergeColored(d.food()));
+        for (const m of [plate, food]){ m.position.set(u.p[0], u.p[1], u.p[2]); m.rotation.y = u.h; U.tmp.push(m); } U.plate = food;
+        const isNew = !ROOM_COOK.has(d.n); ROOM_COOK.add(d.n); store.set('room.cook', [...ROOM_COOK]); sfx('star') || chimeSound(); say(d.n + ' できた');
+        for (let i = 0; i < 7; i++) roomPuff('★|#f2c230', u.p[0] + (Math.random() - 0.5)*0.8, u.p[1] + 0.3 + Math.random()*0.5, u.p[2] + (Math.random() - 0.5)*0.8, {size:0.26, vy:0.9});
+        toast('🍳 <b>' + d.ic + ' ' + d.n + '</b> が できた！' + (isNew ? '　<b>あたらしい りょうり！</b>' : '') + '<br>りょうり ' + ROOM_COOK.size + ' / ' + DISHES.length + (isNew ? footFirst('cook:' + d.n, 2) : ''), 3200); }
+      if (t > 4.6 && !U.ita){ U.ita = true; say('いただきます'); }
+      if (U.plate && t > 4.9){ const k = clamp(1 - (t - 4.9)/1.5, 0.001, 1); U.plate.scale.setScalar(k); if (audio.ctx && Math.random() < dt*5) tone(260 + Math.random()*80, 'sine', 0.05, 0.06, 200); }
+      if (t > 6.6){ say('ごちそうさま'); roomPuff('♥|#ff7aa8', ROOM.x, 2.1, ROOM.z, {size:0.4, vy:0.6}); return true; } },
+    pose(o, U, u){ rmStand(o, U); const t = U.t;
+      if (t < 3.4){ const s = Math.sin(t*10); o.arms[0].rotation.set(-1.15 + s*0.15, 0, 0.15 + Math.cos(t*10)*0.2); o.arms[1].rotation.set(-0.9, 0, -0.25); o.head.rotation.x = 0.3; }
+      else if (t < 4.7){ const k = Math.min(1, (t - 3.4)*6); o.arms[0].rotation.set(-2.7*k, 0, 0.3); o.arms[1].rotation.set(-2.7*k, 0, -0.3); o.body.rotation.x = -0.08*k; }
+      else { const s = Math.max(0, Math.sin((t - 4.7)*7)); o.arms[0].rotation.set(-1.0 - s*1.15, 0, 0.35*s); o.arms[1].rotation.set(-0.8, 0, -0.2); o.head.rotation.x = 0.15 - s*0.1; } } },
+  fridge: {ic:'🧃', act:'のみもの', busy:'', stop:'', timed:true,
+    start(U, u){ rmGo(U, u.sx, u.sz, u.h); U.it = DRINKS[(Math.random()*DRINKS.length)|0]; if (audio.ctx){ noiseHit(audio.noise, 'lowpass', 500, 0.2, 0.15); } },
+    step(U, u, dt){ const t = U.t;
+      if (t > 0.6 && !U.got){ U.got = true; const pay = u.shop && LOOT.total > 0; if (pay) lootAdd(-1);
+        const c = U.it[1].includes('ぎゅうにゅう') ? '#ffffff' : ['#e8453c', '#2f8fe0', '#3fae5a', '#f2c230', '#f08a24'][(Math.random()*5)|0];
+        rmHeld(U, [gCy(0.07, 0.07, 0.22, 10, 0, 0, 0, c), gCy(0.072, 0.072, 0.06, 10, 0, 0.02, 0, '#ffffff')], ROOM.obj.arms[1], 0, -0.64, 0.06);
+        toast('🧃 ' + (u.shop ? (pay ? 'おみせで ' : '') : 'れいぞうこから ') + U.it[0] + ' ' + U.it[1] + (u.shop ? (pay ? 'を かったよ（コイン −1）' : 'を もらったよ（おまけ！）') : 'を だしたよ'), 2400); }
+      if (t > 2.3 && !U.drank){ U.drank = true; say('ぷはー'); WALK.boostT = clock + 25; sfx('star') || popSound(); roomPuff('♥|#ff7aa8', ROOM.x, 2.1, ROOM.z, {size:0.4, vy:0.6}); }
+      return t > 2.9; },
+    pose(o, U, u){ rmStand(o, U); const t = U.t;
+      if (t < 1.1){ const k = Math.min(1, t*4, (1.1 - t)*5 + 0.3); o.arms[1].rotation.set(-1.45*k, 0, -0.05); }
+      else { const k = Math.min(1, (t - 1.1)*5, (2.9 - t)*5); o.arms[1].rotation.set(-2.3*k, 0, 0.55*k); o.head.rotation.x = -0.4*k*(t > 1.3 && t < 2.3 ? 1 : 0.2); } } },
+  read: {ic:'📖', act:'ほん', busy:'ほんを よんでいるよ', stop:'やめる',
+    start(U, u){ rmGo(U, u.sx, u.sz, u.h); U.fxT = 2.4; const b = READ_BOOKS[(Math.random()*READ_BOOKS.length)|0], col = BOOKS[(Math.random()*5)|0];
+      rmHeld(U, [gBx(0.3, 0.02, 0.4, -0.15, 0, 0, col, 0, 0).rotateZ(0.25), gBx(0.3, 0.02, 0.4, 0.15, 0, 0, col).rotateZ(-0.25), gBx(0.27, 0.03, 0.36, -0.14, 0.03, 0, '#fdf8ee').rotateZ(0.25), gBx(0.27, 0.03, 0.36, 0.14, 0.03, 0, '#fdf8ee').rotateZ(-0.25)], ROOM.obj.body, 0, 0.3, 0.42).rotation.x = -0.9;
+      toast('📖 「' + b + '」を よんでいるよ', 2400); },
+    step(U, u, dt){ U.fxT -= dt; if (U.fxT <= 0){ U.fxT = 2.6; if (audio.ctx) noiseHit(audio.white, 'highpass', 3000, 0.05, 0.12); if (Math.random() < 0.4) roomPuff(['!|#e8453c', '?|#2f8fe0', '♪|#3fae5a'][(Math.random()*3)|0], ROOM.x, 2.15, ROOM.z, {size:0.35, vy:0.4}); } },
+    pose(o, U, u){ rmStand(o, U); const k = Math.min(1, U.t*5); o.arms[0].rotation.set(-1.05*k, 0, 0.45*k); o.arms[1].rotation.set(-1.05*k, 0, -0.45*k); o.head.rotation.x = 0.38*k; } },
+  lamp: {ic:'💡', act:'でんき', busy:'', stop:'', timed:true,
+    start(U, u){ const R = ROOM; rmGo(U, R.x, R.z, Math.atan2(u.x - R.x, u.z - R.z)); },
+    step(U, u){ const R = ROOM; if (U.t > 0.35 && !U.done){ U.done = true; R.dark = !R.dark; if (audio.ctx) tone(1300, 'square', 0.04, 0.04); toast(R.dark ? '💡 でんきを けしたよ' : '💡 でんきを つけたよ', 1400); } return U.t > 0.8; },
+    pose(o, U){ rmStand(o, U); const k = Math.min(1, U.t*6, (0.8 - U.t)*6); o.arms[1].rotation.set(-1.4*k, 0, 0); } },
+  cat: {ic:'🐱', act:'なでる', busy:'', stop:'', timed:true,
+    start(U, u){ const R = ROOM; rmGo(U, R.x, R.z, Math.atan2(u.x - R.x, u.z - R.z)); U.fxT = 0.3; },
+    step(U, u, dt){ U.fxT -= dt; if (U.fxT <= 0){ U.fxT = 0.4; roomPuff('♥|#ff7aa8', u.x + (Math.random() - 0.5)*0.4, (u.y || 0) + 0.8, u.z + (Math.random() - 0.5)*0.4, {size:0.3, vy:0.6}); }
+      if (U.t > 0.3 && !U.meow){ U.meow = true; if (audio.ctx){ tone(820, 'sine', 0.07, 0.35, 560); } say('にゃーん'); } return U.t > 2.0; },
+    pose(o, U, u){ rmStand(o, U); const k = Math.min(1, U.t*5, (2.0 - U.t)*5), low = (u.y || 0) < 0.4; o.body.rotation.x = (low ? 0.5 : 0.25)*k; o.arms[1].rotation.set((-1.0 + Math.sin(U.t*9)*0.25)*k - (low ? 0.2 : 0.4)*k, 0, 0); } },
+  button: {ic:'🔴', act:'ボタン', busy:'', stop:'', timed:true,
+    start(U, u){ rmGo(U, u.sx, u.sz, u.h); },
+    step(U, u){ const R = ROOM; if (U.t > 0.45 && !U.done){ U.done = true; R.fastT = 6; if (audio.ctx){ tone(880, 'square', 0.05, 0.1); setTimeout(() => tone(1320, 'square', 0.05, 0.15), 120); }
+        for (let i = 0; i < 5; i++) roomPuff('★|#f2c230', u.p[0] + (Math.random() - 0.5)*0.8, u.p[1] + Math.random()*0.6, u.p[2], {size:0.26, vy:0.8});
+        toast('🏭 ベルトコンベアが はやく うごくよ！', 1800); } return U.t > 1.3; },
+    pose(o, U){ rmStand(o, U); const k = Math.min(1, U.t*5, (1.3 - U.t)*5); o.arms[1].rotation.set(-1.5*k, 0, 0); o.body.rotation.x = 0.1*k; } },
+  chalk: {ic:'✏️', act:'らくがき', busy:'', stop:'', timed:true,
+    start(U, u){ const R = ROOM; rmGo(U, clamp(R.x, -2.6, 2.6), u.z, Math.PI); U.d = CHALK[(Math.random()*CHALK.length)|0]; U.col = ['#ffffff', '#ffe066', '#ff9ec4', '#9fe0ff'][(Math.random()*4)|0];
+      U.cx = clamp((R.x + 3)/6*512, 72, 440); U.n = U.d.reduce((a, l) => a + l.length - 1, 0); U.drawn = 0;
+      if (!R.board){ const c = document.createElement('canvas'); c.width = 512; c.height = 168; const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.97), new THREE.MeshBasicMaterial({map:t, transparent:true, depthWrite:false})); m.material.userData.own = true; m.position.set(0, 2.1, u.bz); R.g.add(m); R.board = {c, t}; } },
+    step(U, u, dt){ const R = ROOM, B = R.board, want = Math.floor(clamp((U.t - 0.3)/2.2, 0, 1)*U.n);
+      if (B && want > U.drawn){ const g = B.c.getContext('2d'); g.strokeStyle = U.col; g.lineWidth = 4; g.lineCap = g.lineJoin = 'round'; const s = 60;
+        let k = 0; for (const l of U.d){ for (let i = 1; i < l.length; i++, k++){ if (k < U.drawn || k >= want) continue; g.beginPath(); g.moveTo(U.cx + l[i-1][0]*s, 84 + l[i-1][1]*s); g.lineTo(U.cx + l[i][0]*s, 84 + l[i][1]*s); g.stroke(); } }
+        U.drawn = want; B.t.needsUpdate = true; if (audio.ctx && Math.random() < 0.5) noiseHit(audio.white, 'bandpass', 3400, 0.03, 0.06); }
+      if (U.t > 2.6 && !U.done){ U.done = true; say('かけた'); roomPuff('♪|#3fae5a', R.x, 2.4, R.z + 0.3, {size:0.35, vy:0.5}); } return U.t > 3.0; },
+    pose(o, U){ rmStand(o, U); const k = Math.min(1, U.t*5, (3.0 - U.t)*5); o.arms[0].rotation.set((-2.0 + Math.sin(U.t*11)*0.25)*k, 0, (0.2 + Math.cos(U.t*9)*0.25)*k); o.head.rotation.x = -0.15*k; } },
+};
+function tvDraw(U){ const g = U.cv.getContext('2d'), t = U.t, W = 128, H = 72;
+  if (U.ch === 0){ g.fillStyle = '#8fd3ff'; g.fillRect(0, 0, W, H); g.fillStyle = '#7ccf6a'; g.fillRect(0, 50, W, 22); g.fillStyle = '#666666'; g.fillRect(0, 57, W, 8);
+    g.fillStyle = '#fff3a0'; g.beginPath(); g.arc(108, 14, 8, 0, 7); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(30 + (t*6 % 40), 16, 7, 0, 7); g.arc(40 + (t*6 % 40), 14, 9, 0, 7); g.fill();
+    const x = ((t*45) % (W + 40)) - 34; g.fillStyle = '#e8453c'; g.fillRect(x, 46, 32, 10); g.fillRect(x + 7, 38, 17, 9); g.fillStyle = '#bfe2f4'; g.fillRect(x + 10, 40, 11, 5);
+    g.fillStyle = '#222222'; g.beginPath(); g.arc(x + 7, 57, 4, 0, 7); g.arc(x + 25, 57, 4, 0, 7); g.fill(); }
+  else if (U.ch === 1){ g.fillStyle = '#ffe3f0'; g.fillRect(0, 0, W, H); g.fillStyle = '#c9a0e8'; g.fillRect(0, 66, W, 6);
+    const y = 54 - Math.abs(Math.sin(t*3.2))*38, x = 64 + Math.sin(t*1.3)*40; g.fillStyle = '#f2c230'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill();
+    g.fillStyle = '#222222'; g.fillRect(x - 5, y - 4, 2.5, 4); g.fillRect(x + 3, y - 4, 2.5, 4); g.strokeStyle = '#222222'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y + 1, 5, 0.3, Math.PI - 0.3); g.stroke(); }
+  else { for (let i = 0; i < 8; i++){ g.fillStyle = 'hsl(' + ((i*45 + t*120) % 360) + ',80%,62%)'; g.fillRect(i*16, 0, 16, H); }
+    g.fillStyle = '#ffffff'; g.font = 'bold 26px sans-serif'; g.textAlign = 'center'; g.fillText('♪', 64 + Math.sin(t*4)*34, 46 + Math.cos(t*8)*6); }
+  U.tex.needsUpdate = true; }
+function roomUseNear(){ const R = ROOM; let best = null, bd = 1e9;
+  for (const u of R.uses){ const d = Math.hypot(R.x - (u.rx != null ? u.rx : u.x), R.z - (u.rz != null ? u.rz : u.z)); if (d < u.r && d < bd){ bd = d; best = u; } }
+  if (best) best.d = bd; return best; }
+function roomUseStart(u){
+  const R = ROOM, K = ROOM_USE[u.kind]; if (!K || R.use) return; initAudio();
+  const U = R.use = {u, t:0, x0:R.x, z0:R.z, h0:R.h, held:[], tmp:[], back:false, fxT:0}; R.v = 0; R.act = null;
+  try { K.start(U, u); } catch (e){ console.warn('room use', e); roomUseEnd(); }
+}
+function roomUseEnd(){
+  const R = ROOM, U = R.use; if (!U) return; R.use = null; const K = ROOM_USE[U.u.kind];
+  for (const m of U.held){ if (m.parent) m.parent.remove(m); m.geometry.dispose(); }
+  for (const m of U.tmp){ if (m.parent) m.parent.remove(m); m.geometry.dispose(); if (m.material.userData.own){ if (m.material.map) m.material.map.dispose(); m.material.dispose(); } }
+  if (U.back){ R.x = U.x0; R.z = U.z0; }
+  try { if (K.end) K.end(U); } catch (e){ console.warn('room use end', e); }
+  const o = R.obj; if (o){ o.root.rotation.set(0, R.h, 0); o.body.position.y = o.body.userData.y0; }
+}
+
 /* ---- the room itself ---- */
 function roomScene(){
   if (ROOM.scene) return;
   const sc = ROOM.scene = new THREE.Scene(); sc.background = new THREE.Color('#2b231d'); sc.environment = DAY.envRoom || scene.environment || null;
-  sc.add(new THREE.HemisphereLight('#fff4e4', '#7a6450', 0.78));
+  sc.add(ROOM.hemi = new THREE.HemisphereLight('#fff4e4', '#7a6450', 0.78));
+  { const mk = ROOM.mark = new THREE.Sprite(new THREE.SpriteMaterial({map:rfxTex('e:🪑'), transparent:true, depthWrite:false, depthTest:false})); mk.scale.set(0.55, 0.55, 1); mk.renderOrder = 6; mk.visible = false; sc.add(mk); }
   const k = ROOM.key = new THREE.DirectionalLight('#fff0da', 1.7); k.castShadow = !SOFT_GL; k.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
   k.shadow.bias = -0.0005; k.shadow.normalBias = 0.03; sc.add(k); sc.add(k.target);
-  const o = ROOM.obj = buildWalker(); sc.add(o.root); if (o.blob) sc.add(o.blob); o.root.visible = true; if (o.blob) o.blob.visible = true;
+  const o = ROOM.obj = buildWalker(); sc.add(o.root); if (o.blob) sc.add(o.blob); o.root.visible = true; o.root.rotation.order = 'YXZ'; o.body.userData.y0 = o.body.position.y; if (o.blob) o.blob.visible = true;
 }
 function roomClear(){
-  const R = ROOM; if (R.g){ R.scene.remove(R.g); R.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.userData.own){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); R.g = null; }
+  const R = ROOM; roomUseEnd(); for (const f of R.fx){ R.scene.remove(f.sp); f.sp.material.dispose(); } R.fx = []; R.board = null; R.near = null; if (R.mark) R.mark.visible = false;
+  if (R.g){ R.scene.remove(R.g); R.g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.userData.own){ if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); R.g = null; }
   for (const p of R.peds) if (p.g.parent) p.g.parent.remove(p.g);
-  R.peds = []; R.obs = []; R.anim = [];
+  R.peds = []; R.obs = []; R.anim = []; R.uses = [];
 }
 const ROOM_TEX = {};
 function roomTex(kind){
@@ -3876,6 +4092,11 @@ function roomKit(W, D, H, r){
   K.put = (list, x, z, ry, hw, hd) => { ry = ry || 0; const g = mergeColored(list.filter(Boolean)); if (ry) g.rotateY(ry); g.translate(x, 0, z); K.parts.push(g);
     if (hw){ const q = Math.abs(Math.sin(ry)) > 0.5, ex = q ? hd : hw, ez = q ? hw : hd; K.obs.push([x - ex, z - ez, x + ex, z + ez]); } return g; };
   K.solid = (x, z, hw, hd) => K.obs.push([x - hw, z - hd, x + hw, z + hd]);
+  // something to do there (ROOM_USE[kind]); K.at turns a point in a piece's own frame (put at px, pz, turned ry) into the room
+  K.uses = []; K.use = (kind, x, z, o) => { const u = Object.assign({kind, x, z, r:1.25, h:0}, o); K.uses.push(u); return u; };
+  K.at = (px, pz, ry, lx, lz) => { const c = Math.cos(ry || 0), s = Math.sin(ry || 0); return [px + lx*c + lz*s, pz - lx*s + lz*c]; };
+  K.seat = (kind, px, pz, ry, lx, lz, y, o) => { const [x, z] = K.at(px, pz, ry, lx, lz); return K.use(kind, x, z, Object.assign({h:ry || 0, y, r:1.15, my:y + 1.4}, o)); };
+  K.front = (kind, px, pz, ry, lx, lz, o) => { const [x, z] = K.at(px, pz, ry, lx, lz); return K.use(kind, x, z, Object.assign({sx:x, sz:z, h:(ry || 0) + Math.PI, r:1.3, mx:px, mz:pz, my:2.0}, o)); };
   // a Kenney model, `size` across its longest side, standing at x, y, z
   K.kn = (key, size, x, y, z, ry) => { if (!knHas(key)) return 0; const bb = knBox(key), s = size/Math.max(bb[1][0] - bb[0][0], bb[1][2] - bb[0][2], (bb[1][1] - bb[0][1])*0.8);
     const g = knModel(key, {sx:s}); g.translate(-(bb[0][0] + bb[1][0])/2*s, -bb[0][1]*s, -(bb[0][2] + bb[1][2])/2*s); if (ry) g.rotateY(ry); g.translate(x, y, z); K.parts.push(g); return (bb[1][1] - bb[0][1])*s; };
@@ -3980,26 +4201,29 @@ const ROOM_BUILD = {
     // bed in a back corner, kitchen on the other side wall
     const blanket = pk(['#f08a8a', '#7cb8e8', '#9ad08a', '#f2c94b', '#c3a0e8', '#f4b183']);
     const bx = m*(W/2 - 1.15), bz = -D/2 + 1.78; K.put(FUR.bed(blanket, pk(['#c89a6a', '#a87a4f', '#e8e2d6'])), bx, bz, 0, 1.1, 1.72); K.spot(bx + 0.4, 0.8, bz + 0.6);
+    K.use('bed', bx, bz - 1.2, {h:0, y:0.79, r:2.35, rx:bx, rz:bz, col:blanket, bw:1.9, len:1.45, mx:bx, mz:bz, my:1.9});
     K.window(m > 0 ? 'r' : 'l', -D/2 + 3.9, 2.0, 2.0, 1.4);
     const kx = -m*(W/2 - 0.55), kl = 3.2 + r()*0.8, kz = -D/2 + 0.15 + kl/2; K.put(FUR.kitchen(kl, pk(['#5b5f66', '#8a6448', '#d6d2c8'])), kx, kz, m > 0 ? R2 : -R2, kl/2, 0.52);
+    { const ry = m > 0 ? R2 : -R2, hob = K.at(kx, kz, ry, kl*0.25, 0.03); K.front('cook', kx, kz, ry, kl*0.25, 1.0, {p:[hob[0], 1.07, hob[1]], mx:hob[0], mz:hob[1], my:1.75}); }
     K.spot(kx, 1.06, kz + kl*0.4); K.kn(pk(['food_mug', 'food_cup-coffee', 'food_apple']), 0.35, kx, 1.06, kz - kl*0.42, 0);
-    const fz = kz + kl/2 + 0.6; K.put(FUR.fridge(pk(['#f4f4f2', '#dfe9ee', '#f2e6d8', '#e8453c'])), kx - m*0.0, fz, m > 0 ? R2 : -R2, 0.5, 0.5);
+    const fz = kz + kl/2 + 0.6; K.put(FUR.fridge(pk(['#f4f4f2', '#dfe9ee', '#f2e6d8', '#e8453c'])), kx - m*0.0, fz, m > 0 ? R2 : -R2, 0.5, 0.5); K.front('fridge', kx, fz, m > 0 ? R2 : -R2, 0, 1.05, {my:2.75});
     // TV on the back wall, the rug and a table in the middle
-    const tx = -m*(W/2 - 1.4 - 1.5 - r()*0.6); K.put(FUR.tv(), tx, -D/2 + 0.4, 0, 1.15, 0.33); K.spot(tx - 0.85, 0.62, -D/2 + 0.4); K.spot(tx + 0.85, 0.62, -D/2 + 0.4);
+    const tx = -m*(W/2 - 1.4 - 1.5 - r()*0.6); K.put(FUR.tv(), tx, -D/2 + 0.4, 0, 1.15, 0.33); K.use('tv', tx, -D/2 + 2.6, {r:2.0, tv:[tx, 1.45, -D/2 + 0.4 + 0.03], ry:0, mx:tx, mz:-D/2 + 0.4, my:2.4}); K.spot(tx - 0.85, 0.62, -D/2 + 0.4); K.spot(tx + 0.85, 0.62, -D/2 + 0.4);
     K.picture('b', m*(W/2 - 1.2), 2.4, 1.1, 0.8); K.clock('b', tx, 2.8);
     const cx = tx*0.5, cz = 0.4 + r()*0.4; K.put(FUR.rug(4.0, 3.0, pk(['#d9824b', '#5b7fb8', '#7fae6a', '#b86a8a', '#c9a45a']), pk(['#f4e3c8', '#e6eef6', '#f6eadf'])), cx, cz, 0);
     if (r() < 0.5){ K.put(FUR.kotatsu(pk(['#e8453c', '#f08a24', '#2f8fe0', '#8a63d2', '#3fae5a'])), cx, cz, 0, 1.0, 0.75); K.spot(cx - 0.4, 0.56, cz); K.spot(cx + 0.4, 0.56, cz + 0.2);
-      for (const [x, z] of [[0, -1.15], [0, 1.15], [-1.35, 0]]) if (r() < 0.85) K.put(FUR.cushion(pk(['#f2c94b', '#7cb8e8', '#f08a8a', '#9ad08a'])), cx + x, cz + z, 0); }
+      for (const [x, z] of [[0, -1.15], [0, 1.15], [-1.35, 0]]) if (r() < 0.85){ K.put(FUR.cushion(pk(['#f2c94b', '#7cb8e8', '#f08a8a', '#9ad08a'])), cx + x, cz + z, 0); K.use('kotatsu', cx + x, cz + z, {h:Math.atan2(-x, -z), y:0.14, r:1.0, my:1.4}); } }
     else { K.put(FUR.table(1.9, 1.1, 1.05, pk(['#c89a6a', '#e8e2d6', '#8a6448'])), cx, cz, 0, 0.95, 0.55); K.spot(cx - 0.45, 1.05, cz); K.spot(cx + 0.45, 1.05, cz + 0.1);
-      const cc = pk(['#c89a6a', '#e8453c', '#2f8fe0', '#ffffff']); K.put(FUR.chair(cc), cx - 0.5, cz - 0.95, 0, 0.35, 0.35); K.put(FUR.chair(cc), cx + 0.5, cz + 0.95, Math.PI, 0.35, 0.35); }
+      const cc = pk(['#c89a6a', '#e8453c', '#2f8fe0', '#ffffff']); K.put(FUR.chair(cc), cx - 0.5, cz - 0.95, 0, 0.35, 0.35); K.put(FUR.chair(cc), cx + 0.5, cz + 0.95, Math.PI, 0.35, 0.35);
+      K.seat('sit', cx - 0.5, cz - 0.95, 0, 0, -0.05, 0.665); K.seat('sit', cx + 0.5, cz + 0.95, Math.PI, 0, -0.05, 0.665); }
     // a bookshelf by the bed wall, a plant or a lamp in a front corner
-    const sx = m*(W/2 - 0.3), sz = D/2 - 2.4; K.put(FUR.shelf(1.8, 2.0, 0.5, pk(['#c89a6a', '#ffffff', '#8a6448']), r, BOOKS), sx, sz, m > 0 ? -R2 : R2, 0.9, 0.25); K.spot(sx, 2.05, sz - 0.4); K.spot(sx, 2.05, sz + 0.4);
+    const sx = m*(W/2 - 0.3), sz = D/2 - 2.4; K.put(FUR.shelf(1.8, 2.0, 0.5, pk(['#c89a6a', '#ffffff', '#8a6448']), r, BOOKS), sx, sz, m > 0 ? -R2 : R2, 0.9, 0.25); K.front('read', sx, sz, m > 0 ? -R2 : R2, 0, 0.85, {my:2.5}); K.spot(sx, 2.05, sz - 0.4); K.spot(sx, 2.05, sz + 0.4);
     if (r() < 0.6) K.put(FUR.plant(pk(['#d9824b', '#ffffff', '#3b3b3b']), pk(['#5a8f3c', '#4f8a3a', '#6ea34a'])), -m*(W/2 - 0.7), D/2 - 0.7, 0, 0.3, 0.3);
-    else K.put(FUR.lamp(pk(['#fff3c4', '#f6d6e0', '#d6ecf6'])), -m*(W/2 - 0.6), D/2 - 0.7, 0, 0.25, 0.25);
-    if (r() < 0.5) K.put(FUR.sofa(pk(['#5b7fb8', '#d9824b', '#7fae6a', '#b9b4aa'])), m*(W/2 - 2.4 - 1.4), D/2 - 1.0, Math.PI, 1.4, 0.55);
+    else { K.put(FUR.lamp(pk(['#fff3c4', '#f6d6e0', '#d6ecf6'])), -m*(W/2 - 0.6), D/2 - 0.7, 0, 0.25, 0.25); K.use('lamp', -m*(W/2 - 0.6), D/2 - 0.7, {r:1.2, my:2.4}); }
+    if (r() < 0.5){ const fx = m*(W/2 - 2.4 - 1.4); K.put(FUR.sofa(pk(['#5b7fb8', '#d9824b', '#7fae6a', '#b9b4aa'])), fx, D/2 - 1.0, Math.PI, 1.4, 0.55); for (const lx of [-0.6, 0.6]) K.seat('sit', fx, D/2 - 1.0, Math.PI, lx, 0.0, 0.66, {r:1.0}); }
     K.spot(cx + 1.6, 0, cz + 1.0); K.spot(-m*1.0, 0, D/2 - 2.4); K.spot(m*1.2, 0, -0.4);
     K.smalls(SMALL_HOME, 4 + ((r()*4)|0), 0.62);
-    if (r() < 0.45){ const cat = FUR.cat(pk(['#f2a65a', '#3b3b3b', '#ffffff', '#b9b4aa']), pk(['#f2a65a', '#3b3b3b', '#f6c6c6'])); if (r() < 0.5) K.put(cat.map(g => g.translate(0, 0.78, 0) && g), bx - 0.3, bz + 0.2, r()*6); else K.put(cat, cx + 1.4, cz - 1.0, r()*6); }
+    if (r() < 0.45){ const cat = FUR.cat(pk(['#f2a65a', '#3b3b3b', '#ffffff', '#b9b4aa']), pk(['#f2a65a', '#3b3b3b', '#f6c6c6'])); if (r() < 0.5){ K.put(cat.map(g => g.translate(0, 0.78, 0) && g), bx - 0.3, bz + 0.2, r()*6); K.use('cat', bx - 0.3, bz + 0.2, {y:0.78, r:1.7, my:2.0}); } else { K.put(cat, cx + 1.4, cz - 1.0, r()*6); K.use('cat', cx + 1.4, cz - 1.0, {y:0, r:1.2, my:1.3}); } }
   },
   shop(K, r){ ROOM_BUILD.store(K, r, false); },
   konbini(K, r){ ROOM_BUILD.store(K, r, true); },
@@ -4010,6 +4234,7 @@ const ROOM_BUILD = {
     K.window(m > 0 ? 'l' : 'r', -D/4, 2.0, 2.4, 1.5);
     // drinks (or a cake case) along the back, the till by the door
     const n = Math.max(3, Math.floor((W - 3)/1.25*(kon ? 0.8 : 0.5))); K.put(FUR.drinkFridge(n), -m*(W/2 - n*0.625 - 0.4), -D/2 + 0.55, 0, n*0.625, 0.5);
+    for (let i = 0; i < n; i++) K.front('fridge', -m*(W/2 - n*0.625 - 0.4), -D/2 + 0.55, 0, -n*0.625 + (i + 0.5)*1.25, 1.15, {shop:true, r:0.9, my:2.9});
     const ux = m*(W/2 - 1.4), uz = D/2 - 3.0; K.put(FUR.counter(3.0, kon ? band : '#c89a6a'), ux, uz, m > 0 ? -R2 : R2, 1.5, 0.45);
     K.ped(m*(W/2 - 0.5), uz, m > 0 ? -R2 : R2, p => { const c = pmat(band); p.g.children.forEach(o => { if (o.material && o.position.y > 1 && o.position.y < 1.3) o.material = c; }); });
     K.solid(m*(W/2 - 0.5), uz, 0.4, 0.4);
@@ -4039,9 +4264,10 @@ const ROOM_BUILD = {
     K.put([gBx(cl, 0.12, 1.4, 0, 1.0, 0, '#3b3b3b'), gBx(cl, 0.2, 0.1, 0, 1.1, 0.72, '#f2c230'), gBx(cl, 0.2, 0.1, 0, 1.1, -0.72, '#f2c230'),
       ...Array.from({length: Math.round(cl/2)}, (_, i) => [gBx(0.1, 0.95, 0.1, -cl/2 + 0.5 + i*2, 0.47, 0.6, '#5a5f66'), gBx(0.1, 0.95, 0.1, -cl/2 + 0.5 + i*2, 0.47, -0.6, '#5a5f66')]).flat()], cx, cz, 0, cl/2, 0.75);
     const mcol = pk(['#2f8fe0', '#3fae5a', '#f08a24', '#e8453c']); K.put(FUR.machine(mcol), -cl/2 - 1.6, cz, 0, 1.35, 1.25); K.put(FUR.machine(pk(['#2f8fe0', '#3fae5a', '#f08a24', '#8a63d2'])), cl/2 + 1.6, cz, Math.PI, 1.35, 1.25);
+    for (const [mx, ry] of [[-cl/2 - 1.6, 0], [cl/2 + 1.6, Math.PI]]){ const p = K.at(mx, cz, ry, -0.45, 1.25); K.front('button', mx, cz, ry, -0.45, 1.75, {p:[p[0], 1.9, p[1]], mx:p[0], mz:p[1], my:2.6}); }
     { const boxes = [], bm = new THREE.MeshStandardMaterial({color:'#c69c6d', roughness:0.8}); bm.userData.own = true; const bg = new THREE.BoxGeometry(0.9, 0.7, 0.9);
       for (let i = 0; i < 6; i++){ const b = new THREE.Mesh(bg, bm); b.castShadow = true; b.position.set(0, 1.42, cz); K.g.add(b); boxes.push({b, u:i/6}); }
-      let t = 0; K.anim.push(dt => { t += dt*0.08; for (const q of boxes){ const u = (q.u + t) % 1; q.b.position.x = -cl/2 + u*cl; q.b.visible = u > 0.02 && u < 0.98; } }); }
+      let t = 0; K.anim.push(dt => { t += dt*0.08*(ROOM.fastT > 0 ? 3.5 : 1); for (const q of boxes){ const u = (q.u + t) % 1; q.b.position.x = -cl/2 + u*cl; q.b.visible = u > 0.02 && u < 0.98; } }); }
     // containers or a tank at the back, pallets and drums around
     const back = -D/2 + 1.7; let x = -W/2 + 3.6;
     while (x < W/2 - 3.6){ if (r() < 0.65){ K.put(FUR.container(pk(['#d9534f', '#2f6fd6', '#3fae5a', '#f08a24', '#7d8389'])), x, back, 0, 3.0, 1.2); x += 6.6; } else { K.put(FUR.tank(pk(['#dfe3e6', '#cfd6dc'])), x - 1.6, back + 0.1, 0, 1.3, 1.3); x += 3.4; } }
@@ -4063,13 +4289,13 @@ const ROOM_BUILD = {
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++){
       const x = -W/2 + 3.4 + i*3.8 + (W - 5 - cols*3.8)/2, z = rows === 1 ? -0.6 : -D/2 + 3.2 + j*3.8;
       for (const sd of [-1, 1]){ const ry = sd > 0 ? Math.PI : 0, dz = z + sd*0.45;
-        K.put([...FUR.desk(deskCol), ...FUR.monitor()], x, dz, ry); if (r() < 0.8) K.put(FUR.officeChair(chairCol), x, dz + sd*0.95, ry);
+        K.put([...FUR.desk(deskCol), ...FUR.monitor()], x, dz, ry); if (r() < 0.8){ K.put(FUR.officeChair(chairCol), x, dz + sd*0.95, ry); K.seat('desk', x, dz + sd*0.95, ry, 0, -0.05, 0.68, {type:1, r:1.0}); }
         K.spot(x + (r() < 0.5 ? -0.55 : 0.55), 1.0, dz); }
       K.solid(x, z, 0.9, 1.4); }
     K.put(FUR.shelf(2.0, 2.2, 0.5, '#ffffff', r, ['#2f6fd6', '#3b3b3b', '#ffffff', '#9aa0a6', '#e8453c']), W/2 - 0.3, -D/2 + 2.0, -Math.PI/2, 1.0, 0.25);
     K.put([gBx(1.1, 1.1, 0.8, 0, 0.55, 0, '#e9e9e9'), gBx(1.1, 0.06, 0.8, 0, 1.13, 0, '#5a5f66'), gBx(0.5, 0.04, 0.3, 0.2, 1.18, 0.1, '#bfe2f4')], W/2 - 0.7, -D/2 + 4.2, -Math.PI/2, 0.4, 0.55);
     K.put([gBx(0.45, 1.0, 0.45, 0, 0.5, 0, '#ffffff'), gCy(0.2, 0.2, 0.5, 12, 0, 1.25, 0, '#9fd8ff')], W/2 - 0.5, D/2 - 2.0, 0, 0.25, 0.25);
-    K.put(FUR.sofa(pk(['#5b7fb8', '#b9b4aa', '#7fae6a'])), -W/2 + 2.2, D/2 - 1.0, Math.PI, 1.4, 0.55);
+    K.put(FUR.sofa(pk(['#5b7fb8', '#b9b4aa', '#7fae6a'])), -W/2 + 2.2, D/2 - 1.0, Math.PI, 1.4, 0.55); for (const lx of [-0.6, 0.6]) K.seat('sit', -W/2 + 2.2, D/2 - 1.0, Math.PI, lx, 0.0, 0.66, {r:1.0});
     for (const [x, z] of [[-W/2 + 0.7, -D/2 + 0.7], [W/2 - 0.7, D/2 - 0.7]]) K.put(FUR.plant('#ffffff', '#5a8f3c'), x, z, 0, 0.3, 0.3);
     K.smalls(['fur_laptop', 'food_mug', 'food_cup-coffee', 'fur_books', 'fur_radio', 'fur_plantSmall1', 'fur_computerKeyboard', 'fur_speakerSmall', 'food_donut-chocolate'], 3 + ((r()*4)|0), 0.45);
     if (r() < 0.7) K.ped(-W/2 + 1.6, -1.0, Math.PI/2);
@@ -4080,12 +4306,13 @@ const ROOM_BUILD = {
     K.add(K.wall('b', -1.5, 2.4, 1.0, 0.06, 0.1, '#ffffff'), K.wall('b', 0.4, 2.0, 1.6, 0.06, 0.1, '#ffffff'), K.wall('b', 1.8, 2.5, 0.5, 0.5, 0.1, pk(['#f2c230', '#f08a8a'])));
     K.clock('b', W/2 - 1.5, 3.0);
     for (const u of [-D/4, D/4]) K.window(m > 0 ? 'r' : 'l', u, 2.1, 2.8, 1.6);
-    K.put([...FUR.table(2.2, 0.9, 1.05, '#c89a6a', '#8a6448'), gBx(2.0, 0.7, 0.05, 0, 0.6, 0.4, '#a87a4f')], 0, -D/2 + 2.0, Math.PI, 1.1, 0.45); K.spot(0.6, 1.05, -D/2 + 2.0);
+    K.put([...FUR.table(2.2, 0.9, 1.05, '#c89a6a', '#8a6448'), gBx(2.0, 0.7, 0.05, 0, 0.6, 0.4, '#a87a4f')], 0, -D/2 + 2.0, Math.PI, 1.1, 0.45);
+    for (const x of [-0.4, 2.0]) K.use('chalk', x, -D/2 + 0.75, {bz:-D/2 + 0.1, r:1.4, my:3.4}); K.spot(0.6, 1.05, -D/2 + 2.0);
     K.kn('food_apple', 0.3, -0.6, 1.05, -D/2 + 2.0, 0);
     if (r() < 0.6) K.ped(-1.8, -D/2 + 1.2, 0);
     const cols = Math.max(3, Math.min(5, Math.floor((W - 3.5)/2.1))), rows = Math.max(2, Math.min(4, Math.floor((D - 5.2)/1.9))), top = pk(['#e8d2a6', '#d9c49a']);
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++){ const x = -(cols - 1)*1.05 + i*2.1, z = -D/2 + 3.9 + j*1.9;
-      K.put([...FUR.schoolDesk(top), ...FUR.chair('#c89a6a', '#7d8389').map(g => g.translate(0, 0, -0.75))], x, z, Math.PI, 0.5, 0.75);
+      K.put([...FUR.schoolDesk(top), ...FUR.chair('#c89a6a', '#7d8389').map(g => g.translate(0, 0, -0.75))], x, z, Math.PI, 0.5, 0.75); K.seat('desk', x, z, Math.PI, 0, -0.8, 0.665, {r:0.95});
       K.spot(x + (r() - 0.5)*0.4, 1.03, z - 0.1);
       if (r() < 0.25) K.put(FUR.bag(pk(['#e8453c', '#2f6fd6', '#3b3b3b', '#f08a8a'])), x + 0.62, z + 0.3, r()*0.6); }
     K.put(FUR.locker(Math.max(3, Math.floor(D/2/0.6)), pk(['#9aa3ab', '#b9c3cb'])), -m*(W/2 - 0.35), D/2 - D/4 - 0.4, m > 0 ? Math.PI/2 : -Math.PI/2, D/4, 0.3);
@@ -4096,12 +4323,13 @@ const ROOM_BUILD = {
     K.floor('lino', pk(['#d9efe6', '#f2ead8', '#e2ecf6']), 3); K.walls('#fbfbf8', pk(['#bfe2ea', '#cfe6d6', '#e6d6ea']), 1.0);
     K.add(K.wall('b', -m*(W/2 - 1.6), 2.6, 0.9, 0.28, 0.08, '#e8453c'), K.wall('b', -m*(W/2 - 1.6), 2.6, 0.28, 0.9, 0.08, '#e8453c'));
     const n = Math.max(2, Math.min(4, Math.floor((W - 4)/2.7))), blanket = pk(['#9fd8ff', '#f6c6d6', '#c9f0c0', '#fff1a8']);
-    for (let i = 0; i < n; i++){ const x = m*(W/2 - 1.6 - i*2.7); K.put(FUR.hospitalBed(blanket), x, -D/2 + 1.5, 0, 0.65, 1.3); K.spot(x + 0.2, 1.06, -D/2 + 2.1);
+    for (let i = 0; i < n; i++){ const x = m*(W/2 - 1.6 - i*2.7); K.put(FUR.hospitalBed(blanket), x, -D/2 + 1.5, 0, 0.65, 1.3); K.use('bed', x, -D/2 + 1.5 - 0.95, {h:0, y:1.06, r:1.9, rx:x, rz:-D/2 + 1.5, col:blanket, bw:1.2, len:1.3, mx:x, mz:-D/2 + 1.5, my:2.2}); K.spot(x + 0.2, 1.06, -D/2 + 2.1);
       if (i < n - 1) K.put(FUR.curtain(2.4, pk(['#cfe6f5', '#f6e1ea', '#e2f2df'])), x - m*1.35, -D/2 + 1.3, 0, 0.05, 1.2); }
     const ux = -m*(W/2 - 2.2), uz = D/2 - 2.6; K.put(FUR.counter(3.0, '#ffffff'), ux, uz, 0, 1.5, 0.45); K.ped(ux, uz - 1.0, 0, p => { const c = pmat('#ffffff'); p.g.children.forEach(o => { if (o.material && o.position.y > 1 && o.position.y < 1.3) o.material = c; }); });
     K.solid(ux, uz - 1.0, 0.4, 0.4);
     K.put(FUR.bench(pk(['#5b7fb8', '#7fae6a', '#d9824b'])), m*(W/2 - 2.0), D/2 - 1.0, Math.PI, 1.2, 0.35);
     K.put(FUR.bench(pk(['#5b7fb8', '#7fae6a', '#d9824b'])), m*(W/2 - 0.5), D/2 - 3.4, m > 0 ? -Math.PI/2 : Math.PI/2, 1.2, 0.35);
+    for (const lx of [-0.6, 0.6]){ K.seat('sit', m*(W/2 - 2.0), D/2 - 1.0, Math.PI, lx, 0.0, 0.68, {r:1.0}); K.seat('sit', m*(W/2 - 0.5), D/2 - 3.4, m > 0 ? -Math.PI/2 : Math.PI/2, lx, 0.0, 0.68, {r:1.0}); }
     K.put(FUR.shelf(1.8, 2.0, 0.5, '#ffffff', r, ['#ffffff', '#e8453c', '#9fd8ff', '#f2c230']), -m*(W/2 - 0.3), -0.4, m > 0 ? Math.PI/2 : -Math.PI/2, 0.9, 0.25);
     for (const [x, z] of [[-m*(W/2 - 0.7), D/2 - 0.7]]) K.put(FUR.plant('#ffffff', '#6ea34a'), x, z, 0, 0.3, 0.3);
     K.smalls(['fur_bear', 'food_apple', 'fur_plantSmall1', 'fur_books', 'food_orange', 'food_banana'], 2 + ((r()*3)|0), 0.45);
@@ -4117,7 +4345,7 @@ function roomBuild(d){
   // keep the way in clear
   K.obs = K.obs.filter(o => !(o[3] > D/2 - 2.2 && o[0] < K.dx + 0.9 && o[2] > K.dx - 0.9));
   ROOM.g = K.g; ROOM.scene.add(K.g);
-  Object.assign(ROOM, {type, door:d, W, D, obs:K.obs, anim:K.anim, dx:K.dx, x:K.dx, z:D/2 - 1.2, h:Math.PI, v:0, gasT:0, act:null, justIn:true});
+  Object.assign(ROOM, {type, door:d, W, D, obs:K.obs, anim:K.anim, uses:K.uses, dark:false, lt:1, fastT:0, dx:K.dx, x:K.dx, z:D/2 - 1.2, h:Math.PI, v:0, gasT:0, act:null, justIn:true});
   ROOM.cam.init = false;
   const k = ROOM.key, s = Math.max(W, D)/2 + 3; Object.assign(k.shadow.camera, {left:-s, right:s, top:s, bottom:-s, near:1, far:80}); k.shadow.camera.updateProjectionMatrix();
   k.position.set(W*0.22, 26, D*0.4); k.target.position.set(0, 0, 0);
@@ -9397,6 +9625,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { roomEnter, roomDrop, roomUseStart, roomUseEnd, roomHintTick, osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
