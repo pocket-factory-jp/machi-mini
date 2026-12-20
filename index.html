@@ -363,7 +363,6 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li>「ひこうき」「ジェットき」「ヘリコプター」などを えらぶと そらを とべるよ。</li>
           <li>「せってい」で <b>じかん</b>（あさ・ひる・ゆうがた・よる・すすむ・ほんとうの じかん）と <b>てんき</b>（はれ・あめ・ゆき・ときどき かわる）を えらべるよ。よるは まどや がいとうが ひかるよ。</li>
           <li><b>おしごと</b>：はたらく くるまに のって、うえの「おしごと」を おす（<kbd>Q</kbd>／パッドの 十字キー上）と はじまるよ。しょうぼうしゃ＝かじを けす、きゅうきゅうしゃ＝びょういんへ、パトカー＝パトロールと おいかけっこ、ゴミしゅうしゅうしゃ、タクシー、バス、トラック＝たっきゅうびん。ほかの くるまは わっかを くぐる レース。やめるときは ✕ を 2かい。</li>
-          <li><b>どろんこ</b>：たんぼや 水たまり、土の みちを はしると くるまが よごれるよ。🚿 の <b>せんしゃ ゲート</b>（ちずの みずいろ）を くぐると ぴかぴか。</li>
           <li><b>あるいて あそぶ</b>：じはんきで のみもの（あしが はやくなる）、こうえんの ブランコ・すべりだい、ねこや いぬを なでる（2かいで ついてくる）、むしとり、みずべで つり、💬 の ひとの おねがい。どれも ちかくで <kbd>Space</kbd>（スマホは まんなかの ボタン）。</li>
           <li><b>しゃしん</b>：📷（<kbd>P</kbd>）で とれるよ。メニューの「ずかん・アルバム」で みられるよ。</li>
         </ul>
@@ -403,6 +402,7 @@ const store = {
   get(k, d){ try { const v = localStorage.getItem('machidrive.'+k); return v === null ? d : JSON.parse(v); } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem('machidrive.'+k, JSON.stringify(v)); } catch(e){} }
 };
+try { localStorage.removeItem('machidrive.wash.dirt'); } catch(e){} // the mud and car wash were taken out
 
 /* =====================================================================
    差し替え用の素材スロット
@@ -7778,13 +7778,13 @@ function renderSelect(){
   const cs = $('#colors'); cs.innerHTML = '';
   const ci = clamp(S.colorIdx[sp.id]||0,0,sp.colors.length-1);
   sp.colors.forEach((c,i) => { const b = document.createElement('button'); b.className = 'sw' + (i===ci?' on':''); b.style.background = c; b.setAttribute('aria-label','いろ '+(i+1));
-    b.onclick = () => { S.colorIdx[sp.id] = i; store.set('colors', S.colorIdx); WASH.mudFor = null; carObj.paint.color.set(c); renderSelect(); }; cs.appendChild(b); });
+    b.onclick = () => { S.colorIdx[sp.id] = i; store.set('colors', S.colorIdx); carObj.paint.color.set(c); renderSelect(); }; cs.appendChild(b); });
   if (sp.fixed){ const s = document.createElement('span'); s.style.cssText = 'color:var(--ink-dim);font-size:13px;align-self:center'; s.textContent = 'しろとくろの とくべつカラー'; cs.appendChild(s); }
   $('#autoBtn').setAttribute('aria-pressed', String(S.auto));
   townRender();
 }
 function changeCar(d){ S.carIdx = (S.carIdx + d + CARS.length) % CARS.length; store.set('car', S.carIdx); spawnCar(); renderSelect(); }
-function changeColor(d){ const sp = CARS[S.carIdx]; if (sp.colors.length < 2) return; S.colorIdx[sp.id] = ((S.colorIdx[sp.id]||0) + d + sp.colors.length) % sp.colors.length; store.set('colors', S.colorIdx); WASH.mudFor = null; carObj.paint.color.set(currentColor()); renderSelect(); }
+function changeColor(d){ const sp = CARS[S.carIdx]; if (sp.colors.length < 2) return; S.colorIdx[sp.id] = ((S.colorIdx[sp.id]||0) + d + sp.colors.length) % sp.colors.length; store.set('colors', S.colorIdx); carObj.paint.color.set(currentColor()); renderSelect(); }
 $('#prevCar').onclick = () => changeCar(-1);
 $('#nextCar').onclick = () => changeCar(1);
 $('#autoBtn').onclick = () => { S.auto = !S.auto; store.set('auto', S.auto); renderSelect(); };
@@ -8254,7 +8254,6 @@ function drawMap(){
   for (const st of LOOT.stars) if (st.alive){ let dx = (st.x - car.x)*s, dz = (st.z - car.z)*s; const l = Math.hypot(dx, dz); if (l > R){ dx *= R/l; dz *= R/l; } c.beginPath(); c.arc(dx, dz, 7.2*km/zoom, 0, 7); c.fill(); c.stroke(); }
   walkMap(c, s, km, zoom, vis, R);
   jobMap(c, s, km, zoom, vis, R);
-  washMap(c, s, km, zoom, vis, R);
   c.restore();
   // the car: in the middle pointing up, or (whole map) where it is, pointing the way it goes
   c.save(); c.translate(W/2, W/2);
@@ -9022,79 +9021,6 @@ function jobMap(c, s, k, zoom, vis, R){
   if (box) box.addEventListener('click', e => { e.currentTarget.blur(); if (!JOB.cur) jobKey(); });
   if (x) x.addEventListener('click', e => { e.currentTarget.blur(); JOB.qT = -9; jobKey(); }); }
 
-/* ---------------- mud and the car wash ---------------- */
-// Driving through paddies, puddles, dirt and grass sticks mud on the car. A blue wash gate over a road (by a petrol stand if the town has one) cleans it as you drive through.
-const WASH = {dirt: clamp(+store.get('wash.dirt', 0) || 0, 0, 1), mud:null, mudFor:null, N:48, per:0, n:-1, spots:[], city:null, grp:null, run:null, saveT:0, toldT:-999, sndT:0};
-const WASH_BROWN = new THREE.Color('#7a5a3a');
-function washMud(){
-  const o = carObj; if (!o || !o.root) return null; if (WASH.mudFor === o) return WASH.mud;
-  if (WASH.mud){ if (WASH.mud.parent) WASH.mud.parent.remove(WASH.mud); WASH.mud.geometry.dispose(); WASH.mud = null; }
-  WASH.mudFor = o; WASH.n = -1; const sp = CARS[S.carIdx]; if (sp.plane) return null;
-  const ry = o.root.rotation.y; o.root.rotation.y = 0; o.root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(o.root), P = o.root.position; o.root.rotation.y = ry; o.root.updateMatrixWorld(true);
-  const ok = isFinite(bb.max.y) && bb.max.z - bb.min.z > 1, H = clamp(ok ? bb.max.y - P.y : 1.4, 0.8, 3.2), zB = ok ? bb.min.z - P.z : -sp.L/2, zF = ok ? bb.max.z - P.z : sp.L/2;
-  const L = zF - zB, zc = (zF + zB)/2, W = sp.W, r = mulberry32(77 + S.carIdx), parts = [], cols = ['#6b4a2a', '#7a5632', '#5a3d22', '#8a6a44'], N = WASH.N;
-  for (let i = 0; i < N; i++){ const k = i/N, side = r() < 0.62, s = r() < 0.5 ? -1 : 1, y = 0.22 + H*(0.06 + k*0.4)*(0.5 + r()*0.5), rad = 0.1 + r()*0.13;
-    let x, z, sx = 1, sz = 1; if (side){ x = s*(W/2 + 0.005); z = zc + (r() - 0.5)*L*0.84; sx = 0.3; sz = 1 + r()*0.7; } else { x = (r() - 0.5)*W*0.78; z = r() < 0.75 ? zB - 0.005 : zF + 0.005; sz = 0.3; sx = 1 + r()*0.7; }
-    parts.push(gIc(rad, x, y, z, cols[(r()*4)|0], sx, 0.75 + r()*0.5, sz, 0)); }
-  const g = mergeColored(parts); WASH.per = (g.index ? g.index.count : g.attributes.position.count)/N;
-  const m = new THREE.Mesh(g, noSnow(new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.95, metalness:0}))); m.castShadow = false; m.frustumCulled = false;
-  (o.tilt || o.root).add(m); WASH.col0 = o.paint && o.paint.color ? o.paint.color.clone() : null; return WASH.mud = m;
-}
-function washOffRoad(){ const X = LY.X, Z = LY.Z; if (!X || !Z) return false;
-  for (let i = 0; i <= NB; i++){ if (Math.abs(car.x - X.L[i]) < X.rw[i]/2 + 1.5 || Math.abs(car.z - Z.L[i]) < Z.rw[i]/2 + 1.5) return false; } return true; }
-function washBuild(){
-  const Wd = WASH; if (Wd.grp){ scene.remove(Wd.grp); Wd.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); Wd.grp = null; }
-  Wd.spots = []; Wd.run = null; if (!city || S.mode !== 'drive') return;
-  let r; try { r = mulberry32(hideHash(hideKey() + '#wash')); } catch (e){ r = mulberry32(5); }
-  const cand = [];
-  if (LY.osm && city.pois) for (const p of city.pois){ if (p.ic !== '⛽' || cand.length >= 4) continue; const q = jobRoadNear(p.x, p.z, 70); if (q && !cand.some(a => Math.hypot(a.x - q.x, a.z - q.z) < 120)){ const rd = osmNearestRoad(p.x, p.z, null); q.w = clamp((rd && rd.w) || 6, 4, 11); cand.push(q); } }
-  const span = Math.max(LY.BX1 - LY.BX0, LY.BZ1 - LY.BZ0), want = cand.length ? cand.length : span > 3000 ? 4 : span > 1300 ? 3 : 2;
-  for (let t = 0; cand.length < want && t < 14; t++){ const q = jobRoadPt(0, 1e9, {r, x:0, z:0, avoid:cand, sep: Math.min(260, span/4)}); if (q && !cand.some(a => Math.hypot(a.x - q.x, a.z - q.z) < 80)){ if (q.w > 12){ const o = q.w/4; q.x += Math.cos(q.h)*o; q.z -= Math.sin(q.h)*o; q.w = q.w/2 - 0.6; } cand.push(q); } }
-  if (!cand.length) return;
-  const grp = new THREE.Group();
-  for (const q of cand){ const half = clamp(q.w, 4, 11)/2 + 0.7, parts = [];
-    for (const s of [-1, 1]){ parts.push(gBx(0.55, 4.7, 1.2, s*half, 2.35, 0, '#2f8fe0'), gBx(0.75, 0.3, 1.4, s*half, 0.15, 0, '#f2f4f6'));
-      parts.push(gCy(0.34, 0.34, 3.2, 10, s*(half - 0.62), 1.9, 0, '#49c3ee'), gCy(0.36, 0.36, 0.35, 10, s*(half - 0.62), 1.2, 0, '#ffd23a'), gCy(0.36, 0.36, 0.35, 10, s*(half - 0.62), 2.6, 0, '#ffd23a')); }
-    parts.push(gBx(half*2 + 0.55, 0.9, 1.3, 0, 5.1, 0, '#f2f4f6'), gBx(half*2 + 0.57, 0.26, 1.32, 0, 5.1, 0, '#2f8fe0'));
-    const nS = Math.max(4, Math.round((half*2 - 1.6)/0.55)); for (let i = 0; i < nS; i++){ const x = -half + 0.95 + (half*2 - 1.9)*(i/(nS - 1)); parts.push(gBx(0.3, 0.75 + (i % 2)*0.25, 0.07, x, 4.65 - (0.75 + (i % 2)*0.25)/2, 0, i % 2 ? '#ffd23a' : '#49c3ee')); }
-    const m = new THREE.Mesh(mergeColored(parts), PROP_MAT); m.castShadow = true; const y = groundHeight(q.x, q.z); m.position.set(q.x, y, q.z); m.rotation.y = q.h; grp.add(m);
-    const sp = new THREE.Sprite(jobIcon('🚿')); sp.scale.set(2.6, 2.6, 1); sp.position.set(q.x, y + 7, q.z); sp.renderOrder = 20; grp.add(sp);
-    Wd.spots.push({x:q.x, z:q.z, y, h:q.h, half, sp, in:false}); }
-  scene.add(grp); Wd.grp = grp;
-}
-function washTick(dt){
-  const Wd = WASH; if (S.mode !== 'drive'){ if (Wd.grp) Wd.grp.visible = false; return; }
-  if (Wd.city !== city){ Wd.city = city; try { washBuild(); } catch (e){ console.warn('wash', e); } }
-  if (Wd.grp) Wd.grp.visible = !ROOM.on;
-  const sp = CARS[S.carIdx], driving = !WALK.on && !RIDE.on && !ROOM.on && !sp.plane, av = Math.abs(car.v);
-  const mud = washMud();
-  if (driving && dt > 0 && !car.fly && !car.air && !Wd.run && av > 3){
-    const s = PLAY.surf ? surfAt(car.x, car.z) : !LY.osm && washOffRoad() ? 2 : 0, g = s === 3 ? 0.035 : s === 4 ? 0.3 : s === 1 ? 0.014 : s === 2 ? 0.007 : 0;
-    if (g){ const d0 = Wd.dirt; Wd.dirt = Math.min(1, d0 + g*dt*Math.min(1.5, av/12)*(DAY.wet > 0.4 ? 1.6 : 1));
-      if (d0 < 0.55 && Wd.dirt >= 0.55 && clock - Wd.toldT > 150 && Wd.spots.length && !JOB.cur){ Wd.toldT = clock; toast('🚗 どろんこに なってきた！　🚿 せんしゃの ゲートを くぐると ぴかぴかに なるよ', 3600); } } }
-  // the gates
-  if (driving && dt > 0) for (const q of Wd.spots){ const dx = car.x - q.x, dz = car.z - q.z; if (Math.abs(dx) > 14 || Math.abs(dz) > 14){ q.in = false; continue; }
-    const fx = Math.sin(q.h), fz = Math.cos(q.h), al = dx*fx + dz*fz, ac = dx*fz - dz*fx, inside = Math.abs(al) < 2.6 && Math.abs(ac) < q.half && Math.abs(car.y - q.y) < 3;
-    if (inside && !q.in && !Wd.run){ Wd.run = {t:0, d0:Wd.dirt, acc:0}; if (audio.ctx){ noiseHit(audio.white, 'bandpass', 2600, 0.16, 0.9); tone(880, 'sine', 0.05, 0.18, 1320); } }
-    q.in = inside; }
-  for (const q of Wd.spots) q.sp.position.y = q.y + 7 + Math.sin(clock*2.4 + q.x)*0.25;
-  if (Wd.run){ const R = Wd.run; R.t += dt; Wd.dirt = Math.max(0, R.d0*(1 - R.t/1.6));
-    R.acc += dt*(R.t < 1.7 ? 46 : 0); const fx = Math.sin(car.h), fz = Math.cos(car.h);
-    while (R.acc > 1){ R.acc -= 1; const a = (Math.random() - 0.5)*sp.L, b = (Math.random() - 0.5)*sp.W*1.25, foam = Math.random() < 0.6;
-      burst(car.x + fx*a + fz*b, car.y + 0.3 + Math.random()*1.3, car.z + fz*a - fx*b, 1, foam ? ['#ffffff', '#eaf7ff', '#fff6fb'] : ['#bfe6ff', '#8fd0f5', '#ffffff'], foam ? {speed:0.6, up:1.2, size:0.26, grav:1.2, life:0.9, jit:0.2, jitY:0.2} : {speed:2.2, up:2.5, size:0.1, grav:16, life:0.6, jit:0.2, jitY:0.2}); }
-    Wd.sndT -= dt; if (Wd.sndT <= 0 && R.t < 1.7 && audio.ctx){ Wd.sndT = 0.22; noiseHit(audio.white, 'bandpass', 1800 + Math.random()*1400, 0.09, 0.3); }
-    if (R.t > 1.9){ Wd.run = null; Wd.dirt = 0; store.set('wash.dirt', 0); starPop(car.x, car.y + 1.3, car.z, {n:12, cols:['#ffffff', '#bfe6ff', '#ffe98a'], size:0.22}); sfx('star');
-      if (R.d0 > 0.5){ lootAdd(2); lootPop(); toast('🚿 ぴっかぴか！　どろんこを あらったよ<br><b>コイン +2</b>', 3200); } else if (R.d0 > 0.08) toast('🚿 ぴっかぴか！', 1800); } }
-  if (mud){ const n = Math.round(Wd.dirt*Wd.N); if (n !== Wd.n){ Wd.n = n; mud.geometry.setDrawRange(0, n*Wd.per); mud.visible = n > 0; const o = carObj; if (Wd.col0 && o && o.paint && Wd.mudFor === o) o.paint.color.copy(Wd.col0).lerp(WASH_BROWN, Wd.dirt*0.5); } }
-  Wd.saveT += dt; if (Wd.saveT > 6){ Wd.saveT = 0; if (Math.abs((+store.get('wash.dirt', 0) || 0) - Wd.dirt) > 0.03) store.set('wash.dirt', +Wd.dirt.toFixed(2)); }
-}
-function washMap(c, s, k, zoom, vis, R){
-  if (!WASH.spots.length || ROOM.on) return; const z = k/zoom, hot = WASH.dirt >= 0.5 && !WALK.on;
-  for (const p of WASH.spots){ let dx = (p.x - car.x)*s, dz = (p.z - car.z)*s; const l = Math.hypot(dx, dz); if (l > R){ if (!hot) continue; dx *= R/l; dz *= R/l; } else if (Math.abs(dx) > vis || Math.abs(dz) > vis) continue;
-    c.fillStyle = '#35b8ee'; c.strokeStyle = '#ffffff'; c.lineWidth = 1.5*z; c.beginPath(); c.arc(dx, dz, (hot ? 5 + Math.sin(clock*5)*1.2 : 4)*z, 0, 7); c.fill(); c.stroke();
-    c.fillStyle = '#ffffff'; c.beginPath(); c.arc(dx, dz - 0.6*z, 1.5*z, 0, 7); c.fill(); }
-}
-
 /* ---------------- more to do on foot: drinks from a vending machine, the playground, cats and dogs ---------------- */
 // Things here join the walk "near → hint → Space" flow through FOOT.list: {x, z, r, n, look:{ic, act}, do(s)}.
 const FOOT = {city:null, list:[], base:[], grp:null, play:[], pets:[], petItems:[], petMat:null, sparkT:0, visT:0, spawnT:0,
@@ -9402,7 +9328,7 @@ function frame(now){
   sun.position.set(car.x + SUN_DIR.x*200, car.y + SUN_DIR.y*200, car.z + SUN_DIR.z*200);
   if (ROOM.on) roomCamera(dt); else if (RIDE.on) rideCamera(dt); else updateCamera(dt);
   cullChunks();
-  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt); jobTick(dt); washTick(dt); footTick(dt); foot2Tick(dt);
+  kbUpdate(); doorTick(dt); hideTick(dt); dayTick(dt); jobTick(dt); footTick(dt); foot2Tick(dt);
   sky.position.copy(camera.position);
   POST.render(); if (PHOTO.want) photoSnap();
 }
@@ -9425,6 +9351,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { osmInWater, PHOTO, photoAsk, BUGS, FOOT, WALK, walkAction, WASH, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { osmInWater, PHOTO, photoAsk, BUGS, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
