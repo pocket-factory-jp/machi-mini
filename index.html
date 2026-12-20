@@ -9168,36 +9168,80 @@ function footTick(dt){
 }
 
 /* ---------------- catching bugs, fishing, people who ask a favour, photos and the album ---------------- */
-const BUGS = [['🦋','ちょうちょ'], ['🐝','みつばち'], ['🐞','てんとうむし'], ['🦗','ばった'], ['🐛','あおむし'], ['🐜','あり'], ['🐌','かたつむり'], ['🐸','かえる'], ['✨','ほたる']];
 const FISH = [['🐟','ふな'], ['🐠','きんぎょ'], ['🦞','ザリガニ'], ['🐢','かめ'], ['🦀','かに'], ['🦐','えび'], ['🐡','ふぐ'], ['👢','ながぐつ']];
 Object.assign(FOOT, {bugs:[], bugT:0, bugSet: new Set(store.get('foot.bugs', []) || []), fishSet: new Set(store.get('foot.fish', []) || []), fishItem:null, fishT:0, water:false, ev:{drink:0, bug:0, fish:0, pet:0}, ask:null, askT:0});
 function footZukan(set, key, name, all, label, coins){ const isNew = !set.has(name); if (!isNew) return ''; set.add(name); store.set(key, [...set]); lootAdd(coins); lootPop(); sfx('unlock'); return '<br><b>はじめて！ コイン +' + coins + '</b>　' + label + ' ' + set.size + ' / ' + all; }
 
-/* ---- bugs: little sprites that flutter near you; Space swings the net ---- */
-function bugPick(x, z){ const night = DAY.h < 5 || DAY.h > 19, wet = DAY.rain > 0.3, s = PLAY.surf ? surfAt(x, z) : 2, pool = [];
-  if (night){ pool.push(8, 8, 3); if (s === 3 || s === 4) pool.push(7, 8); } else if (wet){ pool.push(6, 6, 7, 4); } else { pool.push(0, 0, 1, 2, 3, 4, 5); if (s === 3 || s === 4) pool.push(7, 7); if (s === 2) pool.push(3, 0); }
-  if (DAY.snow > 0.3) return -1; return pool[(Math.random()*pool.length)|0]; }
+/* ---- いきもの: little sprites near you (bugs, birds, small animals, and a few made-up ones). Space swings the net or creeps up ----
+   Each entry: [emoji, name, {r: 0 ふつう / 1 めずらしい / 2 レア / 3 まぼろし, m: how it moves, s: size, a:'meet' = walk up instead of netting, ok(e): when it shows up}] */
+const BUG_RARE = [{w:10, ok:0.75, c:2}, {w:4, ok:0.65, c:3, tag:'めずらしい'}, {w:2, ok:0.55, c:5, tag:'★レア'}, {w:1.2, ok:0.5, c:10, tag:'✨まぼろし'}];
+const BUGS = [
+  ['🦋','ちょうちょ', {r:0, m:'fly', ok:e => e.day && !e.wet}], ['🐝','みつばち', {r:0, m:'fly', ok:e => e.day && !e.wet}], ['🐞','てんとうむし', {r:0, m:'fly', ok:e => e.day && !e.wet}],
+  ['🦗','ばった', {r:0, m:'hop', ok:e => !e.wet}], ['🐛','あおむし', {r:0, m:'crawl', ok:e => e.day}], ['🐜','あり', {r:0, m:'crawl', ok:e => e.day && !e.wet}],
+  ['🐌','かたつむり', {r:0, m:'crawl', ok:e => e.wet}], ['🐸','かえる', {r:0, m:'hop', ok:e => e.wet || e.wild}], ['✨','ほたる', {r:1, m:'fly', s:0.4, ok:e => e.night}],
+  ['🐦','すずめ', {r:0, m:'bird', a:'meet', ok:e => e.day && !e.wet}], ['🕊','はと', {r:0, m:'bird', a:'meet', s:0.65, ok:e => e.day}], ['🦎','とかげ', {r:1, m:'crawl', ok:e => e.day && !e.wet}],
+  ['🪲','カブトムシ', {r:2, m:'fly', ok:e => (e.night || e.eve || e.morn) && e.green}], ['🐿','りす', {r:1, m:'walk', a:'meet', s:0.6, ok:e => e.day && e.green}],
+  ['🦆','かも', {r:1, m:'walk', a:'meet', s:0.75, ok:e => e.water}], ['🦇','こうもり', {r:1, m:'bat', a:'meet', ok:e => e.eve || e.night}],
+  ['🦔','はりねずみ', {r:2, m:'walk', a:'meet', s:0.55, ok:e => e.eve || e.night}], ['🦝','たぬき', {r:2, m:'walk', a:'meet', s:0.85, ok:e => e.eve || e.night}],
+  ['🦊','きつね', {r:2, m:'walk', a:'meet', s:0.9, ok:e => e.green && !e.wet}], ['🦉','ふくろう', {r:2, m:'fly', a:'meet', s:0.7, ok:e => e.night}],
+  ['🦌','しか', {r:2, m:'walk', a:'meet', s:1.5, ok:e => e.green}], ['🐒','さる', {r:2, m:'walk', a:'meet', s:0.95, ok:e => e.day}], ['🐗','いのしし', {r:2, m:'walk', a:'meet', s:1.1, ok:e => e.green}],
+  ['🧚','ようせい', {r:3, m:'float', a:'meet', s:0.7, ok:e => e.day && e.green && !e.wet}], ['🐍','つちのこ', {r:3, m:'crawl', s:0.75, fat:1, ok:e => e.day && e.green}],
+  ['👻','おばけ', {r:3, m:'float', a:'meet', s:0.95, ok:e => e.night}], ['⛄','ゆきんこ', {r:3, m:'walk', a:'meet', s:0.8, ok:e => e.snow}],
+  ['🌠','ながれぼしの こ', {r:3, m:'float', a:'meet', s:0.75, ok:e => e.night && !e.wet}], ['🦄','ユニコーン', {r:3, m:'walk', a:'meet', s:1.5, ok:e => !e.wet && !e.snow}],
+  ['🐉','ちびドラゴン', {r:3, m:'float', a:'meet', s:1.1, ok:e => !e.snow}]
+];
+const BUG_GROUND = {hop:1, crawl:1, bird:1, walk:1};
+function bugEnv(x, z){ const h = DAY.h, s = PLAY.surf ? surfAt(x, z) : 2, night = h < 5 || h > 19; let water = false;
+  try { if (city && city.waterPolys) for (let i = 0; i < 6 && !water; i++){ const a = i*1.047; water = osmInWater(x + Math.sin(a)*9, z + Math.cos(a)*9); } } catch (e){}
+  return {night, day:!night, eve: h >= 16.5 && h <= 19, morn: h >= 5 && h < 8, wet: DAY.rain > 0.3, snow: DAY.snow > 0.3, s, green: !PLAY.surf || s === 1 || s === 2, wild: s === 3 || s === 4, water}; }
+function bugPick(x, z){ const e = bugEnv(x, z), pool = []; let sum = 0;
+  if (e.snow && Math.random() < 0.7) return -1;   // snow: only ゆきんこ, and not often
+  BUGS.forEach((K, i) => { const o = K[2]; if (e.snow ? K[1] !== 'ゆきんこ' : !o.ok(e)) return; let w = BUG_RARE[o.r].w; if (o.r === 0 && !FOOT.bugSet.has(K[1])) w *= 1.4; pool.push([i, w]); sum += w; });
+  // keep rare ones rare even when few common ones are around (night, rain): ★ at most ~10%, ✨ at most ~4%
+  for (const [r, cap] of [[2, 0.1], [3, 0.04]]){ const rs = pool.reduce((a, p) => a + (BUGS[p[0]][2].r === r ? p[1] : 0), 0), rest = sum - rs; if (rs > 0 && rest > 0 && rs/sum > cap){ const f = cap*rest/((1 - cap)*rs); for (const p of pool) if (BUGS[p[0]][2].r === r) p[1] *= f; sum = rest + rs*f; } }
+  let t = Math.random()*sum; for (const [i, w] of pool){ if ((t -= w) <= 0) return i; } return pool.length ? pool[pool.length - 1][0] : -1; }
 function bugDo(s){
-  const b = s.bug, K = BUGS[b.k]; let done = false; const ok = Math.random() < 0.72;
-  WALK.act = {t:0, dur:1.5, upd(dt, t){ faceTo(b.x, b.z, dt, 10);
-      if (t > 0.45 && !done){ done = true; if (audio.ctx) noiseHit(audio.white, 'bandpass', 1400, 0.12, 0.18);
-        if (ok){ FOOT.ev.bug++; b.on = false; b.sp.visible = false; s.off = true; b.t = 6 + Math.random()*8; walkSprite(K[0], {emoji:true, life:1.8, y:2.4, rise:0.15, size:0.8}); tone(880, 'triangle', 0.08, 0.12); setTimeout(() => tone(1320, 'triangle', 0.08, 0.2), 100);
-          toast(K[0] + ' ' + K[1] + 'を つかまえた！　やさしく にがして あげたよ' + footZukan(FOOT.bugSet, 'foot.bugs', K[1], BUGS.length, 'いきもの ずかん', 2), 3200); }
-        else { b.flee = 2.5; walkSprite('にげられた！', {life:1.3, y:2.5, size:0.5}); } } },
-    pose(o, t){ const k = t < 0.45 ? -t/0.45 : Math.min(1, (t - 0.45)*7); o.arms[1].rotation.set(-2.7 + (k > 0 ? k*1.9 : k*0.3), 0, -0.2); o.arms[0].rotation.set(-2.5 + (k > 0 ? k*1.7 : 0), 0, 0.2); o.body.rotation.x = k > 0 ? 0.35*k*Math.min(1, (1.5 - t)*3) : -0.1; } };
+  const b = s.bug, K = BUGS[b.k], o = K[2], R = BUG_RARE[o.r], meet = o.a === 'meet'; let done = false; const ok = Math.random() < R.ok;
+  WALK.act = {t:0, dur: meet ? 2.0 : 1.5, upd(dt, t){ faceTo(b.x, b.z, dt, 10);
+      if (t > (meet ? 0.9 : 0.45) && !done){ done = true; if (audio.ctx && !meet) noiseHit(audio.white, 'bandpass', 1400, 0.12, 0.18);
+        if (ok){ FOOT.ev.bug++; b.on = false; b.sp.visible = false; s.off = true; b.t = 5 + Math.random()*7; walkSprite(K[0], {emoji:true, life:1.8, y:2.4, rise:0.15, size:0.8});
+          tone(880, 'triangle', 0.08, 0.12); setTimeout(() => tone(1320, 'triangle', 0.08, 0.2), 100); if (o.r >= 2) setTimeout(() => tone(1760, 'sine', 0.07, 0.35, 2349), 220);
+          if (o.r >= 2) starPop(b.x, b.gy + 1, b.z, {n:14, cols: o.r === 3 ? ['#ffd1f7', '#b8f0ff', '#fff6a8', '#ffffff'] : ['#ffe98a', '#ffffff'], size:0.16});
+          const tag = R.tag ? '<b>' + R.tag + '</b>　' : '';
+          const say = meet ? (o.r === 3 ? 'に あえた！　すこし あそんで、ふわっと きえて いったよ' : 'に そっと ちかづけた！　また あおうね') : 'を つかまえた！　やさしく にがして あげたよ';
+          toast(tag + K[0] + ' ' + K[1] + say + footZukan(FOOT.bugSet, 'foot.bugs', K[1], BUGS.length, 'いきもの ずかん', R.c), o.r >= 2 ? 4200 : 3200); }
+        else { b.flee = 2.5; walkSprite(meet ? 'びっくりして はなれた！' : 'にげられた！', {life:1.3, y:2.5, size:0.5}); } } },
+    pose(o2, t){ if (meet){ const k = Math.min(1, t*3, (2.0 - t)*4); o2.body.rotation.x = 0.45*k; o2.legs[0].rotation.x = -0.4*k; o2.legs[1].rotation.x = 0.3*k; o2.root.position.y -= 0.12*k; o2.arms[1].rotation.set(-1.2*k, 0, -0.1); o2.arms[0].rotation.set(-0.6*k, 0, 0.1); return; }
+      const k = t < 0.45 ? -t/0.45 : Math.min(1, (t - 0.45)*7); o2.arms[1].rotation.set(-2.7 + (k > 0 ? k*1.9 : k*0.3), 0, -0.2); o2.arms[0].rotation.set(-2.5 + (k > 0 ? k*1.7 : 0), 0, 0.2); o2.body.rotation.x = k > 0 ? 0.35*k*Math.min(1, (1.5 - t)*3) : -0.1; } };
+}
+function bugPut(b, k, x, z){ const K = BUGS[k], o = K[2];
+  b.k = k; b.cx = x; b.cz = z; b.x = x; b.z = z; b.gy = groundHeight(x, z); b.on = true; b.age = 0; b.flee = 0; b.sp.visible = true; b.sp.material = worldIcon(K[0]);
+  b.item.off = false; b.item.n = (o.r >= 2 ? (o.r === 3 ? '✨' : '★') : '') + K[1]; b.item.r = 2.1 + (o.s || 0.55)*0.6; b.item.look = {ic:K[0], act: o.a === 'meet' ? 'そっと ちかづく' : 'あみで つかまえる'}; b.m = o.m; b.sz = o.s || 0.55;
+  if (o.r >= 2){ if (audio.ctx){ tone(1568, 'sine', 0.05, 0.5, 2093); setTimeout(() => tone(2093, 'sine', 0.04, 0.6, 2637), 160); } burst(x, b.gy + 1, z, 10, o.r === 3 ? ['#ffd1f7', '#b8f0ff', '#fff6a8'] : ['#ffe98a', '#ffffff'], {speed:1.5, up:2.5, size:0.14, grav:1, life:1.2, jit:0.8}); }
 }
 function bugTick(dt){
   const F = FOOT, walking = WALK.on && !ROOM.on && !RIDE.on;
   if (!walking){ for (const b of F.bugs){ if (b.on){ b.on = false; b.sp.visible = false; b.item.off = true; } } return; }
   if (!F.bugs.length){ for (let i = 0; i < 2; i++){ const sp = new THREE.Sprite(worldIcon('🦋')); sp.scale.set(0.55, 0.55, 1); sp.visible = false; sp.renderOrder = 3; scene.add(sp);
-      const b = {sp, on:false, x:0, z:0, y:0, k:0, t:4 + i*8, ph:Math.random()*9, cx:0, cz:0, flee:0}; b.item = {x:0, z:0, r:2.1, n:'', off:true, bug:b, look:{ic:'🦋', act:'あみで つかまえる'}, do:bugDo}; F.bugs.push(b); } F.bugItems = F.bugs.map(b => b.item); footList(); }
+      const b = {sp, on:false, x:0, z:0, y:0, k:0, t:4 + i*8, ph:Math.random()*9, cx:0, cz:0, flee:0, age:0, fxT:0}; b.item = {x:0, z:0, r:2.1, n:'', off:true, bug:b, look:{ic:'🦋', act:'あみで つかまえる'}, do:bugDo}; F.bugs.push(b); } F.bugItems = F.bugs.map(b => b.item); footList(); }
   for (const b of F.bugs){
-    if (!b.on){ b.t -= dt; if (b.t > 0) continue; b.t = 6 + Math.random()*6; const a = Math.random()*6.283, d = 7 + Math.random()*16, x = car.x + Math.sin(a)*d, z = car.z + Math.cos(a)*d; if (!jobFree(x, z)) continue; const k = bugPick(x, z); if (k < 0) continue;
-      b.k = k; b.cx = x; b.cz = z; b.x = x; b.z = z; b.gy = groundHeight(x, z); if (Math.abs(b.gy - car.y) > 3) continue; b.on = true; b.sp.visible = true; b.sp.material = worldIcon(BUGS[k][0]); b.item.off = false; b.item.n = BUGS[k][1]; b.item.look = {ic:BUGS[k][0], act:'あみで つかまえる'}; b.low = k >= 3 && k <= 7; continue; }
-    const d = Math.hypot(b.x - car.x, b.z - car.z); if (d > 45){ b.on = false; b.sp.visible = false; b.item.off = true; b.t = 8 + Math.random()*8; continue; }
-    b.ph += dt; if (b.flee > 0){ b.flee -= dt; const a = Math.atan2(b.x - car.x, b.z - car.z); b.cx += Math.sin(a)*dt*5; b.cz += Math.cos(a)*dt*5; }
-    const r = b.low ? 0.5 : 1.6; b.x = b.cx + Math.sin(b.ph*0.9)*r; b.z = b.cz + Math.cos(b.ph*0.7)*r; const y = b.low ? 0.25 + Math.abs(Math.sin(b.ph*3))*(b.k === 3 || b.k === 7 ? 0.5 : 0.05) : 1.0 + Math.sin(b.ph*2.3)*0.35;
-    b.sp.position.set(b.x, b.gy + y, b.z); b.sp.material.rotation = 0; b.sp.scale.setScalar(b.k === 8 ? 0.4 + Math.sin(b.ph*5)*0.12 : 0.55); b.item.x = b.x; b.item.z = b.z; }
+    if (!b.on){ b.t -= dt; if (b.t > 0) continue; b.t = 5 + Math.random()*6; const a = Math.random()*6.283, d = 7 + Math.random()*16, x = car.x + Math.sin(a)*d, z = car.z + Math.cos(a)*d; if (!jobFree(x, z)) continue; const k = bugPick(x, z); if (k < 0) continue;
+      if (BUGS[k][2].r >= 2 && F.bugs.some(c => c !== b && c.on && BUGS[c.k][2].r >= 2)) continue;   // one rare at a time
+      if (Math.abs(groundHeight(x, z) - car.y) > 3) continue; bugPut(b, k, x, z); continue; }
+    const K = BUGS[b.k], o = K[2], d = Math.hypot(b.x - car.x, b.z - car.z); b.age += dt;
+    // wander off after a while so new ones can come (rare ones stay a bit longer)
+    if (d > 45 || (b.age > (o.r >= 2 ? 70 : 40) && d > 9 && WALK.act == null)){ b.on = false; b.sp.visible = false; b.item.off = true; b.t = 4 + Math.random()*6; continue; }
+    b.ph += dt; if (b.flee > 0){ b.flee -= dt; const a = Math.atan2(b.x - car.x, b.z - car.z), v = b.m === 'walk' ? 3 : 5; b.cx += Math.sin(a)*dt*v; b.cz += Math.cos(a)*dt*v; }
+    const m = b.m, sz = b.sz, ground = BUG_GROUND[m]; let r = 1.6, y = 1.0 + Math.sin(b.ph*2.3)*0.35;
+    if (m === 'hop'){ r = 0.6; y = sz*0.45 + Math.abs(Math.sin(b.ph*3))*0.5; } else if (m === 'crawl'){ r = 0.4; y = sz*0.4 + Math.abs(Math.sin(b.ph*3))*0.03; }
+    else if (m === 'bird'){ r = 0.9; y = sz*0.45 + Math.abs(Math.sin(b.ph*5))*0.18; } else if (m === 'walk'){ r = 2.2; y = sz*0.48 + Math.abs(Math.sin(b.ph*4))*0.05*sz; }
+    else if (m === 'bat'){ r = 2.4; y = 2.3 + Math.sin(b.ph*4.1)*0.6; } else if (m === 'float'){ r = 1.3; y = 1.5 + Math.sin(b.ph*1.4)*0.3; }
+    const sp2 = m === 'walk' ? 0.35 : m === 'bat' ? 2.2 : 1; b.x = b.cx + Math.sin(b.ph*0.9*sp2)*r; b.z = b.cz + Math.cos(b.ph*0.7*sp2)*r;
+    if (ground) b.gy = groundHeight(b.x, b.z);
+    b.sp.position.set(b.x, b.gy + y, b.z); b.sp.material.rotation = 0;
+    if (K[1] === 'ほたる') b.sp.scale.setScalar(0.4 + Math.sin(b.ph*5)*0.12); else if (o.fat) b.sp.scale.set(sz*1.15, sz*0.7, 1); else b.sp.scale.setScalar(sz);
+    if (o.r >= 2){ b.fxT -= dt; if (b.fxT <= 0){ b.fxT = o.r === 3 ? 0.35 : 0.7; burst(b.x, b.gy + y, b.z, 1, o.r === 3 ? ['#ffd1f7', '#b8f0ff', '#fff6a8', '#ffffff'] : ['#ffe98a', '#ffffff'], {speed:0.4, up:0.8, size:0.12, grav:0.5, life:0.9, jit:sz, jitY:sz}); } }
+    b.item.x = b.x; b.item.z = b.z; }
 }
 
 /* ---- fishing: stand at the water's edge; Space casts, Space again when the float dips ---- */
@@ -9278,11 +9322,13 @@ function photoSnap(){
   let msg = '📷 パシャ！　アルバムに いれたよ'; if (fresh.length){ lootAdd(2*fresh.length); lootPop(); msg += '<br><b>はじめての しゃしん「' + fresh.join('・') + '」　コイン +' + 2*fresh.length + '</b>　' + PHOTO.themes.size + ' / ' + PHOTO_THEMES.length; }
   toast(msg, 3400);
 }
+function bugRareRow(){ const rr = BUGS.filter(k => k[2].r >= 2), got = rr.filter(k => FOOT.bugSet.has(k[1])).length;
+  return '<p class="osmhelp">★レア・✨まぼろしの いきもの ' + got + ' / ' + rr.length + '　よる・ゆうがた・あめ・ゆき・はらっぱ・みずべ で でてくる なかまが ちがうよ。キラキラ ひかって いたら レアだよ！</p>'; }
 function albumRender(){
   const el = document.getElementById('albumBody'); if (!el) return; const row = (ic, n, set, all, list) => '<div class="zk"><b>' + ic + ' ' + n + '　' + set.size + ' / ' + all + '</b><span>' + list.map(k => { const nm = Array.isArray(k) ? k[1] : k, e = Array.isArray(k) ? k[0] : (k.ic || ''); return set.has(nm) ? '<i>' + (e ? e + ' ' : '') + nm + '</i>' : '<i class="no">？</i>'; }).join('') + '</span></div>';
   let h = '<h3>📷 アルバム（' + PHOTO.list.length + ' / ' + PHOTO.MAX + '）</h3>';
   h += PHOTO.list.length ? '<div class="phg">' + PHOTO.list.map((p, i) => '<figure><img src="' + p.d + '" alt=""><figcaption>' + (p.c || 'まちの しゃしん') + '</figcaption><div><a class="ghost" download="machi-' + (i + 1) + '.jpg" href="' + p.d + '">ほぞん</a><button class="ghost" data-del="' + i + '">けす</button></div></figure>').reverse().join('') + '</div>' : '<p class="osmhelp">まだ しゃしんが ないよ。あそんでいる ときに 📷 を おすと とれるよ。</p>';
-  h += '<h3>📒 ずかん</h3>' + row('📷', 'しゃしんの テーマ', PHOTO.themes, PHOTO_THEMES.length, PHOTO_THEMES) + row('🦋', 'いきもの', FOOT.bugSet, BUGS.length, BUGS) + row('🎣', 'さかな', FOOT.fishSet, FISH.length, FISH) + row('🐾', 'なかよし', FOOT.friends, PET_KINDS.length, PET_KINDS.map(k => [k.ic, k.n])) + row('🥤', 'のみもの', FOOT.drinks, DRINKS.length, DRINKS);
+  h += '<h3>📒 ずかん</h3>' + row('📷', 'しゃしんの テーマ', PHOTO.themes, PHOTO_THEMES.length, PHOTO_THEMES) + row('🦋', 'いきもの', FOOT.bugSet, BUGS.length, BUGS.map(k => [k[0], k[1]])) + bugRareRow() + row('🎣', 'さかな', FOOT.fishSet, FISH.length, FISH) + row('🐾', 'なかよし', FOOT.friends, PET_KINDS.length, PET_KINDS.map(k => [k.ic, k.n])) + row('🥤', 'のみもの', FOOT.drinks, DRINKS.length, DRINKS);
   el.innerHTML = h; el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { PHOTO.list.splice(+b.dataset.del, 1); store.set('photo.list', PHOTO.list); albumRender(); });
 }
 { const b = document.getElementById('photoBtn'); if (b) b.onclick = e => { e.currentTarget.blur(); photoAsk(); };
@@ -9351,6 +9397,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { osmInWater, PHOTO, photoAsk, BUGS, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
