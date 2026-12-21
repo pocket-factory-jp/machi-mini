@@ -363,7 +363,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li>「ひこうき」「ジェットき」「ヘリコプター」などを えらぶと そらを とべるよ。</li>
           <li>「せってい」で <b>じかん</b>（あさ・ひる・ゆうがた・よる・すすむ・ほんとうの じかん）と <b>てんき</b>（はれ・あめ・ゆき・ときどき かわる）を えらべるよ。よるは まどや がいとうが ひかるよ。</li>
           <li><b>おしごと</b>：はたらく くるまに のって、うえの「おしごと」を おす（<kbd>Q</kbd>／パッドの 十字キー上）と はじまるよ。しょうぼうしゃ＝かじを けす、きゅうきゅうしゃ＝びょういんへ、パトカー＝パトロールと おいかけっこ、ゴミしゅうしゅうしゃ、タクシー、バス、トラック＝たっきゅうびん。ほかの くるまは わっかを くぐる レース。やめるときは ✕ を 2かい。</li>
-          <li><b>あるいて あそぶ</b>：じはんきで のみもの（あしが はやくなる）、こうえんの ブランコ・すべりだい、ねこや いぬを なでる（2かいで ついてくる）、むしとり、みずべで つり、💬 の ひとの おねがい。たてものの なかでは いすに すわる・ベッドで ねる・キッチンで りょうり・テレビ・ほん・こたつ・こくばん など。どれも ちかくで <kbd>Space</kbd>（スマホは まんなかの ボタン）。</li>
+          <li><b>あるいて あそぶ</b>：じはんきで のみもの（あしが はやくなる）、こうえんの ブランコ・すべりだい、ねこや いぬを なでる（2かいで ついてくる）、むしとり、みずべで つり、💬 の ひとの おねがい（おつかい・おみくじ・てがみ・おとしもの さがし など 14しゅるい）。たてものの なかでは いすに すわる・ベッドで ねる・キッチンで りょうり・テレビ・ほん・こたつ・こくばん など。どれも ちかくで <kbd>Space</kbd>（スマホは まんなかの ボタン）。</li>
           <li><b>しゃしん</b>：📷（<kbd>P</kbd>）で とれるよ。メニューの「ずかん・アルバム」で みられるよ。</li>
         </ul>
         <h3 class="touchonly">スマホ・タブレット</h3>
@@ -3615,7 +3615,7 @@ function walkAction(){
     WALK.act = {t:0, dur:4.6, upd(dt, t){ faceTo(tx, tz, dt, 6);
         if (t > 0.55 && !rang){ rang = true; suzuSound(); if (s.prop) s.prop.swing = 1.6; }
         if (t > 2.45 && claps === 0){ claps = 1; clapSound(); } if (t > 2.8 && claps === 1){ claps = 2; clapSound(); }
-        if (t > 3.75 && !done){ done = true; const r = OMIKUJI[(Math.random()*OMIKUJI.length)|0];
+        if (t > 3.75 && !done){ done = true; FOOT.ev.shrine++; const r = OMIKUJI[(Math.random()*OMIKUJI.length)|0];
           walkSprite('おみくじ「' + r[0] + '」', {ink:r[1], bg:'#fffdf4', life:3.2, y:2.5});
           starPop(car.x, car.y + 2.2, car.z, {n:10, cols:['#ffd84a', '#ffffff', r[1]], size:0.16});
           say(r[0] + '！'); toast('⛩ ' + (s.n || 'じんじゃ') + 'で おまいり したよ<br>おみくじは <b style="color:' + r[1] + '">' + r[0] + '</b>　' + r[2] + stampGive(s, 5), 4200); } },
@@ -3630,7 +3630,7 @@ function walkAction(){
   } else if (s.type === 'temple'){
     let hit = false;
     WALK.act = {t:0, dur:3.6, upd(dt, t){ faceTo(tx, tz, dt, 6);
-        if (t > 1.2 && !hit){ hit = true; gongSound(); if (s.prop) s.prop.swing = 0.5; car.shake = 0.12;
+        if (t > 1.2 && !hit){ hit = true; FOOT.ev.temple++; gongSound(); if (s.prop) s.prop.swing = 0.5; car.shake = 0.12;
           const bx = s.prop ? s.prop.bx : car.x + Math.sin(car.h)*1.5, bz = s.prop ? s.prop.bz : car.z + Math.cos(car.h)*1.5, by = s.prop ? s.prop.by : car.y + 2;
           for (let i = 0; i < 3; i++) setTimeout(() => burst(bx, by, bz, 14, ['#ffe27a', '#fff2c0', '#ffffff'], {speed:4 + i*1.5, up:0.4, size:0.12, grav:0, life:0.9, floor:-1e9}), i*260);
           walkSprite('ゴーン…', {life:2.4, y:2.5}); toast('🔔 ' + (s.n || 'おてら') + 'で かねを ついたよ　ゴーン…<br>こころが すっきり！' + stampGive(s, 5), 4000); } },
@@ -3644,7 +3644,7 @@ function walkAction(){
     let got = false;
     WALK.act = {t:0, dur:2.8, upd(dt, t){ faceTo(tx, tz, dt, 6);
         if (t < dt*1.5) chimeSound();
-        if (t > 0.7 && !got){ got = true; const isNew = !WITEMS.has(it[1]); WITEMS.add(it[1]); store.set('walk.items', [...WITEMS]);
+        if (t > 0.7 && !got){ got = true; FOOT.ev.shop++; const isNew = !WITEMS.has(it[1]); WITEMS.add(it[1]); store.set('walk.items', [...WITEMS]);
           walkSprite(it[0], {emoji:true, life:2.2, y:2.35, rise:0.1, size:0.8}); tone(880, 'triangle', 0.08, 0.15); setTimeout(() => tone(1320, 'triangle', 0.08, 0.25), 110);
           toast('🛍 ' + (s.n || 'おみせ') + 'で ' + it[0] + ' ' + it[1] + 'を かったよ！' + (isNew ? '<br>かったもの ずかん ' + WITEMS.size + ' / ' + SHOP_ALL : '') + stampGive(s, 2), 3600); } },
       pose(o, t){ if (t > 0.7){ const k = Math.min(1, (t - 0.7)*6), j = Math.abs(Math.sin((t - 0.7)*7))*0.2; o.arms[0].rotation.set(-2.8*k, 0, 0.25*k); o.arms[1].rotation.set(-2.8*k, 0, -0.25*k);
@@ -3669,7 +3669,7 @@ function walkGreet(){
   let n = 0;
   for (const pd of peds){ if (!pd.alive || Math.hypot(pd.x - car.x, pd.z - car.z) > 9) continue; n++;
     pd.waveT = 1.8; setTimeout(() => burst(pd.x, groundHeight(pd.x, pd.z) + 2.2, pd.z, 5, ['#ff7aa8', '#ffb3cc', '#ffffff'], {speed:0.8, up:2, size:0.14, grav:1.5, life:1.2}), 300 + Math.random()*300); }
-  const words = n ? ['こんにちは！', 'やっほー！', 'こんにちは！'] : ['やっほー！', 'こんにちは！', 'ルンルン♪'];
+  FOOT.ev.greet += n; const words = n ? ['こんにちは！', 'やっほー！', 'こんにちは！'] : ['やっほー！', 'こんにちは！', 'ルンルン♪'];
   const w = words[(Math.random()*words.length)|0];
   walkSprite(w, {life:1.8, y:2.5}); say(w.replace('♪', ''));
   if (n) setTimeout(() => { walkSprite(n > 1 ? 'みんなが てを ふってくれたよ' : 'てを ふってくれたよ', {life:1.6, y:3.1, size:0.45}); }, 700);
@@ -3968,7 +3968,7 @@ const ROOM_USE = {
       if (t > 3.4 && !U.done){ U.done = true; for (const m of U.tmp){ m.parent && m.parent.remove(m); m.geometry.dispose(); if (m.material.userData.own) m.material.dispose(); } U.tmp = [];
         const d = U.dish, plate = rmMesh(mergeColored([gCy(0.3, 0.25, 0.04, 18, 0, 0.02, 0, '#ffffff')])), food = rmMesh(mergeColored(d.food()));
         for (const m of [plate, food]){ m.position.set(u.p[0], u.p[1], u.p[2]); m.rotation.y = u.h; U.tmp.push(m); } U.plate = food;
-        const isNew = !ROOM_COOK.has(d.n); ROOM_COOK.add(d.n); store.set('room.cook', [...ROOM_COOK]); sfx('star') || chimeSound(); say(d.n + ' できた');
+        FOOT.ev.cook++; const isNew = !ROOM_COOK.has(d.n); ROOM_COOK.add(d.n); store.set('room.cook', [...ROOM_COOK]); sfx('star') || chimeSound(); say(d.n + ' できた');
         for (let i = 0; i < 7; i++) roomPuff('★|#f2c230', u.p[0] + (Math.random() - 0.5)*0.8, u.p[1] + 0.3 + Math.random()*0.5, u.p[2] + (Math.random() - 0.5)*0.8, {size:0.26, vy:0.9});
         toast('🍳 <b>' + d.ic + ' ' + d.n + '</b> が できた！' + (isNew ? '　<b>あたらしい りょうり！</b>' : '') + '<br>りょうり ' + ROOM_COOK.size + ' / ' + DISHES.length + (isNew ? footFirst('cook:' + d.n, 2) : ''), 3200); }
       if (t > 4.6 && !U.ita){ U.ita = true; say('いただきます'); }
@@ -9290,7 +9290,7 @@ function footSwing(s){
       const p = footRot(q, -0.75, 1.85*Math.sin(a)); car.x = p.x; car.z = p.z; car.h += angDiff(car.h, q.h)*Math.min(1, dt*10);
       if (Math.abs(a) < 0.05 && t > 1 && t < 5.6 && audio.ctx && clock - (q.sT || 0) > 0.5){ q.sT = clock; tone(420, 'sine', 0.025, 0.25, 300); }
       if (t > 3 && !said){ said = true; walkSprite(['びゅーん！', 'たかーい！', 'きもちいい！'][(Math.random()*3)|0], {life:1.8, y:3.2}); }
-      if (t >= 6.4 - dt*1.5){ s.off = false; q.piv[0].rotation.x = 0; const p2 = footRot(q, -0.75, 0.75); car.x = p2.x; car.z = p2.z; const m = footFirst('swing', 2); toast('🎠 ブランコ たのしかった！' + m, m ? 3200 : 1800); } },
+      if (t >= 6.4 - dt*1.5){ s.off = false; q.piv[0].rotation.x = 0; const p2 = footRot(q, -0.75, 0.75); car.x = p2.x; car.z = p2.z; FOOT.ev.play++; const m = footFirst('swing', 2); toast('🎠 ブランコ たのしかった！' + m, m ? 3200 : 1800); } },
     pose(o, t){ const a = this.a; o.root.position.y = q.y + 2.45 - 1.85*Math.cos(a) - 0.48; o.body.rotation.x = -a*0.45; o.legs[0].rotation.x = o.legs[1].rotation.x = -1.35 - a*0.7;
       o.arms[0].rotation.set(-2.5, 0, 0.22); o.arms[1].rotation.set(-2.5, 0, -0.22); o.head.rotation.x = a*0.2; } };
 }
@@ -9301,7 +9301,7 @@ function footSlide(s){
       else if (t < 2.0){ at(lerp(-1.3, -0.7, (t - 1.5)/0.5), 1.62); }
       else if (t < 3.1){ const e = (t - 2.0)/1.1, ee = e*e; at(lerp(-0.7, 2.5, ee), lerp(1.62, 0.22, ee)); if (!said){ said = true; walkSprite('シューッ！', {life:1.4, y:3.0}); if (audio.ctx) noiseHit(audio.white, 'bandpass', 900, 0.1, 1.0); } }
       else { at(lerp(2.5, 3.1, Math.min(1, (t - 3.1)*2)), Math.max(0, 0.22 - (t - 3.1)*0.6)); }
-      if (t >= 4.3 - dt*1.5){ s.off = false; y = 0; const m = footFirst('slide', 2); toast('🎠 すべりだい たのしかった！' + m, m ? 3200 : 1800); } },
+      if (t >= 4.3 - dt*1.5){ s.off = false; y = 0; FOOT.ev.play++; const m = footFirst('slide', 2); toast('🎠 すべりだい たのしかった！' + m, m ? 3200 : 1800); } },
     pose(o, t){ o.root.position.y += y; if (t < 1.5){ const sw = Math.sin(t*9); o.arms[0].rotation.set(-1.8 + sw*0.5, 0, 0.1); o.arms[1].rotation.set(-1.8 - sw*0.5, 0, -0.1); o.legs[0].rotation.x = sw*0.6; o.legs[1].rotation.x = -sw*0.6; o.body.rotation.x = 0.2; }
       else if (t < 3.1){ o.legs[0].rotation.x = o.legs[1].rotation.x = -1.45; o.body.rotation.x = -0.3; o.root.position.y -= 0.62*k; const u = t > 2 ? 1 : 0; o.arms[0].rotation.set(-2.8*u, 0, 0.3); o.arms[1].rotation.set(-2.8*u, 0, -0.3); }
       else { const u = Math.min(1, (t - 3.1)*4); o.arms[0].rotation.set(-2.8, 0, 0.3*u); o.arms[1].rotation.set(-2.8, 0, -0.3*u); o.root.position.y += Math.abs(Math.sin((t - 3.1)*8))*0.15; } } };
@@ -9367,7 +9367,7 @@ function petTick(dt){
 }
 
 /* ---- build per town, tick ---- */
-function footList(){ FOOT.list = FOOT.base.concat(FOOT.petItems, FOOT.bugItems || [], FOOT.fishItem ? [FOOT.fishItem] : [], FOOT.ask ? [FOOT.ask.item] : []); }
+function footList(){ FOOT.list = FOOT.base.concat(FOOT.petItems, FOOT.bugItems || [], FOOT.fishItem ? [FOOT.fishItem] : [], FOOT.ask ? [FOOT.ask.item] : [], FOOT.lostItem ? [FOOT.lostItem.item] : []); }
 function footBuild(){
   const F = FOOT; if (F.grp){ scene.remove(F.grp); F.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); F.grp = null; }
   F.base = []; F.play = []; for (const p of F.pets){ scene.remove(p.g); p.g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } F.pets = []; F.petItems = [];
@@ -9397,7 +9397,7 @@ function footTick(dt){
 
 /* ---------------- catching bugs, fishing, people who ask a favour, photos and the album ---------------- */
 const FISH = [['🐟','ふな'], ['🐠','きんぎょ'], ['🦞','ザリガニ'], ['🐢','かめ'], ['🦀','かに'], ['🦐','えび'], ['🐡','ふぐ'], ['👢','ながぐつ']];
-Object.assign(FOOT, {bugs:[], bugT:0, bugSet: new Set(store.get('foot.bugs', []) || []), fishSet: new Set(store.get('foot.fish', []) || []), fishItem:null, fishT:0, water:false, ev:{drink:0, bug:0, fish:0, pet:0}, ask:null, askT:0});
+Object.assign(FOOT, {bugs:[], bugT:0, bugSet: new Set(store.get('foot.bugs', []) || []), fishSet: new Set(store.get('foot.fish', []) || []), fishItem:null, fishT:0, water:false, ev:{drink:0, bug:0, fish:0, pet:0, shrine:0, temple:0, shop:0, play:0, photo:0, greet:0, cook:0, lost:0}, ask:null, askT:0});
 function footZukan(set, key, name, all, label, coins){ const isNew = !set.has(name); if (!isNew) return ''; set.add(name); store.set(key, [...set]); lootAdd(coins); lootPop(); sfx('unlock'); return '<br><b>はじめて！ コイン +' + coins + '</b>　' + label + ' ' + set.size + ' / ' + all; }
 
 /* ---- いきもの: little sprites near you (bugs, birds, small animals, and a few made-up ones). Space swings the net or creeps up ----
@@ -9498,17 +9498,74 @@ function fishTick(dt){
 
 /* ---- someone asks a favour (an errand on foot; it uses the job pill and beacon) ---- */
 JOB_INFO.errand = {ic:'💬', n:'おねがい', col:'#ff8fb0'};
-const ASKS = { drink:['のどが からから…。じはんきで のみものを かってきて くれない？', 'じはんきで のみものを かおう', 'のみものを わたす'], bug:['むしや いきものを 1ぴき つかまえて、みせて ほしいな', 'あみで いきものを つかまえよう', 'つかまえた はなしを する'],
-  pet:['この へんの ねこか いぬを なでて、げんきか みてきて くれる？', 'ねこか いぬを なでよう', 'げんきだったと つたえる'], fish:['さかなつりが みたいな。なにか つってきて！', 'みずべで つりを しよう', 'つれた はなしを する'] };
+// Each kind of favour: what they say [ask, what to do, how to answer], the FOOT.ev counter that moves when it's done (cnt times),
+// ok() = can it be asked here, tg() = where to go (or null), coins. at:true = done on reaching the place (a letter); lost:true = find a dropped thing.
+const ASK_LOST = [['🔑','かぎ'], ['👛','さいふ'], ['🧸','くまの ぬいぐるみ'], ['🧤','てぶくろ'], ['🎩','ぼうし'], ['👓','めがね'], ['☂️','かさ'], ['📱','スマホ']];
+function askNearest(list, maxD, fx, fz){ let b = null, bd = maxD || 320; for (const s of list){ const d = Math.hypot(fx(s) - car.x, fz(s) - car.z); if (d < bd){ bd = d; b = s; } } return b; }
+const askSpot = (type, maxD) => askNearest((PLAY.spots || []).filter(s => s.type === type), maxD, s => s.x, s => s.z);
+const askHomes = () => (LY.osm ? DOORS.list.filter(d => !d.off && /house|apartment/.test(d.kind)) : []);
+const ASKS = {
+  drink:{ic:'🥤', n:'のみもの', l:['のどが からから…。じはんきで のみものを かってきて くれない？', 'じはんきで のみものを かおう', 'のみものを わたす'], c:6,
+    ok:() => !!(city.props && city.props.vending && city.props.vending.length), tg(){ const v = askNearest(city.props.vending, 1e9, v => v[0], v => v[1]); return v && {x:v[0], z:v[1]}; }},
+  bug:{ic:'🦋', n:'いきもの', l:['むしや いきものを 1ぴき つかまえて、みせて ほしいな', 'あみで いきものを つかまえよう', 'つかまえた はなしを する'], c:6},
+  bug3:{ev:'bug', cnt:3, ic:'🐞', n:'いきもの 3びき', l:['いきもの はかせに なりたいの。3びき つかまえて みせて！', 'いきものを つかまえよう', 'つかまえた はなしを する'], c:9},
+  pet:{ic:'🐾', n:'ねこ・いぬ', l:['この へんの ねこか いぬを なでて、げんきか みてきて くれる？', 'ねこか いぬを なでよう', 'げんきだったと つたえる'], c:6},
+  fish:{ic:'🎣', n:'さかなつり', l:['さかなつりが みたいな。なにか つってきて！', 'みずべで つりを しよう', 'つれた はなしを する'], c:7, ok:() => FOOT.water},
+  shrine:{ic:'⛩', n:'おみくじ', l:['きょうの うんせいが しりたいな。じんじゃで おみくじを ひいてきて！', 'じんじゃで おまいりしよう', 'おみくじの けっかを おしえる'], c:7,
+    ok:() => !!askSpot('shrine'), tg(){ const s = askSpot('shrine'); return s && {x:s.x, z:s.z}; }},
+  temple:{ic:'🔔', n:'おてらの かね', l:['おてらの かねの おと、ききたいな。ゴーンと ついてきて', 'おてらの かねを つこう', 'かねを ついたよと つたえる'], c:7,
+    ok:() => !!askSpot('temple'), tg(){ const s = askSpot('temple'); return s && {x:s.x, z:s.z}; }},
+  shop:{ic:'🛍', n:'おかいもの', l:['おかいもの たのめる？ おみせで なにか かってきて！', 'おみせで かいものを しよう', 'かったものを わたす'], c:6,
+    ok:() => !!askSpot('shop'), tg(){ const s = askSpot('shop'); return s && {x:s.x, z:s.z}; }},
+  play:{ic:'🎠', n:'こうえん', l:['ブランコか すべりだいで あそぶ ところ、みせて ほしいな', 'こうえんの ゆうぐで あそぼう', 'たのしかったと つたえる'], c:6,
+    ok:() => !!askNearest(FOOT.base.filter(b => b.q), 320, b => b.x, b => b.z), tg(){ const b = askNearest(FOOT.base.filter(b => b.q), 320, b => b.x, b => b.z); return b && {x:b.x, z:b.z}; }},
+  photo:{ic:'📷', n:'しゃしん', l:['まちの すてきな しゃしんを 1まい とってきて くれない？', () => isTouch ? '📷 を おして しゃしんを とろう' : 'P か 📷 で しゃしんを とろう', 'しゃしんを みせる'], c:6},
+  greet:{cnt:3, ic:'👋', n:'あいさつ', l:['まちの みんなと なかよく なりたいの。3にんに あいさつ してきて！', () => 'まちの ひとに あいさつ しよう（' + (isTouch ? 'こんにちは' : 'Space') + '）', 'あいさつ したよと つたえる'], c:6,
+    ok:() => peds.filter(p => p.alive && Math.hypot(p.x - car.x, p.z - car.z) < 120).length >= 3},
+  cook:{ic:'🍳', n:'りょうり', l:['おなかが ぺこぺこ…。おうちの キッチンで りょうりを つくって きて！', 'いえに はいって りょうりを しよう', 'りょうりを わたす'], c:8,
+    ok:() => !!askNearest(askHomes(), 220, d => d.sx, d => d.sz), tg(){ const d = askNearest(askHomes(), 220, d => d.sx, d => d.sz); return d && {x:d.sx, z:d.sz, y:d.y}; }},
+  letter:{at:true, ic:'✉️', n:'てがみ', l:['この てがみを、ひかっている いえに とどけて くれる？', 'てがみを いえに とどけよう', 'とどけたよと つたえる'], c:7,
+    ok:() => askHomes().some(d => { const e = Math.hypot(d.sx - car.x, d.sz - car.z); return e > 35 && e < 170; }),
+    tg(){ const L = askHomes().filter(d => { const e = Math.hypot(d.sx - car.x, d.sz - car.z); return e > 35 && e < 170; }); const d = L[(Math.random()*L.length)|0]; return d && {x:d.sx, z:d.sz, y:d.y}; }},
+  lost:{lost:true, ic:'🔍', n:'おとしもの', l:['', 'ひかっている おとしものを さがそう', 'おとしものを かえす'], c:8}
+};
+const ASK_ORDER = Object.keys(ASKS);
+Object.assign(FOOT, {askSet: new Set(store.get('foot.asks', []) || []), askLast:[], lostItem:null});
+function askLostPlace(A){ for (let t = 0; t < 24; t++){ const a = Math.random()*6.283, d = 22 + Math.random()*36, x = A.x + Math.sin(a)*d, z = A.z + Math.cos(a)*d;
+    if (!jobFree(x, z)) continue; const y = groundHeight(x, z); if (Math.abs(y - A.y) > 4) continue; return {x, z, y}; } return null; }
+function askLostClear(){ const L = FOOT.lostItem; if (!L) return; scene.remove(L.sp); FOOT.lostItem = null; footList(); }
 function askDo(s){
-  const A = FOOT.ask, P = A.ped; initAudio();
-  if (JOB.cur && JOB.cur.kind === 'errand' && JOB.cur.stage === 2){ A.thanks = 2.5; jobSay('ありがとう！', {x:A.x, z:A.z, y:A.y}, {y:2.7, ink:'#e8457c'}); say('ありがとう'); jobEnd(true, 6, 'おねがいを かなえたよ。「ありがとう！ たすかったよ」'); A.leaveT = 4; s.off = true; return; }
+  const A = FOOT.ask, F = FOOT; initAudio();
+  if (JOB.cur && JOB.cur.kind === 'errand' && JOB.cur.stage === 2){ const c = JOB.cur, K = ASKS[c.need]; A.thanks = 2.5; jobSay('ありがとう！', {x:A.x, z:A.z, y:A.y}, {y:2.7, ink:'#e8457c'}); say('ありがとう');
+    const isNew = !F.askSet.has(c.need); F.askSet.add(c.need); store.set('foot.asks', [...F.askSet]);
+    jobEnd(true, K.c + (isNew ? 2 : 0), 'おねがいを かなえたよ。「ありがとう！ たすかったよ」' + (isNew ? '<br>はじめての おねがい「' + K.n + '」　' + F.askSet.size + ' / ' + ASK_ORDER.length : '')); A.leaveT = 4; s.off = true; return; }
   if (JOB.cur) return;
-  const kinds = ['drink', 'bug', 'pet']; if (FOOT.water) kinds.push('fish'); if (!(city.props && city.props.vending && city.props.vending.length)) kinds.shift();
-  const need = kinds[(Math.random()*kinds.length)|0], T = ASKS[need], n0 = FOOT.ev[need];
-  let tg = null; if (need === 'drink'){ let bd = 1e9; for (const v of city.props.vending){ const d = Math.hypot(v[0] - car.x, v[1] - car.z); if (d < bd){ bd = d; tg = {x:v[0], z:v[1]}; } } }
-  const c = {kind:'errand', foot:true, stage:1, need, target:tg, ic: need === 'drink' ? '🥤' : null, text:T[1], t:0, car:S.carIdx, info:JOB_INFO.errand, keepPed:false,
-    tick(dt, c){ if (c.stage === 1 && FOOT.ev[need] > n0){ c.stage = 2; c.target = {x:A.x, z:A.z, y:A.y}; c.ic = '💬'; c.text = 'たのんだ ひとの ところへ もどろう'; s.off = false; s.look = {ic:'💬', act:T[2]}; sfx('tick', 0.6); toast('💬 できた！　たのんだ ひとの ところへ もどろう', 2600); } } };
+  const all = ASK_ORDER.filter(k => !ASKS[k].ok || ASKS[k].ok()), fresh = all.filter(k => !F.askLast.includes(k)), pool = fresh.length ? fresh : all;
+  // things not asked yet come up a little more often
+  const wts = pool.map(k => F.askSet.has(k) ? 1 : 2), sum = wts.reduce((a, b) => a + b, 0); let r = Math.random()*sum, need = pool[0];
+  for (let i = 0; i < pool.length; i++){ r -= wts[i]; if (r <= 0){ need = pool[i]; break; } }
+  const lostAt = need === 'lost' ? askLostPlace(A) : null; if (need === 'lost' && !lostAt) need = 'bug';
+  const K = ASKS[need], T = K.l.map(v => typeof v === 'function' ? v() : v), ev = K.ev || need, cnt = K.cnt || 1, n0 = F.ev[ev] || 0;
+  let tg = K.tg ? K.tg() : null, L0 = null;
+  if (K.lost){ L0 = ASK_LOST[(Math.random()*ASK_LOST.length)|0];
+    T[0] = L0[1] + 'を おとしちゃった…。この へんに ある はずなの。さがして くれる？'; T[1] = 'ひかる ' + L0[0] + ' ' + L0[1] + 'を さがそう';
+    const a = Math.random()*6.283, o = 5 + Math.random()*6; tg = {x:lostAt.x + Math.sin(a)*o, z:lostAt.z + Math.cos(a)*o};
+    const sp = new THREE.Sprite(worldIcon(L0[0])); sp.scale.set(0.8, 0.8, 1); sp.position.set(lostAt.x, lostAt.y + 0.55, lostAt.z); sp.renderOrder = 18; scene.add(sp);
+    F.lostItem = {sp, sparkT:0, item:{x:lostAt.x, z:lostAt.z, r:2.2, n:L0[1], look:{ic:L0[0], act:'ひろう'}, do(it){ F.ev.lost++; it.off = true; popSound();
+      walkSprite(L0[0], {emoji:true, life:1.8, y:2.4, rise:0.15, size:0.8}); askLostClear(); toast(L0[0] + ' ' + L0[1] + 'を みつけた！', 2200); }}};
+    footList(); }
+  F.askLast.push(need); while (F.askLast.length > 3) F.askLast.shift();
+  const prog = () => cnt > 1 ? '（' + Math.min(cnt, (F.ev[ev] || 0) - n0) + ' / ' + cnt + '）' : '';
+  const c = {kind:'errand', foot:true, stage:1, need, target:tg, ic: K.lost ? '🔍' : tg ? K.ic : null, text:T[1] + prog(), t:0, car:S.carIdx, info:JOB_INFO.errand, keepPed:false,
+    tick(dt, c){ if (c.stage !== 1) return; let done = false;
+      if (K.at){ if (tg && Math.hypot(tg.x - car.x, tg.z - car.z) < 4.5 && WALK.on){ done = true; chimeSound(); jobSay('てがみ ありがとう！', tg, {y:2.4}); starPop(tg.x, (tg.y != null ? tg.y : car.y) + 1.2, tg.z); } }
+      else if (K.lost){ const Li = F.lostItem; if (!Li) done = true; else { const d = Math.hypot(lostAt.x - car.x, lostAt.z - car.z);
+          c.text = T[1] + '　' + (d < 6 ? 'すぐ ちかく！' : d < 14 ? 'ちかいよ！' : d < 30 ? 'この へん かな' : 'もっと さがそう');
+          if (d < 14) c.target = null; else if (!c.target) c.target = tg;
+          Li.sp.position.y = lostAt.y + 0.55 + Math.abs(Math.sin(clock*3))*0.15; Li.sparkT -= dt;
+          if (Li.sparkT <= 0 && d < 45){ Li.sparkT = 0.5; burst(lostAt.x, lostAt.y + 0.7, lostAt.z, 2, ['#fff6a8', '#ffffff'], {speed:0.6, up:1.4, size:0.12, grav:0.5, life:0.7}); } } }
+      else { const got = (F.ev[ev] || 0) - n0; if (got >= cnt) done = true; else if (cnt > 1) c.text = T[1] + prog(); }
+      if (done){ c.stage = 2; c.target = {x:A.x, z:A.z, y:A.y}; c.ic = '💬'; c.text = 'たのんだ ひとの ところへ もどろう'; s.off = false; s.look = {ic:'💬', act:T[2]}; sfx('tick', 0.6); toast('💬 できた！　たのんだ ひとの ところへ もどろう', 2600); } } };
   JOB.cur = c; JOB.uiT = 0; s.off = true; jobSay('おねがい！', {x:A.x, z:A.z, y:A.y}, {y:2.7}); say('おねがい'); toast('💬 「' + T[0] + '」', 5200); sfx('tick', 0.6) || tone(660, 'triangle', 0.08, 0.15);
   WALK.act = {t:0, dur:1.2, upd(dt){ faceTo(A.x, A.z, dt, 8); }, pose(o, t){ o.head.rotation.x = Math.sin(t*8)*0.15; } };
 }
@@ -9517,6 +9574,7 @@ function askTick(dt){
   if (!A){ if (!walking) return; const P = makePed(); scene.add(P.g); P.g.scale.setScalar(1); const mk = new THREE.Sprite(jobIcon('💬')); mk.scale.set(0.9, 0.9, 1); mk.position.y = 2.5; mk.renderOrder = 19; P.g.add(mk); P.g.visible = false;
     A = F.ask = {ped:P, mk, on:false, x:0, z:0, y:0, thanks:0, leaveT:0}; A.item = {x:0, z:0, r:2.4, n:'まちの ひと', off:true, look:{ic:'💬', act:'はなしを きく'}, do:askDo}; footList(); }
   const errand = JOB.cur && JOB.cur.kind === 'errand';
+  if (F.lostItem && !errand) askLostClear();
   if (!errand && JOB.cur && A.on){ A.item.off = true; } else if (!errand && A.on && A.leaveT <= 0) A.item.off = false;
   if (errand && JOB.cur.stage === 1) A.item.off = true;
   if (A.leaveT > 0){ A.leaveT -= dt; if (A.leaveT <= 0){ A.on = false; A.ped.g.visible = false; A.item.off = true; F.askT = 20; } }
@@ -9535,7 +9593,7 @@ const PHOTO = {want:false, list: store.get('photo.list', []) || [], themes: new 
 const PHOTO_THEMES = ['じんじゃ', 'おてら', 'おみせ', 'こうえん', 'どうぶつ', 'よる', 'ゆうやけ', 'あめ', 'ゆき', 'そらの うえ'];
 function photoAsk(){ if (S.mode !== 'drive' || ROOM.busy) return; if (S.sheet) sheetClose(); PHOTO.want = true; }
 function photoSnap(){
-  PHOTO.want = false; const src = renderer.domElement, w = 480, h = Math.round(w*src.height/src.width), cv = document.createElement('canvas'); cv.width = w; cv.height = h; let url = '';
+  PHOTO.want = false; FOOT.ev.photo++; const src = renderer.domElement, w = 480, h = Math.round(w*src.height/src.width), cv = document.createElement('canvas'); cv.width = w; cv.height = h; let url = '';
   try { cv.getContext('2d').drawImage(src, 0, 0, w, h); url = cv.toDataURL('image/jpeg', 0.8); } catch (e){ return; }
   const th = [], fx = Math.sin(camState.init ? camState.h : car.h), fz = Math.cos(camState.init ? camState.h : car.h); let cap = '';
   if (!ROOM.on){ let bd = 70; for (const s of PLAY.spots || []){ const dx = s.x - car.x, dz = s.z - car.z, d = Math.hypot(dx, dz); if (d < bd && (d < 12 || (dx*fx + dz*fz)/d > 0.3)){ bd = d; cap = s.n || ''; th[0] = {shrine:'じんじゃ', temple:'おてら', shop:'おみせ', park:'こうえん'}[s.type]; } }
@@ -9556,7 +9614,7 @@ function albumRender(){
   const el = document.getElementById('albumBody'); if (!el) return; const row = (ic, n, set, all, list) => '<div class="zk"><b>' + ic + ' ' + n + '　' + set.size + ' / ' + all + '</b><span>' + list.map(k => { const nm = Array.isArray(k) ? k[1] : k, e = Array.isArray(k) ? k[0] : (k.ic || ''); return set.has(nm) ? '<i>' + (e ? e + ' ' : '') + nm + '</i>' : '<i class="no">？</i>'; }).join('') + '</span></div>';
   let h = '<h3>📷 アルバム（' + PHOTO.list.length + ' / ' + PHOTO.MAX + '）</h3>';
   h += PHOTO.list.length ? '<div class="phg">' + PHOTO.list.map((p, i) => '<figure><img src="' + p.d + '" alt=""><figcaption>' + (p.c || 'まちの しゃしん') + '</figcaption><div><a class="ghost" download="machi-' + (i + 1) + '.jpg" href="' + p.d + '">ほぞん</a><button class="ghost" data-del="' + i + '">けす</button></div></figure>').reverse().join('') + '</div>' : '<p class="osmhelp">まだ しゃしんが ないよ。あそんでいる ときに 📷 を おすと とれるよ。</p>';
-  h += '<h3>📒 ずかん</h3>' + row('📷', 'しゃしんの テーマ', PHOTO.themes, PHOTO_THEMES.length, PHOTO_THEMES) + row('🦋', 'いきもの', FOOT.bugSet, BUGS.length, BUGS.map(k => [k[0], k[1]])) + bugRareRow() + row('🎣', 'さかな', FOOT.fishSet, FISH.length, FISH) + row('🐾', 'なかよし', FOOT.friends, PET_KINDS.length, PET_KINDS.map(k => [k.ic, k.n])) + row('🥤', 'のみもの', FOOT.drinks, DRINKS.length, DRINKS);
+  h += '<h3>📒 ずかん</h3>' + row('📷', 'しゃしんの テーマ', PHOTO.themes, PHOTO_THEMES.length, PHOTO_THEMES) + row('🦋', 'いきもの', FOOT.bugSet, BUGS.length, BUGS.map(k => [k[0], k[1]])) + bugRareRow() + row('🎣', 'さかな', FOOT.fishSet, FISH.length, FISH) + row('🐾', 'なかよし', FOOT.friends, PET_KINDS.length, PET_KINDS.map(k => [k.ic, k.n])) + row('🥤', 'のみもの', FOOT.drinks, DRINKS.length, DRINKS) + row('💬', 'おねがい', FOOT.askSet, ASK_ORDER.length, ASK_ORDER.map(k => [ASKS[k].ic, ASKS[k].n]));
   el.innerHTML = h; el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { PHOTO.list.splice(+b.dataset.del, 1); store.set('photo.list', PHOTO.list); albumRender(); });
 }
 { const b = document.getElementById('photoBtn'); if (b) b.onclick = e => { e.currentTarget.blur(); photoAsk(); };
