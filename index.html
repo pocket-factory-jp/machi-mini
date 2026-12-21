@@ -8606,7 +8606,8 @@ const DAY_GLOW = (() => { const c = document.createElement('canvas'); c.width = 
 const DAY_BEAM = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
   for (const x of [20, 44]){ const gr = g.createRadialGradient(x, 118, 2, x, 70, 78); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.35, 'rgba(255,255,255,.42)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.globalCompositeOperation = 'lighter'; g.fillStyle = gr; g.beginPath(); g.moveTo(x - 6, 128); g.lineTo(x - 30, 0); g.lineTo(x + 30, 0); g.lineTo(x + 6, 128); g.closePath(); g.fill(); }
-  return new THREE.CanvasTexture(c); })();
+  // the lamps are drawn at the bottom of the canvas; flipY off puts that end at the car (z = 0) and the wide end ahead of it
+  const t = new THREE.CanvasTexture(c); t.flipY = false; return t; })();
 const DAY_PT_MAT = new THREE.ShaderMaterial({ transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false,
   uniforms:{k:{value:0}, scale:{value:600}},
   vertexShader:'attribute float sz; attribute vec3 col; varying vec3 vC; uniform float scale;\nvoid main(){ vC = col; vec4 mv = modelViewMatrix*vec4(position, 1.0); gl_Position = projectionMatrix*mv; gl_PointSize = min(sz*scale/max(1.0, -mv.z), 160.0); }',
