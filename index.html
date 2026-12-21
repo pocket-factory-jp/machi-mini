@@ -59,9 +59,9 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 .sw{width:36px;height:36px;border-radius:50%;border:3px solid rgba(255,255,255,.25)}
 .sw.on{border-color:#fff;box-shadow:0 0 0 3px var(--sky)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#addr{position:absolute;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 24px + var(--mm,132px));max-width:min(72vw,calc(var(--mm,132px) + 150px));padding:4px 12px;color:#fff;font-weight:800;font-size:13px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#addr{max-width:100%;padding:4px 12px;color:#fff;font-weight:800;font-size:13px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #addr[hidden]{display:none}
-#loot{position:absolute;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 58px + var(--mm,132px));display:flex;align-items:center;gap:6px;padding:5px 13px 5px 8px;color:#fff;font-weight:800;font-size:17px;pointer-events:none;transition:transform .12s}
+#loot{display:flex;align-items:center;gap:6px;padding:5px 13px 5px 8px;color:#fff;font-weight:800;font-size:17px;pointer-events:none;transition:transform .12s}
 #loot.pop{animation:lootpop .25s}
 #dayClk{margin-left:8px;padding-left:9px;border-left:1px solid rgba(255,255,255,.25);font-size:14px;white-space:nowrap}
 #wxLens{position:fixed;inset:0;pointer-events:none;overflow:hidden}
@@ -69,7 +69,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 #wxLens i{position:absolute;left:50%;top:26vh;bottom:-8vh;width:10px;margin-left:-5px;border-radius:6px;background:linear-gradient(90deg,rgba(16,20,24,.62),rgba(60,66,72,.4));box-shadow:0 0 0 1px rgba(255,255,255,.08);transform-origin:50% 100%}
 @keyframes lootpop{50%{transform:scale(1.18)}}
 #loot .coin{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3a0,#ffc21a 55%,#c98400);box-shadow:0 0 0 2px #a86c00 inset}
-#hideBox{position:absolute;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 98px + var(--mm,132px));display:flex;align-items:center;gap:8px;padding:5px 12px 5px 9px;color:#fff;font-weight:800;font-size:14px;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 28px)}
+#hideBox{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 9px;color:#fff;font-weight:800;font-size:14px;pointer-events:none;white-space:nowrap;max-width:100%}
 #hideBox[hidden]{display:none} #hideBox .hm{display:flex;gap:3px} #hideBox .hm[hidden]{display:none} #hideBox .hm i{width:8px;height:16px;border-radius:3px;background:rgba(255,255,255,.2);transition:background .2s}
 #hideBox svg{width:18px;height:18px;transition:transform .25s;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))} #hideBox.hot{animation:hidepulse .5s infinite alternate}
 @keyframes hidepulse{to{box-shadow:0 0 0 4px rgba(255,75,62,.55);transform:scale(1.05)}}
@@ -114,15 +114,28 @@ body.osm #osmCredit{display:block}
 #compass canvas{width:100%;height:100%;display:block}
 #toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 74px);transform:translateX(-50%);padding:10px 18px;border-radius:14px;background:var(--panel);border:1px solid var(--panel-line);font-size:14px;text-align:center;max-width:calc(100vw - 40px);transition:opacity .6s;pointer-events:none;line-height:1.6}
 #toast.hide{opacity:0}
-#jobWrap{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 60px);display:flex;gap:6px;align-items:center;max-width:calc(100vw - 2*(var(--mm,132px) + 34px));pointer-events:none}
+#jobWrap{display:flex;gap:6px;align-items:center;max-width:100%;pointer-events:none} #jobWrap[hidden]{display:none}
+/* the notes beside the map (coins, place name, hide and seek, job). On a small screen (body.hudq) each one shows only for a few
+   seconds after it changes; tapping the map opens them all (body.hudopen) together with the big map. */
+#hud > #hudInfo{position:absolute;left:calc(max(14px,env(safe-area-inset-left,0px)) + var(--mm,132px) + 10px);top:calc(env(safe-area-inset-top,0px) + 14px);display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-width:min(390px,calc(100vw - var(--mm,132px) - 40px));pointer-events:none}
+#hudInfo > *{animation:hudin .2s} #hudInfo .hq{display:none}
+@keyframes hudin{from{opacity:0;transform:translateY(-6px)}}
+body.hudq #hud #hudInfo{max-width:calc(100vw - var(--mm,132px) - 94px)}
+body.hudq #hud #jobWrap{order:-1} body.hudq #hud #loot{font-size:15px}
+body.hudq #hud #addr,body.hudq #hud #hideBox{white-space:normal;border-radius:14px} body.hudq #hud #hideBox{flex-wrap:wrap;gap:3px 8px}
+body.hudq:not(.hudopen) #hud #dayClk,body.hudq:not(.hudopen) #hud #mapz{display:none}
+body.hudq #hud #jobWrap.act{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 24px + var(--mm,132px));max-width:calc(100vw - 28px)}
+@media (max-width:640px){ body.hudq.hudopen #hud #hudInfo{left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 24px + var(--mm,132px));max-width:calc(100vw - 28px)} }
+body.hudq.hudopen #hud #jobWrap{order:0;position:static}
+body.hudq.hudopen #hud #mapz{pointer-events:auto;cursor:pointer;min-width:40px;padding:5px 12px;font-size:14px;border-radius:14px;bottom:5px}
+@media (max-width:640px){ body.hudq #toast{top:calc(env(safe-area-inset-top,0px) + 176px)} }
+body.hudq #osmNext{top:calc(env(safe-area-inset-top,0px) + 70px + var(--mm,132px))}
 #jobBox{display:flex;align-items:center;gap:8px;padding:6px 14px;color:#fff;font-weight:700;font-size:14px;min-height:36px;min-width:0;pointer-events:auto;cursor:default}
 #jobBox #jobT{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #jobBox.idle{background:rgba(255,198,46,.94);color:#2b1d00;border-color:#fff3c4;cursor:pointer;box-shadow:0 0 14px rgba(255,190,60,.5)}
 #jobBox svg{width:18px;height:18px;flex:none;transition:transform .2s;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 #jobBox kbd{display:inline-block;padding:0 6px;border-radius:5px;background:rgba(0,0,0,.14);border:1px solid rgba(0,0,0,.25);font:inherit;font-size:12.5px}
 #jobX{width:34px;height:34px;color:#fff;font-weight:800;flex:none;pointer-events:auto}
-body.jobon #toast{top:calc(env(safe-area-inset-top,0px) + 108px)}
-@media (max-width:640px){ #jobWrap{left:max(14px,env(safe-area-inset-left,0px));transform:none;top:calc(env(safe-area-inset-top,0px) + 138px + var(--mm,132px));max-width:calc(100vw - 28px)} body.jobon #toast{top:calc(env(safe-area-inset-top,0px) + 74px)} }
 
 /* ---------- touch pad ---------- */
 #pad{position:absolute;left:0;right:0;bottom:0;height:0;pointer-events:none}
@@ -140,7 +153,7 @@ body.touch #speed{bottom:calc(env(safe-area-inset-bottom,0px) + 150px)}
   #tLeft,#tRight{width:72px;height:72px} #tRight{left:calc(max(16px,env(safe-area-inset-left,0px)) + 82px)}
   #tGas{width:80px;height:108px} #tBrake{right:max(16px,env(safe-area-inset-right,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 140px);width:80px;height:60px}
   #tHorn{right:auto;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 106px);width:60px;height:60px;font-size:11px}
-  .topbtns{max-width:calc(100vw - 170px)} .hb{min-height:38px;padding:0 11px;font-size:12.5px}
+  .topbtns{flex-direction:column;flex-wrap:nowrap;align-items:flex-end;gap:6px;max-width:none} .hb{min-height:40px;min-width:40px;padding:0 9px;font-size:15px} .hb .bl{display:none}
 }
 #pad{display:none}
 #walkHint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 24px);padding:8px 16px;font-size:15px;font-weight:700;color:#fff;white-space:nowrap;max-width:calc(100vw - 32px);overflow:hidden;text-overflow:ellipsis;pointer-events:none}
@@ -268,19 +281,21 @@ button.way:active{background:rgba(255,255,255,.16)}
 
 <section id="hud" hidden>
   <div id="mapwrap" role="button" tabindex="0" aria-label="ちずの おおきさを かえる"><canvas id="map" width="264" height="264" aria-label="ちず"></canvas><b id="mapz">中</b></div>
-  <div id="addr" class="pill" hidden></div>
   <div class="topbtns">
     <button class="pill hb" id="photoBtn" aria-label="しゃしんを とる">📷</button>
-    <button class="pill hb" id="camBtn">🎥 カメラ</button>
+    <button class="pill hb" id="camBtn" aria-label="カメラを かえる">🎥<span class="bl"> カメラ</span></button>
     <button class="pill hb" id="walkBtn">🚶 おりる</button>
-    <button class="pill hb" id="pauseBtn" aria-label="メニュー（とめる）">⏸ メニュー</button>
+    <button class="pill hb" id="pauseBtn" aria-label="メニュー（とめる）">⏸<span class="bl"> メニュー</span></button>
   </div>
   <div id="compass" class="pill" aria-hidden="true"><canvas width="640" height="76"></canvas></div>
+  <div id="hudInfo">
   <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b><span id="dayClk"></span></div>
+  <div id="addr" class="pill" hidden></div>
   <div id="hideBox" class="pill" hidden aria-live="polite"><span>🙈 <b id="hideN">0/8</b></span><span id="hideM" class="hm"><i></i><i></i><i></i><i></i><i></i></span><span id="hideW">つめたい</span><svg id="hideA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></div>
+  <div id="jobWrap" hidden><button id="jobBox" class="pill"><span id="jobT"></span><svg id="jobA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></button><button id="jobX" class="pill" aria-label="おしごとを やめる" hidden>✕</button></div>
+  </div>
   <div id="flash"></div>
   <div id="toast" class="hide"></div>
-  <div id="jobWrap" hidden><button id="jobBox" class="pill"><span id="jobT"></span><svg id="jobA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></button><button id="jobX" class="pill" aria-label="おしごとを やめる" hidden>✕</button></div>
   <div id="walkHint" class="pill" hidden></div>
   <button id="doorBtn" class="pill" hidden>🚪 はいる</button>
   <button class="pill hb" id="osmNext" hidden>となりの まちを つなげる</button>
@@ -1242,8 +1257,9 @@ function gotStar(s){
 function lootHud(){
   const c = document.getElementById('lootC'), s = document.getElementById('lootS');
   if (c) c.textContent = LOOT.total; if (s) s.textContent = LOOT.got + '/' + (LOOT.stars.length || STAR_N);
+  const key = LOOT.total + '|' + LOOT.got; if (key !== LOOT.hudKey){ LOOT.hudKey = key; hudPing('loot'); }
 }
-function lootPop(){ const el = document.getElementById('loot'); if (!el) return; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+function lootPop(){ const el = document.getElementById('loot'); if (!el) return; hudPing('loot'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
 
 
 /* ---------------- real towns from OpenStreetMap (.osm files exported from openstreetmap.org) ----------------
@@ -3167,7 +3183,7 @@ function addrTick(){
   const now = performance.now(), wait = ADDR.gsiBad >= 3 ? 9000 : 3500;
   if (ADDR.busy || now - ADDR.t < wait || Math.hypot(car.x - ADDR.x, car.z - ADDR.z) < 50) return;
   ADDR.busy = true; ADDR.t = now; ADDR.x = car.x; ADDR.z = car.z;
-  addrLookup(K.D.lat0 - car.z/K.kz, K.D.lon0 + car.x/K.kx).then(s => { if (s && ADDR.key === key){ el.textContent = '📍 ' + s; el.hidden = false; } }).finally(() => { ADDR.busy = false; });
+  addrLookup(K.D.lat0 - car.z/K.kz, K.D.lon0 + car.x/K.kx).then(s => { if (s && ADDR.key === key){ const t = '📍 ' + s; if (el.textContent !== t || el.hidden){ el.textContent = t; hudPing('addr', 4000); } el.hidden = false; } }).finally(() => { ADDR.busy = false; });
 }
 
 /* ---- things you can knock over: cones, rubbish bins, cardboard boxes and bicycles ---- */
@@ -6054,7 +6070,7 @@ const wideChip_ = (() => {
   st.textContent = '#wideChip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 30px);z-index:40;min-height:34px;padding:4px 14px;border-radius:18px;border:0;font-size:13px;font-weight:800;line-height:1.3;color:#fff;background:rgba(30,60,110,.88);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}'
     + '#wideChip[hidden]{display:none}#wideChip.go{background:rgba(40,120,70,.95);cursor:pointer}#wideChip:disabled{opacity:1;pointer-events:none}'
     // on a phone the bottom of the screen is the steering and pedal buttons: the chip goes under the camera / menu buttons instead
-    + '@media (pointer:coarse){#wideChip{left:auto;transform:none;right:max(12px,env(safe-area-inset-right,0px));bottom:auto;top:calc(env(safe-area-inset-top,0px) + 58px);max-width:44vw;min-height:28px;padding:3px 10px;font-size:12px;border-radius:14px;white-space:normal;text-align:left}}';
+    + '@media (pointer:coarse){#wideChip{left:auto;transform:none;right:calc(max(12px,env(safe-area-inset-right,0px)) + 52px);bottom:auto;top:calc(env(safe-area-inset-top,0px) + 58px);max-width:44vw;min-height:28px;padding:3px 10px;font-size:12px;border-radius:14px;white-space:normal;text-align:left}}';
   document.head.appendChild(st);
   const b = document.createElement('button'); b.id = 'wideChip'; b.hidden = true; document.body.appendChild(b);
   b.onclick = () => { if (!WIDE.run) wideResume(); };
@@ -8189,7 +8205,7 @@ function toast(msg, ms){ const t = $('#toast'); t.innerHTML = msg; t.classList.r
 function startDrive(){
   if (S.mode === 'drive') return;
   initAudio();
-  S.mode = 'drive'; $('#select').hidden = true; $('#hud').hidden = false;
+  S.mode = 'drive'; $('#select').hidden = true; $('#hud').hidden = false; hudPingAll(5000);
   if (CARS[S.carIdx].heli) setTimeout(() => toast('🚁 アクセルで まっすぐ うえへ とびあがるよ<br>そらでは アクセルで すすむ・はなすと とまる・ブレーキで おりる', 5200), 500);
   else if (CARS[S.carIdx].plane) setTimeout(() => toast('✈ アクセルで スピードを だすと そらへ とびあがるよ<br>そらでは アクセルで のぼる・ブレーキで おりる', 5200), 500);
   camState.init = false;
@@ -8399,15 +8415,30 @@ const mapCv = $('#map'), mapCtx = mapCv.getContext('2d');
 // the last one shows the whole map (on a wide map: every square fetched so far), north up, with the car where it is
 const MAPZ = [{n:'小', m:1.7, css:150}, {n:'中', m:3.2, css:210}, {n:'大', m:5.4, css:268}, {n:'特', m:8.5, css:330}, {n:'全', all:true, css:360}];
 let mapZ = clamp(+store.get('mapz2', 2), 0, MAPZ.length - 1);
+// The quiet top of the screen. On a small screen (a phone) the map is small and the notes beside it (coins and stars, the place
+// name, hide and seek, the job) show only for a few seconds after they change. Tapping the map opens the big map and all the notes;
+// tapping it again closes them. A big screen has room, so there everything stays, in the same places beside the map.
+const HUDQ = {q:false, open:!!store.get('hudOpen', false), near:false, t:{loot:0, addr:0, hide:0, job:0}, el:null};
+function hudPing(k, ms){ HUDQ.t[k] = performance.now() + (ms || 3200); }
+function hudPingAll(ms){ for (const k in HUDQ.t) hudPing(k, ms); }
+function hudQuietTick(){
+  const H = HUDQ, now = performance.now(), E = H.el || (H.el = {loot:$('#loot'), addr:$('#addr'), hide:$('#hideBox')});
+  for (const k in E){ const off = H.q && !H.open && now > H.t[k] && !(k === 'hide' && H.near); if (E[k].classList.contains('hq') !== off) E[k].classList.toggle('hq', off); }
+}
 function mapSize(){
-  const small = Math.min(innerWidth, innerHeight) < 520, css = Math.round(Math.min(MAPZ[mapZ].css*(small ? 0.82 : 1), Math.min(innerWidth, innerHeight)*0.5));
+  const small = Math.min(innerWidth, innerHeight) < 520, q = innerWidth <= 640 || innerHeight <= 520;
+  HUDQ.q = q; document.body.classList.toggle('hudq', q); document.body.classList.toggle('hudopen', q && HUDQ.open);
+  const css = q && !HUDQ.open ? 108 : Math.round(Math.min(MAPZ[mapZ].css*(small ? 0.82 : 1), Math.min(innerWidth, innerHeight)*0.5));
+  $('#mapwrap').setAttribute('aria-label', q ? (HUDQ.open ? 'ちずを ちいさくする' : 'ちずと おしらせを ひらく') : 'ちずの おおきさを かえる');
   document.body.style.setProperty('--mm', css + 'px');
   const px = Math.round(css*Math.min(2, devicePixelRatio || 1)); if (mapCv.width !== px){ mapCv.width = mapCv.height = px; }
   $('#mapz').textContent = MAPZ[mapZ].n;
 }
 function mapCycle(){ mapZ = (mapZ + 1) % MAPZ.length; store.set('mapz2', mapZ); mapSize(); if (city) drawMap(); toast('ちず：' + ['ちかく','ふつう','ひろく','もっと ひろく', OSM.on && OSM.data && OSM.data.wide ? 'ぜんぶ（とりよせた ちず ぜんぶ）' : 'ぜんぶ'][mapZ], 1200); }
-$('#mapwrap').addEventListener('click', mapCycle);
-$('#mapwrap').addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space'){ e.preventDefault(); e.stopPropagation(); mapCycle(); } });
+function mapTap(e){ if (!HUDQ.q || (e && e.target && e.target.id === 'mapz')){ mapCycle(); return; }
+  HUDQ.open = !HUDQ.open; store.set('hudOpen', HUDQ.open); mapSize(); if (city) drawMap(); }
+$('#mapwrap').addEventListener('click', mapTap);
+$('#mapwrap').addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space'){ e.preventDefault(); e.stopPropagation(); mapTap(); } });
 mapSize(); addEventListener('resize', mapSize);
 // the whole map in metres [x0, z0, x1, z1]: the built town, and on a wide map every square fetched so far
 function mapExtent(){
@@ -8427,7 +8458,8 @@ const COMPASS = {el: $('#compass'), cv: $('#compass canvas'), deg: 1e9, w: 0, t:
 COMPASS.ctx = COMPASS.cv.getContext('2d');
 function compassLayout(){
   const el = COMPASS.el; if ($('#hud').hidden) return;
-  const vw = innerWidth, mr = $('#mapwrap').getBoundingClientRect(), bs = [...document.querySelectorAll('.topbtns > *')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect());
+  el.style.display = HUDQ.q ? 'none' : ''; if (HUDQ.q) return;
+  const vw = innerWidth, mr0 = $('#mapwrap').getBoundingClientRect(), mr = {top: mr0.top, right: mr0.right + 400}, bs = [...document.querySelectorAll('.topbtns > *')].filter(b => b.offsetParent).map(b => b.getBoundingClientRect());
   const bl = bs.length ? Math.min(...bs.map(r => r.left)) : vw - 14, bb = bs.length ? Math.max(...bs.map(r => r.bottom)) : mr.top, cx = vw/2;
   let w = Math.min(340, 2*Math.min(cx - mr.right - 14, bl - 14 - cx)), st;
   if (w >= 190) st = {left: cx + 'px', top: '', width: w + 'px', transform: ''};
@@ -8488,6 +8520,15 @@ function drawMap(){
   if (all){ c.translate(zoom*(car.x - (ex[0] + ex[2])/2)*s, zoom*(car.z - (ex[1] + ex[3])/2)*s); c.rotate(Math.PI - car.h); c.scale(0.85, 0.85); }
   c.fillStyle = '#ffc62e'; c.strokeStyle = '#1b1b1b'; c.lineWidth = 3*k;
   c.beginPath(); c.moveTo(0, -14*k); c.lineTo(10*k, 11*k); c.lineTo(0, 5*k); c.lineTo(-10*k, 11*k); c.closePath(); c.stroke(); c.fill();
+  c.restore();
+  // on the rim: north (red), and which way the nearest hidden friend is while it is still far
+  const th = all ? 0 : -Math.PI/2 - Math.atan2(Math.cos(car.h), Math.sin(car.h)), cs = Math.cos(th), sn = Math.sin(th), kr = W/mapCv.clientWidth || k, Rr = W/2 - 11*kr;
+  const rim = (wx, wz) => { const l = Math.hypot(wx, wz) || 1; return [W/2 + (wx*cs - wz*sn)/l*Rr, W/2 + (wx*sn + wz*cs)/l*Rr]; };
+  c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+  const hf = HIDE.near; if (!all && hf && !hf.found && !HIDE.done && HIDE.nd >= 40 && !ROOM.on && HIDE.city === city){ const p = rim(hf.x - car.x, hf.z - car.z);
+    c.fillStyle = 'rgba(12,20,32,.8)'; c.beginPath(); c.arc(p[0], p[1], 9.5*kr, 0, 7); c.fill(); c.font = Math.round(12*kr) + 'px system-ui,sans-serif'; c.fillStyle = '#fff'; c.fillText('🙈', p[0], p[1] + 0.5*kr); }
+  { const p = rim(0, -1); c.fillStyle = '#e5392f'; c.strokeStyle = '#fff'; c.lineWidth = 1.5*kr; c.beginPath(); c.arc(p[0], p[1], 8.5*kr, 0, 7); c.fill(); c.stroke();
+    c.font = '800 ' + Math.round(10.5*kr) + 'px system-ui,sans-serif'; c.fillStyle = '#fff'; c.fillText('北', p[0], p[1] + 0.5*kr); }
   c.restore();
 }
 
@@ -8672,6 +8713,7 @@ function hideTick(dt){
     if (near && !near.room && WALK.on && nd < 1.7 && Math.abs(car.y - near.y) < 1.6) hideFound(near);
     else if (near && !WALK.on && nd < 10){ HIDE.carTipT -= dt; if (HIDE.carTipT <= 0){ HIDE.carTipT = 25; toast('🙈 この ちかくに だれか かくれているみたい…<br>くるまを おりて さがしてみよう', 3000); } }
   }
+  HIDE.near = near; HIDE.nd = nd;
   // a little voice now and then when you are close on foot
   HIDE.voiceT -= dt;
   if (near && !near.found && (WALK.on || inRoom) && nd < (inRoom ? 8 : 14) && (!near.room || inRoom) && HIDE.voiceT <= 0){ HIDE.voiceT = 7 + Math.random()*4; say(near.kind.v); near.ph = 0; }
@@ -8681,11 +8723,12 @@ function hideTick(dt){
   else if (near) lv = nd < 6 ? 5 : nd < 16 ? 4 : nd < 40 ? 3 : nd < 100 ? 2 : 1;
   if ((WALK.on || inRoom) && lv >= 3 && !HIDE.done){ HIDE.beepT -= dt; if (HIDE.beepT <= 0){ HIDE.beepT = [0, 0, 0, 1.1, 0.55, 0.28][lv]; tone([0, 0, 0, 880, 1046, 1318][lv], 'sine', 0.05, 0.07); } }
   else HIDE.beepT = 0;
-  // the meter
+  // the meter (on a small screen it shows only when someone is near, or for a moment when the count changes)
+  HUDQ.near = !HIDE.done && lv >= 3;
   HIDE.uiT -= dt; if (HIDE.uiT > 0 || !box) return; HIDE.uiT = 0.12;
   if (box.hidden){ box.hidden = false; if (!HIDE.tip && !HIDE.done){ HIDE.tip = true; setTimeout(() => toast('🙈 この まちの どこかに なかまが ' + HIDE.N + 'ひき かくれているよ<br>メーターが あかく なる ほうへ あるいて さがそう', 4200), 2500); } }
   const k = HIDE.list.filter(f => f.found).length, n = box.querySelector('#hideN'), w = box.querySelector('#hideW'), a = box.querySelector('#hideA'), m = box.querySelector('#hideM');
-  if (n.textContent !== k + '/' + HIDE.N) n.textContent = k + '/' + HIDE.N;
+  if (n.textContent !== k + '/' + HIDE.N){ n.textContent = k + '/' + HIDE.N; hudPing('hide', 4500); }
   if (HIDE.done){ if (HIDE.lv !== 0){ HIDE.lv = 0; w.textContent = '🏅 ぜんぶ みつけた！'; m.hidden = true; a.style.display = 'none'; box.classList.remove('hot'); } return; }
   let word = HIDE_LV[lv][0];
   if (inRoom && !here) word = 'この へやには いないみたい';
@@ -9230,10 +9273,13 @@ function jobUi(dt){
   const c = J.cur, k = jobKind(), show = S.mode === 'drive' && !ROOM.on && !RIDE.on && !!(c || k);
   if (wrap.hidden === show) wrap.hidden = !show; document.body.classList.toggle('jobon', show); if (!show) return;
   const x = document.getElementById('jobX'), a = document.getElementById('jobA'), box = document.getElementById('jobBox'); let html, deg = null;
-  if (!c){ const I = JOB_INFO[k]; html = I.ic + ' <b>' + I.n + '</b>　' + (isTouch ? 'おして はじめる' : '<kbd>Q</kbd> で はじめる'); }
+  if (k !== J.hudK){ J.hudK = k; if (k) hudPing('job', 4500); }
+  const chip = !c && HUDQ.q && !HUDQ.open && performance.now() > HUDQ.t.job; wrap.classList.toggle('act', HUDQ.q && !HUDQ.open && !chip);
+  if (!c){ const I = JOB_INFO[k]; html = chip ? I.ic + (isTouch ? '' : ' <kbd>Q</kbd>') : I.ic + ' <b>' + I.n + '</b>　' + (isTouch ? 'おして はじめる' : '<kbd>Q</kbd> で はじめる'); box.setAttribute('aria-label', I.n + ' はじめる'); }
   else if (WALK.on && !c.foot) html = c.info.ic + ' くるまに もどって つづけよう';
   else { html = c.info.ic + ' ' + (c.text || c.info.n); const t = c.target; if (t){ const d = jobDist(t); html += '　<b>' + (d < 95 ? Math.round(d/5)*5 : Math.round(d/10)*10) + 'm</b>';
       const h = camState.init ? camState.h : car.h; deg = (((h - Math.atan2(t.x - car.x, t.z - car.z))*180/Math.PI % 360) + 540) % 360 - 180; } }
+  if (c) box.removeAttribute('aria-label');
   if (html !== J.html){ J.html = html; document.getElementById('jobT').innerHTML = html; }
   x.hidden = !c; box.classList.toggle('idle', !c); a.style.display = deg == null ? 'none' : ''; if (deg != null) a.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
 }
@@ -9589,7 +9635,7 @@ function frame(now){
     if (paused) setEngine(0, 0); else setEngine(WALK.on ? 0 : clamp(Math.abs(car.v)/CARS[S.carIdx].max,0,1), WALK.on ? 0 : r.thr);
     $('#spd').textContent = Math.round(Math.abs(car.v)*3.6);
     if ((mapTick++ & 1) === 0) drawMap();
-    compassTick(dt);
+    compassTick(dt); hudQuietTick();
     addrTick();
   } else {
     if (car.fly){ car.fly = false; car.y = groundHeight(car.x, car.z); car.pitch = car.roll = 0; }
@@ -9625,6 +9671,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { roomEnter, roomDrop, roomUseStart, roomUseEnd, roomHintTick, osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { hudPing, lootAdd, lootPop, roomEnter, roomDrop, roomUseStart, roomUseEnd, roomHintTick, osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
