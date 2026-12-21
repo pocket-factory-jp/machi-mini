@@ -124,7 +124,7 @@ body.hudq #hud #hudInfo{max-width:calc(100vw - var(--mm,132px) - 94px)}
 body.hudq #hud #jobWrap{order:-1} body.hudq #hud #loot{font-size:15px}
 body.hudq #hud #addr,body.hudq #hud #hideBox{white-space:normal;border-radius:14px} body.hudq #hud #hideBox{flex-wrap:wrap;gap:3px 8px}
 body.hudq:not(.hudopen) #hud #dayClk,body.hudq:not(.hudopen) #hud #mapz{display:none}
-body.hudq #hud #jobWrap.act{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 24px + var(--mm,132px));max-width:calc(100vw - 28px)}
+body.hudq #hud #jobBox{font-size:13px;padding:6px 11px;gap:6px} body.hudq #hud #jobWrap.act{position:fixed;left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 46px + var(--mm,132px));max-width:calc(100vw - 28px)}
 @media (max-width:640px){ body.hudq.hudopen #hud #hudInfo{left:max(14px,env(safe-area-inset-left,0px));top:calc(env(safe-area-inset-top,0px) + 24px + var(--mm,132px));max-width:calc(100vw - 28px)} }
 body.hudq.hudopen #hud #jobWrap{order:0;position:static}
 body.hudq.hudopen #hud #mapz{pointer-events:auto;cursor:pointer;min-width:40px;padding:5px 12px;font-size:14px;border-radius:14px;bottom:5px}
@@ -9294,7 +9294,7 @@ function jobMap(c, s, k, zoom, vis, R){
 }
 { const box = document.getElementById('jobBox'), x = document.getElementById('jobX');
   if (box) box.addEventListener('click', e => { e.currentTarget.blur(); if (!JOB.cur) jobKey(); });
-  if (x) x.addEventListener('click', e => { e.currentTarget.blur(); JOB.qT = -9; jobKey(); }); }
+  if (x) x.addEventListener('click', e => { e.currentTarget.blur(); jobKey(); }); }
 
 /* ---------------- more to do on foot: drinks from a vending machine, the playground, cats and dogs ---------------- */
 // Things here join the walk "near → hint → Space" flow through FOOT.list: {x, z, r, n, look:{ic, act}, do(s)}.
