@@ -8010,10 +8010,24 @@ function startBgm(){
   bgm.next = ctx.currentTime + 0.15;
   bgm.timer = setInterval(() => {
     if (ctx.currentTime > bgm.next + 0.3) bgm.next = ctx.currentTime + 0.05;
-    while (bgm.next < ctx.currentTime + 0.15){ if (S.bgm && !S.muted) bgmStep(bgm.step, bgm.next); bgm.next += 0.25; bgm.step = (bgm.step + 1) % 64; }
+    while (bgm.next < ctx.currentTime + 0.15){ if (S.bgm && !S.muted && !KBGM.src) bgmStep(bgm.step, bgm.next); bgm.next += 0.25; bgm.step = (bgm.step + 1) % 64; }
   }, 30);
 }
-function toggleBgm(){ S.bgm = !S.bgm; store.set('bgm', S.bgm); if (bgm.out) bgm.out.gain.setTargetAtTime(S.bgm ? 0.5 : 0, audio.ctx.currentTime, 0.05); $('#bgmBtn').setAttribute('aria-pressed', String(S.bgm)); }
+function toggleBgm(){ S.bgm = !S.bgm; store.set('bgm', S.bgm); if (bgm.out) bgm.out.gain.setTargetAtTime(S.bgm ? 0.5 : 0, audio.ctx.currentTime, 0.05); if (KBGM.out) KBGM.out.gain.setTargetAtTime(S.bgm ? KBGM.vol : 0, audio.ctx.currentTime, 0.05); $('#bgmBtn').setAttribute('aria-pressed', String(S.bgm)); }
+/* ---- the kaiju battle's own BGM (made with Lyria, a looping mp3). It plays from the alarm until the kaiju is beaten (or the job ends);
+   the town BGM above rests meanwhile. Loaded the first time a battle vehicle is driven. ---- */
+const KBGM = { file:'kaiju-bgm.mp3', vol:0.24, buf:null, busy:false, fail:false, src:null, out:null };
+function kbgmLoad(){ if (KBGM.buf || KBGM.busy || KBGM.fail || !audio.ctx) return; KBGM.busy = true;
+  fetch(KBGM.file).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(a => audio.ctx.decodeAudioData(a))
+    .then(b => { KBGM.buf = b; }, () => { KBGM.fail = true; }).then(() => { KBGM.busy = false; }); }
+function kbgmSet(want){ const ctx = audio.ctx; if (!ctx) return;
+  if (want && !KBGM.src){ if (!KBGM.buf){ kbgmLoad(); return; }
+    const g = KBGM.out = ctx.createGain(), s = KBGM.src = ctx.createBufferSource(); s.buffer = KBGM.buf; s.loop = true;
+    g.gain.setValueAtTime(0, ctx.currentTime); g.gain.linearRampToValueAtTime(S.bgm ? KBGM.vol : 0, ctx.currentTime + 0.5);
+    s.connect(g); g.connect(audio.music); s.start(); }
+  else if (!want && KBGM.src){ const s = KBGM.src, g = KBGM.out; KBGM.src = KBGM.out = null;
+    g.gain.setTargetAtTime(0, ctx.currentTime, 0.35); setTimeout(() => { try { s.stop(); } catch(_){} g.disconnect(); }, 2000); }
+}
 
 let hornNodes = null;
 function hornPress(){
@@ -10187,6 +10201,7 @@ function btlClean(c){ const B = BTL; if (!B.sm) return;
 function btlFrame(dt){
   const B = BTL, sp = CARS[S.carIdx], on = S.mode === 'drive' && !!sp.battle && !WALK.on && !RIDE.on && !ROOM.on;
   const fight = on && !!(JOB.cur && JOB.cur.kind === 'kaiju'); B.cam = fight;
+  if (on) kbgmLoad(); kbgmSet(fight && JOB.cur.st !== 'done');
   if (dt <= 0) return;
   if (B.sm){ btlShots(dt);
     for (let i = B.fw.length - 1; i >= 0; i--){ const f = B.fw[i]; f.t -= dt; if (f.t <= 0){ B.fw.splice(i, 1); burst(f.x, f.y, f.z, 26, STAR_COLS, {speed:11, up:3, size:0.45, grav:5, life:1.7, floor:-1e9}); btlFlash(f.x, f.y, f.z, 4, '#ffe9a0', 0.3); tone(700 + Math.random()*500, 'triangle', 0.05, 0.3, 1600); } } }
@@ -10275,6 +10290,6 @@ respawnActors();
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { BTL, KAIJU, KAIJU_ORDER, kaijuSpawn, kaijuBuild, btlMinions, btlFrame, btlHurt, btlInit, jobEnd, hudPing, lootAdd, lootPop, roomEnter, roomDrop, roomUseStart, roomUseEnd, roomHintTick, osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { BTL, KBGM, KAIJU, KAIJU_ORDER, kaijuSpawn, kaijuBuild, btlMinions, btlFrame, btlHurt, btlInit, jobEnd, hudPing, lootAdd, lootPop, roomEnter, roomDrop, roomUseStart, roomUseEnd, roomHintTick, osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
 })();
 </script>
