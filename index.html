@@ -84,7 +84,7 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 .placelist{display:flex;flex-direction:column;gap:6px} .placelist .place{text-align:left;padding:8px 14px;line-height:1.4;font-size:13px}
 .aer{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;color:inherit;min-height:44px} .aer input{width:20px;height:20px;accent-color:#ffc21a} .linkish{text-decoration:underline;font-size:12px;color:inherit}
 .vols{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px;font-weight:800}
-.vols input{width:100%;accent-color:#ffc21a;min-height:28px} .vols output{min-width:3ch;text-align:right;font-weight:500;opacity:.8}
+.vols input{width:100%;accent-color:#ffc21a;min-height:28px} .vols .ttsRow{grid-column:2 / 4;display:flex;align-items:center;gap:8px;font-weight:700} .vols .ttsRow input{width:22px;height:22px;min-height:0;flex:none} .vols output{min-width:3ch;text-align:right;font-weight:500;opacity:.8}
 .volpop{position:absolute;right:max(14px,env(safe-area-inset-right,0px));top:calc(env(safe-area-inset-top,0px) + 64px);width:min(300px,calc(100vw - 32px));padding:14px 16px;border-radius:16px;background:var(--panel);border:1px solid var(--panel-line);pointer-events:auto}
 .volpop[hidden]{display:none}
 #osmNext{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 70px);min-height:44px;padding:0 18px;font-size:15px;font-weight:800;color:#fff;background:rgba(40,120,70,.9)}
@@ -135,7 +135,7 @@ body.hudq #osmNext{top:calc(env(safe-area-inset-top,0px) + 70px + var(--mm,132px
 #jobBox.idle{background:rgba(255,198,46,.94);color:#2b1d00;border-color:#fff3c4;cursor:pointer;box-shadow:0 0 14px rgba(255,190,60,.5)}
 #jobBox svg{width:18px;height:18px;flex:none;transition:transform .2s;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
 #jobBox kbd{display:inline-block;padding:0 6px;border-radius:5px;background:rgba(0,0,0,.14);border:1px solid rgba(0,0,0,.25);font:inherit;font-size:12.5px}
-#jobX{width:34px;height:34px;color:#fff;font-weight:800;flex:none;pointer-events:auto}
+#jobV{width:34px;height:34px;flex:none;pointer-events:auto;padding:0;font-size:16px} #jobX{width:34px;height:34px;color:#fff;font-weight:800;flex:none;pointer-events:auto}
 
 /* ---------- touch pad ---------- */
 #pad{position:absolute;left:0;right:0;bottom:0;height:0;pointer-events:none}
@@ -292,7 +292,7 @@ button.way:active{background:rgba(255,255,255,.16)}
   <div id="loot" class="pill"><i class="coin"></i><b id="lootC">0</b><i class="star">★</i><b id="lootS">0/10</b><span id="dayClk"></span></div>
   <div id="addr" class="pill" hidden></div>
   <div id="hideBox" class="pill" hidden aria-live="polite"><span>🙈 <b id="hideN">0/8</b></span><span id="hideM" class="hm"><i></i><i></i><i></i><i></i><i></i></span><span id="hideW">つめたい</span><svg id="hideA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></div>
-  <div id="jobWrap" hidden><button id="jobBox" class="pill"><span id="jobT"></span><svg id="jobA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></button><button id="jobX" class="pill" aria-label="おしごとを やめる" hidden>✕</button></div>
+  <div id="jobWrap" hidden><button id="jobBox" class="pill"><span id="jobT"></span><svg id="jobA" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 0.6 L9.2 9 L5 6.6 L0.8 9 Z" fill="#fff"/></svg></button><button id="jobV" class="pill" aria-label="おねがいを もういちど きく" title="もういちど きく（V）" hidden>🔊</button><button id="jobX" class="pill" aria-label="おしごとを やめる" hidden>✕</button></div>
   </div>
   <div id="flash"></div>
   <div id="toast" class="hide"></div>
@@ -378,7 +378,7 @@ button.way:active{background:rgba(255,255,255,.16)}
           <li>「ひこうき」「ジェットき」「ヘリコプター」などを えらぶと そらを とべるよ。</li>
           <li>「せってい」で <b>じかん</b>（あさ・ひる・ゆうがた・よる・すすむ・ほんとうの じかん）と <b>てんき</b>（はれ・あめ・ゆき・ときどき かわる）を えらべるよ。よるは まどや がいとうが ひかるよ。</li>
           <li><b>おしごと</b>：はたらく くるまに のって、うえの「おしごと」を おす（<kbd>Q</kbd>／パッドの 十字キー上）と はじまるよ。しょうぼうしゃ＝かじを けす、きゅうきゅうしゃ＝びょういんへ、パトカー＝パトロールと おいかけっこ、ゴミしゅうしゅうしゃ、タクシー、バス、トラック＝たっきゅうびん。ほかの くるまは わっかを くぐる レース。やめるときは ✕ を 2かい。</li>
-          <li><b>あるいて あそぶ</b>：じはんきで のみもの（あしが はやくなる）、こうえんの ブランコ・すべりだい、ねこや いぬを なでる（2かいで ついてくる）、むしとり、みずべで つり、💬 の ひとの おねがい（おつかい・おみくじ・てがみ・おとしもの さがし など 14しゅるい）。たてものの なかでは いすに すわる・ベッドで ねる・キッチンで りょうり・テレビ・ほん・こたつ・こくばん など。どれも ちかくで <kbd>Space</kbd>（スマホは まんなかの ボタン）。</li>
+          <li><b>あるいて あそぶ</b>：じはんきで のみもの（あしが はやくなる）、こうえんの ブランコ・すべりだい、ねこや いぬを なでる（2かいで ついてくる）、むしとり、みずべで つり、💬 の ひとの おねがい（おつかい・おみくじ・てがみ・おとしもの さがし など 14しゅるい。こえで よみあげるよ。🔊 か <kbd>V</kbd> で もういちど きける）。たてものの なかでは いすに すわる・ベッドで ねる・キッチンで りょうり・テレビ・ほん・こたつ・こくばん など。どれも ちかくで <kbd>Space</kbd>（スマホは まんなかの ボタン）。</li>
           <li><b>しゃしん</b>：📷（<kbd>P</kbd>）で とれるよ。メニューの「ずかん・アルバム」で みられるよ。</li>
         </ul>
         <h3 class="touchonly">スマホ・タブレット</h3>
@@ -3430,7 +3430,26 @@ function gongSound(){ const ctx = audio.ctx; if (!ctx) return; const t = ctx.cur
     o.connect(g); g.connect(audio.master); o.start(t); o.stop(t + d + 0.1); lfo.start(t); lfo.stop(t + d + 0.1); }
   noiseHit(audio.noise, 'lowpass', 220, 0.4, 0.3); }
 function chimeSound(){ if (!audio.ctx) return; [[1319, 0], [1047, 260]].forEach(([f, d]) => setTimeout(() => { tone(f, 'sine', 0.12, 0.7); tone(f*2, 'sine', 0.03, 0.4); }, d)); }
-function say(text){ try { if (S.muted || !window.speechSynthesis || VOL.sfx < 0.05) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.05; u.pitch = 1.5; u.volume = Math.min(1, VOL.sfx*1.6);
+/* ---- reading things aloud (the browser's own speech; nothing to download). TTS.on = the "よみあげ" setting ----
+   ttsSay([[text, 'p' | 'n'], ...]) reads the lines in order: 'p' = the person talking (higher), 'n' = the guide (calmer).
+   The text given here may use kanji so the voice reads it with the right accent; the screen keeps its hiragana. */
+const TTS = {on: store.get('tts', true) !== false, voice:undefined, us:[], until:0};
+function ttsVoice(){ // a nicer Japanese voice when the browser has one (Edge: Nanami, Chrome: Google 日本語); otherwise the default for ja-JP
+  if (TTS.voice !== undefined || !window.speechSynthesis) return TTS.voice || null;
+  const L = speechSynthesis.getVoices().filter(v => /^ja[-_]JP/i.test(v.lang)); if (!L.length) return null;
+  TTS.voice = L.find(v => /Nanami/i.test(v.name)) || L.find(v => /Natural/i.test(v.name)) || L.find(v => /Google/i.test(v.name)) || null; return TTS.voice; }
+if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', () => { TTS.voice = undefined; });
+function ttsBusy(){ return performance.now() < TTS.until && window.speechSynthesis && speechSynthesis.speaking; }
+function ttsStop(){ if (!ttsBusy()) return; TTS.until = 0; try { speechSynthesis.cancel(); } catch(e){} }
+function ttsSay(parts, force){
+  try { if (!parts || !window.speechSynthesis || (!TTS.on && !force) || S.muted || VOL.sfx < 0.05) return false;
+    speechSynthesis.cancel(); const v = ttsVoice(); let len = 0; TTS.us = [];
+    for (const [t, who] of parts){ const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; if (v) u.voice = v;
+      u.rate = 1.0; u.pitch = who === 'p' ? 1.35 : 1.05; u.volume = Math.min(1, VOL.sfx*1.6); TTS.us.push(u); speechSynthesis.speak(u); len += t.length; }
+    TTS.until = performance.now() + 1500 + len*260; return true; } catch(e){ return false; } }
+function ttsReplay(){ const c = JOB.cur; if (!c || !c.say) return; initAudio();
+  if (S.muted || VOL.sfx < 0.05){ toast('🔇 おとが オフに なっているよ', 2000); return; } ttsSay(c.say, true); }
+function say(text){ try { if (S.muted || !window.speechSynthesis || VOL.sfx < 0.05 || ttsBusy()) return; const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 1.05; u.pitch = 1.5; u.volume = Math.min(1, VOL.sfx*1.6); const v = ttsVoice(); if (v) u.voice = v;
   speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e){} }
 
 /* ---- a word or a thing over the head (canvas sprite) ---- */
@@ -7675,6 +7694,7 @@ addEventListener('keydown', e => {
     if (e.code==='KeyE') walkToggle();
     if (e.code==='KeyJ') walkJump();
     if (e.code==='KeyQ') jobKey();
+    if (e.code==='KeyV') ttsReplay();
     if (e.code==='KeyM') mapCycle();
     if (e.code==='KeyR') resetCar(false);
     if (e.code==='KeyN') toggleMute();
@@ -8052,7 +8072,10 @@ $('#sndBtn').onclick = () => { initAudio(); toggleMute(); };
     box.innerHTML = '<label>BGM</label><input type="range" min="0" max="100" data-k="bgm" aria-label="BGMの おおきさ"><output></output>'
       + '<label>こうかおん</label><input type="range" min="0" max="100" data-k="sfx" aria-label="こうかおんの おおきさ"><output></output>';
     box.querySelectorAll('input').forEach(i => { i.value = Math.round(VOL[i.dataset.k]*100); i.nextElementSibling.textContent = i.value;
-      i.oninput = () => { initAudio(); set(i.dataset.k, i.value/100); }; }); }
+      i.oninput = () => { initAudio(); set(i.dataset.k, i.value/100); }; });
+    if (window.speechSynthesis){ const r = document.createElement('label'); r.className = 'ttsRow'; r.innerHTML = '<input type="checkbox" class="ttsChk"> 💬 おねがいを こえで よみあげる';
+      box.append(document.createElement('span'), r); const ck = r.querySelector('input'); ck.checked = TTS.on;
+      ck.onchange = () => { TTS.on = ck.checked; store.set('tts', TTS.on); if (!TTS.on) ttsStop(); else { initAudio(); ttsSay([['読み上げ、オンにしたよ', 'n']]); } }; } }
 }
 $('#bgmBtn').onclick = () => { initAudio(); toggleBgm(); };
 $('#resetBtn').onclick = () => { sheetClose(); resetCar(false); };
@@ -9103,6 +9126,7 @@ function jobClean(){ const c = JOB.cur; jobBeacon(null); for (let i = 0; i < JOB
   JOB.cur = null; JOB.mapPts = []; JOB.uiT = 0; }
 function jobEnd(ok, coins, msg){
   const c = JOB.cur; if (!c) return; const k = c.kind, I = c.info; jobClean();
+  if (!ok && k === 'errand') ttsStop();
   if (!ok){ if (msg) toast(msg, 2600); return; }
   const n = JOB.count[k] = (JOB.count[k] || 0) + 1; store.set('job.count', JOB.count);
   lootAdd(coins); lootPop(); starPop(car.x, car.y + 2.2, car.z, {n:14, cols:['#ffd84a', '#ffffff', I.col], size:0.2});
@@ -9282,7 +9306,7 @@ function jobUi(dt){
       const h = camState.init ? camState.h : car.h; deg = (((h - Math.atan2(t.x - car.x, t.z - car.z))*180/Math.PI % 360) + 540) % 360 - 180; } }
   if (c) box.removeAttribute('aria-label');
   if (html !== J.html){ J.html = html; document.getElementById('jobT').innerHTML = html; }
-  x.hidden = !c; box.classList.toggle('idle', !c); a.style.display = deg == null ? 'none' : ''; if (deg != null) a.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
+  x.hidden = !c; box.classList.toggle('idle', !c); const jv = document.getElementById('jobV'); if (jv){ const sv = !!(c && c.say && window.speechSynthesis); if (jv.hidden === sv) jv.hidden = !sv; } a.style.display = deg == null ? 'none' : ''; if (deg != null) a.style.transform = 'rotate(' + deg.toFixed(1) + 'deg)';
 }
 // the minimap: the place to go (red, pulsing) and the ones after it (small)
 function jobMap(c, s, k, zoom, vis, R){
@@ -9294,7 +9318,8 @@ function jobMap(c, s, k, zoom, vis, R){
 }
 { const box = document.getElementById('jobBox'), x = document.getElementById('jobX');
   if (box) box.addEventListener('click', e => { e.currentTarget.blur(); if (!JOB.cur) jobKey(); });
-  if (x) x.addEventListener('click', e => { e.currentTarget.blur(); jobKey(); }); }
+  if (x) x.addEventListener('click', e => { e.currentTarget.blur(); jobKey(); });
+  const v = document.getElementById('jobV'); if (v) v.addEventListener('click', e => { e.currentTarget.blur(); ttsReplay(); }); }
 
 /* ---------------- more to do on foot: drinks from a vending machine, the playground, cats and dogs ---------------- */
 // Things here join the walk "near → hint → Space" flow through FOOT.list: {x, z, r, n, look:{ic, act}, do(s)}.
@@ -9546,35 +9571,36 @@ function fishTick(dt){
 /* ---- someone asks a favour (an errand on foot; it uses the job pill and beacon) ---- */
 JOB_INFO.errand = {ic:'💬', n:'おねがい', col:'#ff8fb0'};
 // Each kind of favour: what they say [ask, what to do, how to answer], the FOOT.ev counter that moves when it's done (cnt times),
+// k = the same [ask, what to do] with kanji, only for reading aloud (the voice gets the accent right).
 // ok() = can it be asked here, tg() = where to go (or null), coins. at:true = done on reaching the place (a letter); lost:true = find a dropped thing.
-const ASK_LOST = [['🔑','かぎ'], ['👛','さいふ'], ['🧸','くまの ぬいぐるみ'], ['🧤','てぶくろ'], ['🎩','ぼうし'], ['👓','めがね'], ['☂️','かさ'], ['📱','スマホ']];
+const ASK_LOST = [['🔑','かぎ','鍵'], ['👛','さいふ','財布'], ['🧸','くまの ぬいぐるみ','くまのぬいぐるみ'], ['🧤','てぶくろ','手袋'], ['🎩','ぼうし','帽子'], ['👓','めがね','眼鏡'], ['☂️','かさ','傘'], ['📱','スマホ','スマホ']];
 function askNearest(list, maxD, fx, fz){ let b = null, bd = maxD || 320; for (const s of list){ const d = Math.hypot(fx(s) - car.x, fz(s) - car.z); if (d < bd){ bd = d; b = s; } } return b; }
 const askSpot = (type, maxD) => askNearest((PLAY.spots || []).filter(s => s.type === type), maxD, s => s.x, s => s.z);
 const askHomes = () => (LY.osm ? DOORS.list.filter(d => !d.off && /house|apartment/.test(d.kind)) : []);
 const ASKS = {
-  drink:{ic:'🥤', n:'のみもの', l:['のどが からから…。じはんきで のみものを かってきて くれない？', 'じはんきで のみものを かおう', 'のみものを わたす'], c:6,
+  drink:{ic:'🥤', n:'のみもの', l:['のどが からから…。じはんきで のみものを かってきて くれない？', 'じはんきで のみものを かおう', 'のみものを わたす'], k:['のどがカラカラ…。自販機で飲み物を買ってきてくれない？', '自販機で飲み物を買おう'], c:6,
     ok:() => !!(city.props && city.props.vending && city.props.vending.length), tg(){ const v = askNearest(city.props.vending, 1e9, v => v[0], v => v[1]); return v && {x:v[0], z:v[1]}; }},
-  bug:{ic:'🦋', n:'いきもの', l:['むしや いきものを 1ぴき つかまえて、みせて ほしいな', 'あみで いきものを つかまえよう', 'つかまえた はなしを する'], c:6},
-  bug3:{ev:'bug', cnt:3, ic:'🐞', n:'いきもの 3びき', l:['いきもの はかせに なりたいの。3びき つかまえて みせて！', 'いきものを つかまえよう', 'つかまえた はなしを する'], c:9},
-  pet:{ic:'🐾', n:'ねこ・いぬ', l:['この へんの ねこか いぬを なでて、げんきか みてきて くれる？', 'ねこか いぬを なでよう', 'げんきだったと つたえる'], c:6},
-  fish:{ic:'🎣', n:'さかなつり', l:['さかなつりが みたいな。なにか つってきて！', 'みずべで つりを しよう', 'つれた はなしを する'], c:7, ok:() => FOOT.water},
-  shrine:{ic:'⛩', n:'おみくじ', l:['きょうの うんせいが しりたいな。じんじゃで おみくじを ひいてきて！', 'じんじゃで おまいりしよう', 'おみくじの けっかを おしえる'], c:7,
+  bug:{ic:'🦋', n:'いきもの', l:['むしや いきものを 1ぴき つかまえて、みせて ほしいな', 'あみで いきものを つかまえよう', 'つかまえた はなしを する'], k:['虫や生き物を1匹つかまえて、見せてほしいな', '網で生き物をつかまえよう'], c:6},
+  bug3:{ev:'bug', cnt:3, ic:'🐞', n:'いきもの 3びき', l:['いきもの はかせに なりたいの。3びき つかまえて みせて！', 'いきものを つかまえよう', 'つかまえた はなしを する'], k:['生き物博士になりたいの。3匹つかまえて見せて！', '生き物を3匹つかまえよう'], c:9},
+  pet:{ic:'🐾', n:'ねこ・いぬ', l:['この へんの ねこか いぬを なでて、げんきか みてきて くれる？', 'ねこか いぬを なでよう', 'げんきだったと つたえる'], k:['この辺の猫か犬をなでて、元気か見てきてくれる？', '猫か犬をなでよう'], c:6},
+  fish:{ic:'🎣', n:'さかなつり', l:['さかなつりが みたいな。なにか つってきて！', 'みずべで つりを しよう', 'つれた はなしを する'], k:['魚釣りが見たいな。何か釣ってきて！', '水辺で釣りをしよう'], c:7, ok:() => FOOT.water},
+  shrine:{ic:'⛩', n:'おみくじ', l:['きょうの うんせいが しりたいな。じんじゃで おみくじを ひいてきて！', 'じんじゃで おまいりしよう', 'おみくじの けっかを おしえる'], k:['今日の運勢が知りたいな。神社でおみくじを引いてきて！', '神社でお参りしよう'], c:7,
     ok:() => !!askSpot('shrine'), tg(){ const s = askSpot('shrine'); return s && {x:s.x, z:s.z}; }},
-  temple:{ic:'🔔', n:'おてらの かね', l:['おてらの かねの おと、ききたいな。ゴーンと ついてきて', 'おてらの かねを つこう', 'かねを ついたよと つたえる'], c:7,
+  temple:{ic:'🔔', n:'おてらの かね', l:['おてらの かねの おと、ききたいな。ゴーンと ついてきて', 'おてらの かねを つこう', 'かねを ついたよと つたえる'], k:['お寺の鐘の音、聞きたいな。ゴーンとついてきて', 'お寺の鐘をつこう'], c:7,
     ok:() => !!askSpot('temple'), tg(){ const s = askSpot('temple'); return s && {x:s.x, z:s.z}; }},
-  shop:{ic:'🛍', n:'おかいもの', l:['おかいもの たのめる？ おみせで なにか かってきて！', 'おみせで かいものを しよう', 'かったものを わたす'], c:6,
+  shop:{ic:'🛍', n:'おかいもの', l:['おかいもの たのめる？ おみせで なにか かってきて！', 'おみせで かいものを しよう', 'かったものを わたす'], k:['お買い物、頼める？ お店で何か買ってきて！', 'お店で買い物をしよう'], c:6,
     ok:() => !!askSpot('shop'), tg(){ const s = askSpot('shop'); return s && {x:s.x, z:s.z}; }},
-  play:{ic:'🎠', n:'こうえん', l:['ブランコか すべりだいで あそぶ ところ、みせて ほしいな', 'こうえんの ゆうぐで あそぼう', 'たのしかったと つたえる'], c:6,
+  play:{ic:'🎠', n:'こうえん', l:['ブランコか すべりだいで あそぶ ところ、みせて ほしいな', 'こうえんの ゆうぐで あそぼう', 'たのしかったと つたえる'], k:['ブランコか滑り台で遊ぶところ、見せてほしいな', '公園の遊具で遊ぼう'], c:6,
     ok:() => !!askNearest(FOOT.base.filter(b => b.q), 320, b => b.x, b => b.z), tg(){ const b = askNearest(FOOT.base.filter(b => b.q), 320, b => b.x, b => b.z); return b && {x:b.x, z:b.z}; }},
-  photo:{ic:'📷', n:'しゃしん', l:['まちの すてきな しゃしんを 1まい とってきて くれない？', () => isTouch ? '📷 を おして しゃしんを とろう' : 'P か 📷 で しゃしんを とろう', 'しゃしんを みせる'], c:6},
-  greet:{cnt:3, ic:'👋', n:'あいさつ', l:['まちの みんなと なかよく なりたいの。3にんに あいさつ してきて！', () => 'まちの ひとに あいさつ しよう（' + (isTouch ? 'こんにちは' : 'Space') + '）', 'あいさつ したよと つたえる'], c:6,
+  photo:{ic:'📷', n:'しゃしん', l:['まちの すてきな しゃしんを 1まい とってきて くれない？', () => isTouch ? '📷 を おして しゃしんを とろう' : 'P か 📷 で しゃしんを とろう', 'しゃしんを みせる'], k:['町の素敵な写真を1枚撮ってきてくれない？', () => isTouch ? 'カメラのボタンを押して、写真を撮ろう' : 'Pキーか、カメラのボタンで写真を撮ろう'], c:6},
+  greet:{cnt:3, ic:'👋', n:'あいさつ', l:['まちの みんなと なかよく なりたいの。3にんに あいさつ してきて！', () => 'まちの ひとに あいさつ しよう（' + (isTouch ? 'こんにちは' : 'Space') + '）', 'あいさつ したよと つたえる'], k:['町のみんなと仲良くなりたいの。3人にあいさつしてきて！', () => '町の人にあいさつしよう。' + (isTouch ? 'こんにちはのボタンを押してね' : 'スペースキーを押してね')], c:6,
     ok:() => peds.filter(p => p.alive && Math.hypot(p.x - car.x, p.z - car.z) < 120).length >= 3},
-  cook:{ic:'🍳', n:'りょうり', l:['おなかが ぺこぺこ…。おうちの キッチンで りょうりを つくって きて！', 'いえに はいって りょうりを しよう', 'りょうりを わたす'], c:8,
+  cook:{ic:'🍳', n:'りょうり', l:['おなかが ぺこぺこ…。おうちの キッチンで りょうりを つくって きて！', 'いえに はいって りょうりを しよう', 'りょうりを わたす'], k:['お腹がペコペコ…。お家のキッチンで料理を作ってきて！', '家に入って料理をしよう'], c:8,
     ok:() => !!askNearest(askHomes(), 220, d => d.sx, d => d.sz), tg(){ const d = askNearest(askHomes(), 220, d => d.sx, d => d.sz); return d && {x:d.sx, z:d.sz, y:d.y}; }},
-  letter:{at:true, ic:'✉️', n:'てがみ', l:['この てがみを、ひかっている いえに とどけて くれる？', 'てがみを いえに とどけよう', 'とどけたよと つたえる'], c:7,
+  letter:{at:true, ic:'✉️', n:'てがみ', l:['この てがみを、ひかっている いえに とどけて くれる？', 'てがみを いえに とどけよう', 'とどけたよと つたえる'], k:['この手紙を、光っている家に届けてくれる？', '手紙を家に届けよう'], c:7,
     ok:() => askHomes().some(d => { const e = Math.hypot(d.sx - car.x, d.sz - car.z); return e > 35 && e < 170; }),
     tg(){ const L = askHomes().filter(d => { const e = Math.hypot(d.sx - car.x, d.sz - car.z); return e > 35 && e < 170; }); const d = L[(Math.random()*L.length)|0]; return d && {x:d.sx, z:d.sz, y:d.y}; }},
-  lost:{lost:true, ic:'🔍', n:'おとしもの', l:['', 'ひかっている おとしものを さがそう', 'おとしものを かえす'], c:8}
+  lost:{lost:true, ic:'🔍', n:'おとしもの', l:['', 'ひかっている おとしものを さがそう', 'おとしものを かえす'], k:['', ''], c:8}
 };
 const ASK_ORDER = Object.keys(ASKS);
 Object.assign(FOOT, {askSet: new Set(store.get('foot.asks', []) || []), askLast:[], lostItem:null});
@@ -9583,7 +9609,7 @@ function askLostPlace(A){ for (let t = 0; t < 24; t++){ const a = Math.random()*
 function askLostClear(){ const L = FOOT.lostItem; if (!L) return; scene.remove(L.sp); FOOT.lostItem = null; footList(); }
 function askDo(s){
   const A = FOOT.ask, F = FOOT; initAudio();
-  if (JOB.cur && JOB.cur.kind === 'errand' && JOB.cur.stage === 2){ const c = JOB.cur, K = ASKS[c.need]; A.thanks = 2.5; jobSay('ありがとう！', {x:A.x, z:A.z, y:A.y}, {y:2.7, ink:'#e8457c'}); say('ありがとう');
+  if (JOB.cur && JOB.cur.kind === 'errand' && JOB.cur.stage === 2){ const c = JOB.cur, K = ASKS[c.need]; A.thanks = 2.5; jobSay('ありがとう！', {x:A.x, z:A.z, y:A.y}, {y:2.7, ink:'#e8457c'}); if (!ttsSay([['ありがとう！ 助かったよ', 'p']])) say('ありがとう');
     const isNew = !F.askSet.has(c.need); F.askSet.add(c.need); store.set('foot.asks', [...F.askSet]);
     jobEnd(true, K.c + (isNew ? 2 : 0), 'おねがいを かなえたよ。「ありがとう！ たすかったよ」' + (isNew ? '<br>はじめての おねがい「' + K.n + '」　' + F.askSet.size + ' / ' + ASK_ORDER.length : '')); A.leaveT = 4; s.off = true; return; }
   if (JOB.cur) return;
@@ -9592,10 +9618,11 @@ function askDo(s){
   const wts = pool.map(k => F.askSet.has(k) ? 1 : 2), sum = wts.reduce((a, b) => a + b, 0); let r = Math.random()*sum, need = pool[0];
   for (let i = 0; i < pool.length; i++){ r -= wts[i]; if (r <= 0){ need = pool[i]; break; } }
   const lostAt = need === 'lost' ? askLostPlace(A) : null; if (need === 'lost' && !lostAt) need = 'bug';
-  const K = ASKS[need], T = K.l.map(v => typeof v === 'function' ? v() : v), ev = K.ev || need, cnt = K.cnt || 1, n0 = F.ev[ev] || 0;
+  const K = ASKS[need], T = K.l.map(v => typeof v === 'function' ? v() : v), V = K.k.map(v => typeof v === 'function' ? v() : v), ev = K.ev || need, cnt = K.cnt || 1, n0 = F.ev[ev] || 0;
   let tg = K.tg ? K.tg() : null, L0 = null;
   if (K.lost){ L0 = ASK_LOST[(Math.random()*ASK_LOST.length)|0];
     T[0] = L0[1] + 'を おとしちゃった…。この へんに ある はずなの。さがして くれる？'; T[1] = 'ひかる ' + L0[0] + ' ' + L0[1] + 'を さがそう';
+    V[0] = L0[2] + 'を落としちゃった…。この辺にあるはずなの。探してくれる？'; V[1] = '光っている' + L0[2] + 'を探そう';
     const a = Math.random()*6.283, o = 5 + Math.random()*6; tg = {x:lostAt.x + Math.sin(a)*o, z:lostAt.z + Math.cos(a)*o};
     const sp = new THREE.Sprite(worldIcon(L0[0])); sp.scale.set(0.8, 0.8, 1); sp.position.set(lostAt.x, lostAt.y + 0.55, lostAt.z); sp.renderOrder = 18; scene.add(sp);
     F.lostItem = {sp, sparkT:0, item:{x:lostAt.x, z:lostAt.z, r:2.2, n:L0[1], look:{ic:L0[0], act:'ひろう'}, do(it){ F.ev.lost++; it.off = true; popSound();
@@ -9612,8 +9639,9 @@ function askDo(s){
           Li.sp.position.y = lostAt.y + 0.55 + Math.abs(Math.sin(clock*3))*0.15; Li.sparkT -= dt;
           if (Li.sparkT <= 0 && d < 45){ Li.sparkT = 0.5; burst(lostAt.x, lostAt.y + 0.7, lostAt.z, 2, ['#fff6a8', '#ffffff'], {speed:0.6, up:1.4, size:0.12, grav:0.5, life:0.7}); } } }
       else { const got = (F.ev[ev] || 0) - n0; if (got >= cnt) done = true; else if (cnt > 1) c.text = T[1] + prog(); }
-      if (done){ c.stage = 2; c.target = {x:A.x, z:A.z, y:A.y}; c.ic = '💬'; c.text = 'たのんだ ひとの ところへ もどろう'; s.off = false; s.look = {ic:'💬', act:T[2]}; sfx('tick', 0.6); toast('💬 できた！　たのんだ ひとの ところへ もどろう', 2600); } } };
-  JOB.cur = c; JOB.uiT = 0; s.off = true; jobSay('おねがい！', {x:A.x, z:A.z, y:A.y}, {y:2.7}); say('おねがい'); toast('💬 「' + T[0] + '」', 5200); sfx('tick', 0.6) || tone(660, 'triangle', 0.08, 0.15);
+      if (done){ c.stage = 2; c.target = {x:A.x, z:A.z, y:A.y}; c.ic = '💬'; c.text = 'たのんだ ひとの ところへ もどろう'; c.say = [['できた！ 頼んだ人のところへ戻ろう', 'n']]; ttsSay(c.say); s.off = false; s.look = {ic:'💬', act:T[2]}; sfx('tick', 0.6); toast('💬 できた！　たのんだ ひとの ところへ もどろう', 2600); } } };
+  c.say = [['お願い！ ' + V[0], 'p'], [V[1], 'n']];
+  JOB.cur = c; JOB.uiT = 0; s.off = true; jobSay('おねがい！', {x:A.x, z:A.z, y:A.y}, {y:2.7}); if (!ttsSay(c.say)) say('おねがい'); toast('💬 「' + T[0] + '」', 5200); sfx('tick', 0.6) || tone(660, 'triangle', 0.08, 0.15);
   WALK.act = {t:0, dur:1.2, upd(dt){ faceTo(A.x, A.z, dt, 8); }, pose(o, t){ o.head.rotation.x = Math.sin(t*8)*0.15; } };
 }
 function askTick(dt){
