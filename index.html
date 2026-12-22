@@ -121,6 +121,14 @@ body.osm #osmCredit{display:block}
 @media (prefers-reduced-motion: reduce){ #btlAlert.red, #btlAlert b{animation:none} }
 @media (max-width:640px){ #btlAlert{padding-top:calc(env(safe-area-inset-top,0px) + 43vh)} }
 body.btl #tHorn{width:86px;height:86px;font-size:17px;font-weight:800;background:rgba(214,58,44,.78);border-color:rgba(255,255,255,.7)}
+/* the special move: the ring round the button (and, without touch buttons, the bar at the bottom) fills as shots land; gold when it is ready */
+body.btl #tHorn::after{content:"";position:absolute;inset:-7px;border-radius:50%;background:conic-gradient(#ffd23a calc(var(--sp,0)*1turn),rgba(255,255,255,.22) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));mask:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 5px));pointer-events:none}
+body.btl.spfull #tHorn{background:rgba(255,176,20,.95);color:#3a2300;font-size:15px;animation:sppulse .7s infinite}
+@keyframes sppulse{50%{transform:scale(1.1);box-shadow:0 0 22px 6px rgba(255,210,58,.75)}}
+#btlSp{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(env(safe-area-inset-bottom,0px) + 18px);display:flex;gap:8px;align-items:center;padding:6px 14px;border-radius:16px;background:rgba(20,24,32,.7);color:#fff;font-weight:800;font-size:14px;pointer-events:none;white-space:nowrap} #btlSp[hidden], body.touch #btlSp{display:none}
+#btlSp i{display:block;width:120px;height:10px;border-radius:5px;background:rgba(255,255,255,.22);overflow:hidden} #btlSp i u{display:block;height:100%;background:linear-gradient(90deg,#ffb347,#ffd23a)}
+#btlSp.full{background:rgba(255,176,20,.95);color:#3a2300;animation:sppulse2 .7s infinite} @keyframes sppulse2{50%{box-shadow:0 0 22px 6px rgba(255,210,58,.75)}}
+@media (prefers-reduced-motion: reduce){ body.btl.spfull #tHorn, #btlSp.full{animation:none} }
 .bossbar{display:inline-block;width:92px;height:10px;border-radius:5px;background:rgba(0,0,0,.45);box-shadow:0 0 0 1.5px rgba(255,255,255,.85);overflow:hidden;vertical-align:middle;margin:0 2px 0 6px} .bossbar i{display:block;height:100%;background:linear-gradient(90deg,#ff5a3c,#ffb347)}
 #jobWrap{display:flex;gap:6px;align-items:center;max-width:100%;pointer-events:none} #jobWrap[hidden]{display:none}
 /* the notes beside the map (coins, place name, hide and seek, job). On a small screen (body.hudq) each one shows only for a few
@@ -304,6 +312,7 @@ button.way:active{background:rgba(255,255,255,.16)}
   </div>
   <div id="flash"></div>
   <div id="btlAlert" hidden><b></b></div>
+  <div id="btlSp" hidden><span></span><i><u></u></i></div>
   <div id="toast" class="hide"></div>
   <div id="walkHint" class="pill" hidden></div>
   <button id="doorBtn" class="pill" hidden>🚪 はいる</button>
@@ -7749,7 +7758,7 @@ function padMark(el){
   if (PADNAV.show){ el.classList.add('padfocus'); try { el.scrollIntoView({block: 'nearest', inline: 'nearest'}); } catch (e){} }
 }
 function padRingOff(){ PADNAV.show = false; if (PADNAV.el) PADNAV.el.classList.remove('padfocus'); }
-addEventListener('pointerdown', padRingOff, true); addEventListener('keydown', e => { if (e.isTrusted) padRingOff(); }, true);
+addEventListener('pointerdown', padRingOff, true); addEventListener('keydown', e => { BTL.padSeen = false; if (e.isTrusted) padRingOff(); }, true);
 function padStart(items){
   const m = PADNAV.mem[PADNAV.key];
   if (m && items.includes(m)) return m;
@@ -8031,7 +8040,7 @@ function kbgmSet(want){ const ctx = audio.ctx; if (!ctx) return;
 
 let hornNodes = null;
 function hornPress(){
-  if (S.mode !== 'drive') return; initAudio(); if (WALK.on){ walkAction(); return; } if (jobHornDown()) return; if (CARS[S.carIdx].battle){ JOB.padHeld = true; return; } if (!audio.ctx) return;
+  if (S.mode !== 'drive') return; initAudio(); if (WALK.on){ walkAction(); return; } if (jobHornDown()) return; if (CARS[S.carIdx].battle){ if (BTL.sp >= 1 && !S.paused && btlSpecial()) BTL.spSkip = BTL.spHeld = true; JOB.padHeld = true; return; } if (!audio.ctx) return;
   if (CARS[S.carIdx].siren){ toggleSiren(); return; }
   if (hornNodes) return; const ctx = audio.ctx;
   const g = ctx.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(0.12, ctx.currentTime, 0.01);
@@ -8256,7 +8265,7 @@ function startDrive(){
   S.mode = 'drive'; $('#select').hidden = true; $('#hud').hidden = false; hudPingAll(5000);
   if (CARS[S.carIdx].battle) {} else if (CARS[S.carIdx].heli) setTimeout(() => toast('🚁 アクセルで まっすぐ うえへ とびあがるよ<br>そらでは アクセルで すすむ・はなすと とまる・ブレーキで おりる', 5200), 500);
   else if (CARS[S.carIdx].plane) setTimeout(() => toast('✈ アクセルで スピードを だすと そらへ とびあがるよ<br>そらでは アクセルで のぼる・ブレーキで おりる', 5200), 500);
-  if (CARS[S.carIdx].battle) setTimeout(() => toast('💥 ' + (isTouch ? '「うつ」ボタン' : 'Space') + ' で こうげき！ おしっぱなしで れんしゃ<br>' + (CARS[S.carIdx].heli ? '🚁 アクセルで うえへ・はなすと とまる・ブレーキで おりる<br>' : CARS[S.carIdx].plane ? '✈ スピードを だすと とべる<br>' : '') + '👾 もうすぐ かいじゅうが くるかも…', 6500), 600);
+  if (CARS[S.carIdx].battle) setTimeout(() => toast('💥 てきに ちかづくと じどうで うつよ！<br>ゲージが たまったら ' + (isTouch ? '「ひっさつ！」ボタン' : 'Space') + ' で ひっさつわざ<br>' + (CARS[S.carIdx].heli ? '🚁 アクセルで うえへ・はなすと とまる・ブレーキで おりる<br>' : CARS[S.carIdx].plane ? '✈ スピードを だすと とべる<br>' : '') + '👾 もうすぐ かいじゅうが くるかも…', 6500), 600);
   camState.init = false;
   const kb = isTouch ? '◀ ▶ でハンドル、アクセル で すすむよ' + (S.auto ? '（オートアクセル オン）' : '') : '↑ アクセル　↓ ブレーキ　← → ハンドル<br>Space クラクション　C カメラ　R みちにもどる　B BGM　E くるまを おりる';
   toast(kb + '<br>' + (isTouch ? 'ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！' : '↓ と ↑ を いっしょに おして ためて、↓ を はなすと ダッシュ！'), 7000);
@@ -9935,7 +9944,7 @@ function kaijuSees(k){ const side = k.D.weak.side; if (side === 'top') return tr
   const dx = car.x - k.x, dz = car.z - k.z, f = (dx*Math.sin(k.h) + dz*Math.cos(k.h))/(Math.hypot(dx, dz) || 1); return side === 'front' ? f > 0.15 : f < -0.15; }
 
 /* ---- shots, flashes, things thrown at you, the little monsters: all instanced, made the first time a fighting vehicle is driven ---- */
-const BTL = { NS:72, NF:16, NL:10, NM:20, shots:[], fl:[], lobs:[], minions:[], k:null, sm:null, cool:0, alt:0, aim:null, wait:16, inv:0, cam:false, lookUp:0, fw:[], mapT:0, tickT:0, bT:0, knT:-9, hintT:-99,
+const BTL = { NS:72, NF:16, NL:10, NM:20, shots:[], fl:[], lobs:[], minions:[], k:null, sm:null, cool:0, alt:0, aim:null, wait:16, inv:0, cam:false, lookUp:0, fw:[], mapT:0, tickT:0, bT:0, knT:-9, hintT:-99, sp:0, spQ:[], spHeld:false, spUi:-1, spPad:false,
   rec: store.get('kaiju.rec', {}) || {}, last:null, wave:null, wv:{on:false} };
 const _bv = new THREE.Vector3(), _bv2 = new THREE.Vector3(), _bq = {x:0, z:0, nx:0, nz:0, hit:false};
 function btlInit(){ const B = BTL; if (B.sm) return; const H = BK.H;
@@ -9963,6 +9972,34 @@ function btlBoom(x, y, z, size){
   burst(x, y, z, Math.round(5 + size*2), ['#8a8a8a', '#b0b0b0', '#ffb347', '#5a5a5a'], {speed:3 + size, up:3 + size, size:0.22 + size*0.05, life:0.9, jit:size*0.5, jitY:size*0.5});
   const d = Math.hypot(x - car.x, z - car.z), v = clamp(size/3, 0.3, 1.2)/(1 + d/50); if (audio.ctx && v > 0.03) noiseHit(audio.noise, 'lowpass', 260 + size*30, Math.min(0.5, 0.45*v), 0.3 + size*0.08);
 }
+/* ---- the special move: when the gauge is full, one press rains fire on every little monster and on the big one ---- */
+function btlSpecial(){
+  const B = BTL, k = B.k, T = []; for (const m of B.minions) if (m.on) T.push(m);
+  const big = k && k.live && k.rise <= 0.3; if (!T.length && !big) return false;
+  B.sp = 0; B.spQ.length = 0; B.inv = Math.max(B.inv, 2.4);
+  let t = 0.35; for (const m of T){ B.spQ.push({t, ref:m, dmg:999}); t += 0.07; }
+  if (big) for (let i = 0; i < 8; i++){ B.spQ.push({t, ref:k, dmg:(40 + k.hpMax*0.04)/8}); t += 0.14; }
+  btlBanner('💥 ひっさつ！', 1300); car.shake = Math.max(car.shake, 0.3);
+  if (audio.ctx){ tone(330, 'sawtooth', 0.09, 0.5, 1320); tone(660, 'square', 0.05, 0.5, 1980); }
+  return true;
+}
+function btlSpecialTick(dt){
+  const B = BTL; if (!B.spQ.length) return;
+  for (let i = B.spQ.length - 1; i >= 0; i--){ const q = B.spQ[i]; q.t -= dt; if (q.t > 0) continue; B.spQ.splice(i, 1);
+    const p = btlRefPt(q.ref, _bv2); if (!p) continue; const big = q.ref === B.k;
+    if (big){ p.x += (Math.random() - 0.5)*5; p.y += (Math.random() - 0.5)*4; p.z += (Math.random() - 0.5)*5; }
+    burst(p.x, p.y + 9, p.z, 6, ['#ffd23a', '#ffffff', '#ff7a2a'], {speed:2, up:-14, size:0.4, life:0.5, floor:-1e9});
+    btlBoom(p.x, p.y, p.z, big ? 5 : 3); B.spNow = true; btlHurt(q.ref, q.dmg, p.x, p.y, p.z, false); B.spNow = false; car.shake = Math.max(car.shake, 0.2); }
+}
+function lastInputPad(){ return !!BTL.padSeen; }
+function btlSpUi(show){
+  const B = BTL, v = show ? Math.round(B.sp*50)/50 : -1, key = v + (lastInputPad() ? 'p' : 'k') + (JOB.cur && JOB.cur.kind === 'kaiju' ? 'j' : ''); if (key === B.spUi) return; B.spUi = key; B.spPad = lastInputPad();
+  const el = document.getElementById('btlSp'), h = document.getElementById('tHorn'), full = v >= 1;
+  document.body.classList.toggle('spfull', full);
+  if (h){ h.style.setProperty('--sp', Math.max(0, v)); if (show && !WALK.on){ const t = full ? 'ひっさつ！' : 'うつ'; if (h.textContent !== t) h.textContent = t; } }
+  if (el){ el.hidden = !show || (v <= 0 && !(JOB.cur && JOB.cur.kind === 'kaiju')); el.classList.toggle('full', full);
+    el.firstElementChild.textContent = full ? '💥 ひっさつ！ ' + (B.spPad ? 'X ボタン' : 'スペース') : 'ひっさつ'; el.lastElementChild.firstElementChild.style.width = Math.max(0, v)*100 + '%'; }
+}
 function btlSegHit(ax, ay, az, bx, by, bz, cx, cy, cz, r){ const dx = bx - ax, dy = by - ay, dz = bz - az, l2 = dx*dx + dy*dy + dz*dz; let t = l2 > 0 ? ((cx - ax)*dx + (cy - ay)*dy + (cz - az)*dz)/l2 : 0; t = clamp(t, 0, 1);
   const px = ax + dx*t - cx, py = ay + dy*t - cy, pz = az + dz*t - cz; return px*px + py*py + pz*pz < r*r; }
 function btlLevel(){ let n = 0; for (const k in BTL.rec) n += BTL.rec[k].n || 0; return Math.min(10, n); }
@@ -9970,8 +10007,8 @@ function btlNext(){ const R = BTL.rec, un = KAIJU_ORDER.filter(k => !R[k]); if (
 
 /* ---- what the weapon points at: the nearest little monster in front, or the big one (its weak point when you can see it) ---- */
 function btlAim(A){
-  const B = BTL, oy = car.y + 1.6; let best = null, bs = 1e9;
-  const tryT = (x, y, z, ref, weak, bias) => { const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz); if (d > A.range || d < 2) return; const a = Math.abs(angDiff(car.h, Math.atan2(dx, dz))); if (a > A.cone) return;
+  const B = BTL, oy = car.y + 1.6, cone = carObj && carObj.turret ? 3.2 : A.cone; let best = null, bs = 1e9;   // a turret turns all the way round
+  const tryT = (x, y, z, ref, weak, bias) => { const dx = x - car.x, dz = z - car.z, d = Math.hypot(dx, dz); if (d > A.range || d < 2) return; const a = Math.abs(angDiff(car.h, Math.atan2(dx, dz))); if (a > cone) return;
     if (Math.abs(Math.atan2(y - oy, d)) > 1.2) return; const s = d + a*60 + bias; if (s < bs){ bs = s; best = best || {}; best.x = x; best.y = y; best.z = z; best.ref = ref; best.weak = weak; best.d = d; } };
   for (const m of B.minions) if (m.on) tryT(m.x, m.y + 1.4, m.z, m, false, -60);
   const k = B.k; if (k && k.live && k.rise <= 0.3){ const w = kaijuSees(k); kaijuPt(k, w ? k.D.weak.p : k.D.sph[0], _bv); tryT(_bv.x, _bv.y, _bv.z, k, w, 0); }
@@ -10006,6 +10043,7 @@ function btlFire(sp, A, aim){
 }
 function btlHurt(ref, dmg, x, y, z, crit){
   const B = BTL, c = JOB.cur;
+  if (!B.spNow && (ref === B.k ? ref.live && ref.rise <= 0.3 : ref.on)) B.sp = Math.min(1, B.sp + dmg/200);
   if (ref === B.k){ const k = ref; if (!k.live || k.rise > 0.3) return; k.hp -= dmg*(crit ? 2 : 1); k.flash = crit ? 1 : 0.5;
     if (crit){ burst(x, y, z, 5, ['#ffe36a', '#ffffff', '#ffb347'], {speed:7, up:6, size:0.3, life:0.7, floor:-1e9}); if (clock - (k.critT || 0) > 0.25){ k.critT = clock; btlSnd('crit'); } k.crits = (k.crits || 0) + dmg; }
     return; }
@@ -10191,6 +10229,7 @@ function btlTick(dt, c){
 }
 function btlClean(c){ const B = BTL; if (!B.sm) return;
   if (B.k){ scene.remove(B.k.root); B.k.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); B.k.mat.dispose(); B.k = null; }
+  B.spQ.length = 0;
   for (const m of B.minions) if (m.on){ m.on = false; } for (let i = 0; i < B.NM; i++) B.mm.setMatrixAt(i, ZERO); B.mm.instanceMatrix.needsUpdate = true;
   for (let i = 0; i < B.NL; i++){ B.lobs[i].on = false; B.lm.setMatrixAt(i, ZERO); B.rm.setMatrixAt(i, ZERO); } B.lm.instanceMatrix.needsUpdate = true; B.rm.instanceMatrix.needsUpdate = true;
   B.wv.on = false; B.wave.visible = false;
@@ -10206,11 +10245,15 @@ function btlFrame(dt){
   if (B.sm){ btlShots(dt);
     for (let i = B.fw.length - 1; i >= 0; i--){ const f = B.fw[i]; f.t -= dt; if (f.t <= 0){ B.fw.splice(i, 1); burst(f.x, f.y, f.z, 26, STAR_COLS, {speed:11, up:3, size:0.45, grav:5, life:1.7, floor:-1e9}); btlFlash(f.x, f.y, f.z, 4, '#ffe9a0', 0.3); tone(700 + Math.random()*500, 'triangle', 0.05, 0.3, 1600); } } }
   const k = B.k, up = fight && k && k.live && !sp.plane ? clamp(300/Math.max(30, k.d || 80), 0, 6)*(k.D.fly ? 1.4 : 1) : 0; B.lookUp = lerp(B.lookUp, up, Math.min(1, dt*2));
-  if (!on){ if (B.sm){ B.beam.visible = false; B.ret.visible = false; } return; }
+  if (!on){ if (B.sm){ B.beam.visible = false; B.ret.visible = false; } btlSpUi(false); B.spHeld = false; return; }
   btlInit();
   if (!JOB.cur && !S.paused){ B.wait -= dt; if (B.wait <= 0){ B.wait = 40; jobStart(); } }
   const A = sp.arm, o = carObj; B.cool -= dt; B.inv -= dt;
-  const aim = B.aim = btlAim(A), held = jobHeld() && !S.paused && !ROOM.busy;
+  // it shoots by itself at whatever the ring is on; the button still shoots by hand, and when the gauge is full one press is the special move
+  const press = jobHeld() && !S.paused && !ROOM.busy, edge = press && !B.spHeld; B.spHeld = press;
+  if (edge && B.sp >= 1 && btlSpecial()) B.spSkip = true; if (!press) B.spSkip = false;
+  btlSpecialTick(dt); btlSpUi(true);
+  const aim = B.aim = btlAim(A), held = !S.paused && !ROOM.busy && (!!aim || (press && !B.spSkip));
   // the turret (or the robot's arms) follows what will be hit
   let yaw = 0, el = 0; if (aim){ yaw = angDiff(car.h, Math.atan2(aim.x - car.x, aim.z - car.z)); el = Math.atan2(aim.y - (car.y + 2), aim.d); }
   if (o.turret){ o.turret.rotation.y = lerp(o.turret.rotation.y, yaw, Math.min(1, dt*8)); o.gun.rotation.x = lerp(o.gun.rotation.x, -clamp(el, -0.15, 1.1), Math.min(1, dt*8)); }
@@ -10245,7 +10288,7 @@ function frame(now){
     input.steer = (kl?1:0) - (kr?1:0);
     input.gas = (keys.has('gas') || touch.gas) ? 1 : 0;
     input.brake = (keys.has('brake') || touch.brake) ? 1 : 0;
-    if (pad.active){ if (Math.abs(pad.steer) > Math.abs(input.steer)) { input.steer = pad.steer; input.analog = true; } input.gas = Math.max(input.gas, pad.gas); input.brake = Math.max(input.brake, pad.brake); }
+    if (pad.active){ BTL.padSeen = true; if (Math.abs(pad.steer) > Math.abs(input.steer)) { input.steer = pad.steer; input.analog = true; } input.gas = Math.max(input.gas, pad.gas); input.brake = Math.max(input.brake, pad.brake); }
     if (ROOM.busy || paused){ input.gas = input.brake = input.steer = 0; }
     if (S.auto && input.brake === 0 && !WALK.on && !paused) input.gas = 1;
     input.run = keys.has('run') || !!pad.run;
