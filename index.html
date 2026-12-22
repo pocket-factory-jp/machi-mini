@@ -92,6 +92,9 @@ button:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
 body.osm #osmCredit{display:block}
 .go{flex:1 1 220px;min-height:60px;border-radius:18px;background:var(--go);color:var(--go-ink);font-size:24px;font-weight:800;letter-spacing:.08em;box-shadow:0 6px 0 #c48d00}
 .go:active{transform:translateY(4px);box-shadow:0 2px 0 #c48d00}
+.go.wait{filter:saturate(.45);opacity:.8;font-size:18px;letter-spacing:0}
+.go .spin{display:inline-block;width:18px;height:18px;margin-right:10px;vertical-align:-3px;border:3px solid rgba(0,0,0,.25);border-top-color:currentColor;border-radius:50%;animation:gospin .8s linear infinite;will-change:transform}
+@keyframes gospin{to{transform:rotate(360deg)}}
 .ghost{min-height:48px;padding:0 16px;border-radius:14px;background:rgba(255,255,255,.1);font-size:14px;font-weight:800}
 .ghost[aria-pressed="true"]{background:var(--sky);color:#062033}
 .keys{margin:0;color:var(--ink-dim);font-size:12.5px;text-align:center;line-height:1.7}
@@ -289,7 +292,7 @@ button.way:active{background:rgba(255,255,255,.16)}
     <div class="colors" id="colors" data-pad="lr" data-padlr="color" data-pada="go" aria-label="いろ（← →）"></div>
     <button class="towncard" id="townCard" aria-label="いまの まち。おすと まちを かえられるよ"><canvas class="tthumb" width="128" height="128"></canvas><span class="ttxt"><small>いまの まち</small><b class="tname"></b><span class="tsub"></span></span><span class="tgo">かえる</span></button>
     <div class="row">
-      <button class="go" id="goBtn" data-padfirst>しゅっぱつ！</button>
+      <button class="go wait" id="goBtn" data-padfirst><span class="spin"></span>まちを じゅんびちゅう…</button>
       <button class="ghost" id="autoBtn" aria-pressed="false">オートアクセル</button>
     </div>
   </div>
@@ -4946,8 +4949,14 @@ function buildOsmCity(seed){
   if ((counts.denchu || 0) < 15) lineUp('denchu', rd => rd.t === 'residential' || rd.t === 'unclassified' || rd.t === 'tertiary' || rd.t === 'living_street', 34, 1, 0.7);
   if ((counts.lamp || 0) < 15) lineUp('lamp', rd => rd.w >= 9, 38, -1, 0.9);
   /* ---- Japanese street details, placed from the map: edge lines, guardrails, curve mirrors, block walls, wires between poles ---- */
-  const streetMeshes = [];
-  {
+  const streetMeshes = [], denseMeshes = []; let farmMask = null;
+  /* Everything from here to the end of the "things to knock over" part is decoration (and the things you can walk up to). It is a generator:
+     the town is handed over without it, and decoTick() runs it a few milliseconds a frame afterwards, so the game starts sooner.
+     `if (dbreak()) yield;` is where it may pause; decoFlush() shows what has been added so far. */
+  const DK = {until: Infinity}, dbreak = () => performance.now() > DK.until;
+  PLAY.reset(group); PLAY.rings = []; PLAY.spots = []; DOORS.list = []; DOORS.mesh = DOORS.glow = null;
+  const decoRun = function*(){
+  { const lines = new GeoAcc();   // the edge lines get a mesh of their own (the town's line mesh is already made)
     const SR = mulberry32((S.seed ^ 0x5f3759df) >>> 0);
     // junctions: road nodes shared by two or more roads (OSM splits roads there)
     const nodeRoads = new Map(), jkey = (x, z) => Math.round(x*2) + ',' + Math.round(z*2);
@@ -4971,7 +4980,7 @@ function buildOsmCity(seed){
     const deckY = (rd, s) => rd.bd ? lerp(rd.bd.y0, rd.bd.y1, clamp(s/rd.bd.L, 0, 1)) + 0.2 : null;
 
     // white edge lines on two-lane roads, broken at junctions
-    for (const rd of roads){ if (rd.w < 6.5 || rd.bd || rd.t === 'service' || rd.t === 'track') continue;
+    for (const rd of roads){ if (dbreak()) yield; if (rd.w < 6.5 || rd.bd || rd.t === 'service' || rd.t === 'track') continue;
       const off = rd.w/2 - 0.45, p = rd.p;
       for (const sd of [-1, 1]){ let cur = null;
         for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, l = Math.hypot(dx, dz); if (l < 0.2) continue;
@@ -4993,7 +5002,7 @@ function buildOsmCity(seed){
 
     // guardrails: both sides of bridges, and along the main roads away from junctions and driveways
     const rails = [], RMAX = isTouch ? 3000 : 7000;
-    for (const rd of roads){ const main = rd.w >= 10.5 && rd.t !== 'service'; if (!rd.bd && !main) continue;
+    for (const rd of roads){ if (dbreak()) yield; const main = rd.w >= 10.5 && rd.t !== 'service'; if (!rd.bd && !main) continue;
       const off = rd.w/2 + (rd.bd ? 0.15 : 0.45);
       walk(rd, off, 2, (x, z, ux, uz, nx, nz, s) => { if (rails.length >= RMAX || !inBoard(x, z)) return;
         if (!rd.bd && (nearJ(x, z, 4) || blockedAt(x, z, 0.3))) return;
@@ -5006,7 +5015,7 @@ function buildOsmCity(seed){
 
     // block walls in front of houses on the small streets, with gaps for gates
     const walls = [], WMAX = isTouch ? 4000 : 11000;
-    for (const rd of roads){ if (rd.bd || rd.w > 7.5 || !(rd.t === 'residential' || rd.t === 'living_street' || rd.t === 'unclassified')) continue;
+    for (const rd of roads){ if (dbreak()) yield; if (rd.bd || rd.w > 7.5 || !(rd.t === 'residential' || rd.t === 'living_street' || rd.t === 'unclassified')) continue;
       const off = rd.w/2 + 0.35;
       walk(rd, off, 2, (x, z, ux, uz, nx, nz) => { if (walls.length >= WMAX || !inBoard(x, z)) return;
         if (SR() < 0.24 || nearJ(x, z, 2.5)) return;
@@ -5016,7 +5025,7 @@ function buildOsmCity(seed){
     makeInst(seg2('jp_prop_seg_block') || mergeColored([gBx(0.15,1.15,2.0,0,0.575,0,'#bdb8ad'), gBx(0.2,0.07,2.02,0,1.18,0,'#a29e94'), gBx(0.152,0.03,2.0,0,0.38,0,'#aaa69c'), gBx(0.152,0.03,2.0,0,0.76,0,'#aaa69c')]), walls);
 
     // curve mirrors on the corners of small crossroads and T-junctions
-    for (const j of juncs){ if (j.w > 7.5 || j.dirs.length < 3 || SR() < 0.45 || !inBoard(j.x, j.z)) continue;
+    for (const j of juncs){ if (dbreak()) yield; if (j.w > 7.5 || j.dirs.length < 3 || SR() < 0.45 || !inBoard(j.x, j.z)) continue;
       const ds = j.dirs.map(d => Math.atan2(d[0], d[1])).sort((a, b) => a - b);
       let best = -1, gap = 0; for (let i=0;i<ds.length;i++){ const g = ((i + 1 < ds.length ? ds[i+1] : ds[0] + Math.PI*2) - ds[i]); if (g > gap && g < 2.3){ gap = g; best = i; } }
       if (best < 0) continue;
@@ -5051,9 +5060,11 @@ function buildOsmCity(seed){
       if (pts.length){ const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
         group.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({color:'#34373b', transparent:true, opacity:0.8}))); }
     }
+    for (const m of accChunks(lines, OSM_MAT.line)) group.add(m);
   }
+  decoFlush(); if (dbreak()) yield;
   /* ---- a fuller town: pavements along roads, a garden plot with hedges and a parking space around each house, woods filled with trees ---- */
-  const denseMeshes = []; let farmMask = null;
+
   try {
     const DR = mulberry32((S.seed ^ 0x2545f491) >>> 0), LITE = isTouch || SOFT_GL;
     // nearest road (distance to its centre line, and its width) using the road grid
@@ -5067,7 +5078,7 @@ function buildOsmCity(seed){
 
     // pavements: a paved strip on both sides of the ordinary roads (the bare ground between is now earth and grass)
     const walk = new GeoAcc(), wkc = lin('#e4e1da');
-    for (const rd of roads){ if (rd.bd || rd.w < 4.5 || rd.t === 'service' || rd.t === 'track' || /^(motorway|trunk)/.test(rd.t)) continue;
+    for (const rd of roads){ if (dbreak()) yield; if (rd.bd || rd.w < 4.5 || rd.t === 'service' || rd.t === 'track' || /^(motorway|trunk)/.test(rd.t)) continue;
       ribbon(walk, rd.p, rd.w + (rd.w >= 8 ? 2.8 : 1.4), -0.13, wkc, 4, true); }
     for (const m of accChunks(walk, OSM_MAT.walk)) group.add(m);
 
@@ -5091,7 +5102,7 @@ function buildOsmCity(seed){
     const YARD = ['#86a857','#92b262','#7c9e4f','#a9a28c','#b5b1a6','#8fae5c'].map(c => lin(c)), PAD = lin('#bdbab3');
     let nLots = 0;
     const gtrees = {}, GK = ['jp_tree_matsu_niwa','jp_tree_maki','jp_tree_kaki','jp_tree_kaizuka','jp_tree_shuro','jp_tree_momiji'].filter(k => knHas(k) && knHas('jp_tree_tsutsuji')).slice(0, LITE ? 3 : 6);
-    for (const h of houseLots){ if (nLots >= YMAX) break; const {ob, rot} = h, W = h.W, Dd = h.Dd;
+    for (const h of houseLots){ if (dbreak()) yield; if (nLots >= YMAX) break; const {ob, rot} = h, W = h.W, Dd = h.Dd;
       if (ob.cx < BX0 + 4 || ob.cx > BX1 - 4 || ob.cz < BZ0 + 4 || ob.cz > BZ1 - 4) continue;
       const fx = Math.sin(rot), fz = Math.cos(rot), sx = Math.cos(rot), sz = -Math.sin(rot);   // front (towards the street) and side axes
       const P = (a, b) => [ob.cx + sx*a + fx*b, ob.cz + sz*a + fz*b];
@@ -5164,7 +5175,7 @@ function buildOsmCity(seed){
         const sd = S.seed & 1023, W = {}, put = (k, q) => (W[k] || (W[k] = [])).push(q);
         const CEDAR = ['#2c4f2a','#274826','#31562c','#2a4c2e'], HINOKI = ['#39602c','#3f6830','#345a2a'], GREENS = ['#4f7d33','#5a8a3a','#46742f','#62913f','#557f36','#3f6a2c','#6b9844'],
           BAMBOO = ['#7f9c3c','#8aa644','#748f38'], PINE = ['#2b5030','#315834'], YAMA = ['#e6b9c3','#ecc8d0','#dba9b6'];
-        for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){
+        for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){ if (dbreak()) yield;
           const st = stand(x, z, 130, sd), jit = st < 0.5 ? 0.3 : 0.85;
           const qx = x + (DR() - 0.5)*sp*jit, qz = z + (DR() - 0.5)*sp*jit; if (!woodAt(qx, qz)) continue;
           const y = osmElev(qx, qz) - 0.15, s = (0.8 + DR()*0.5)*(sp/5.5)**0.5*1.15, v = DR(), tall = 1 + DR()*0.25; let k, c, m;
@@ -5193,7 +5204,7 @@ function buildOsmCity(seed){
           m.setAttribute('pmask', new THREE.BufferAttribute(M, 1)); return m; };
         const FAR = {sugi_a:'sugi_far', sugi_b:'sugi_far', hinoki:'sugi_far', zoki_a:'zoki_far', zoki_c:'zoki_far', take:'take_far', matsu:'matsu_far'}, NAME = {matsu:'matsu_a'};
         const LOD = LITE ? 230 : 330; let tn = 0, tf = 0;
-        for (const k in W){ const gn = wgeo(NAME[k] || k), gf = wgeo(FAR[k]), n0 = denseMeshes.length;
+        for (const k in W){ if (dbreak()) yield; const gn = wgeo(NAME[k] || k), gf = wgeo(FAR[k]), n0 = denseMeshes.length;
           makeInst(gn, W[k], woodMat, false); const n1 = denseMeshes.length; makeInst(gf, W[k], woodMat, false);
           for (let i = n0; i < n1; i++) denseMeshes[i].userData.lod = [0, LOD];
           for (let i = n1; i < denseMeshes.length; i++) denseMeshes[i].userData.lod = [LOD, 1e9];
@@ -5204,7 +5215,7 @@ function buildOsmCity(seed){
       } else {
         var round = [], cone = [];
         const GREENS = ['#4f7d33','#5a8a3a','#46742f','#62913f','#557f36','#3f6a2c','#6b9844'], CEDAR = ['#3c5f2c','#365726','#44682f'];
-        for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){
+        for (let z = BZ0 + 4; z < BZ1 - 4; z += sp) for (let x = BX0 + 4; x < BX1 - 4; x += sp){ if (dbreak()) yield;
           const qx = x + (DR() - 0.5)*sp*0.8, qz = z + (DR() - 0.5)*sp*0.8; if (!woodAt(qx, qz)) continue;
           const y = osmElev(qx, qz), s = (0.8 + DR()*0.5)*(sp/5.5)**0.5*1.15;
           const cn1 = DR() < 0.35, it = cn1 ? [qx, y, qz, DR()*6.28, 0, s, s, s*(1 + DR()*0.3), pick(DR, CEDAR)] : [qx, y, qz, DR()*6.28, 0, s, s, s*(0.85 + DR()*0.3), pick(DR, GREENS)];
@@ -5227,6 +5238,7 @@ function buildOsmCity(seed){
       window.__dense = {lots: nLots, hedges: hedges.length, walls: bwalls.length, wood: round.length + cone.length, sp};
     }
   } catch (err){ console.warn('dense', err); }
+  decoFlush(); if (dbreak()) yield;
   /* ---- landmarks from the map: shop signs with the real names, torii at shrines, gates at temples, school grounds, station platforms ---- */
   try {
     const MPOS = [];
@@ -5252,7 +5264,7 @@ function buildOsmCity(seed){
       signs.face(a, b, c, [uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], W1, n); signs.face(a, c, d, [uv[0], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]], W1, n); };
     const SHOPIC = {'🏪':'konbini', '🛒':'shop', '🛍':'shop', '🥐':'food', '🍴':'food', '☕':'food', '🍔':'food', '🏦':'bank', '💊':'care', '📚':'shop', '🧸':'shop', '⛽':'shop', '🏥':'care'};
     const used = new Set();
-    for (const po of pois){ const st = SHOPIC[po.ic]; if (!st || !po.n) continue;
+    for (const po of pois){ if (dbreak()) yield; const st = SHOPIC[po.ic]; if (!st || !po.n) continue;
       const b = near(po.x, po.z, markBlds.filter(q => !used.has(q)), 22); if (!b || !b.top) continue; used.add(b);
       const fx = Math.sin(b.rot), fz = Math.cos(b.rot), w = clamp(b.W*0.85, 2.4, 11), h = Math.min(1.5, w*CHh/CW*1.25);
       const uv = drawCell(po.n, st); if (!uv) break;
@@ -5284,7 +5296,7 @@ function buildOsmCity(seed){
     // a shrine on the map with no building drawn: use the point
     for (const po of pois) if (po.ic === '⛩' && !near(po.x, po.z, shrines, 40)) shrines.push({kind:'shrine', ob:{cx:po.x, cz:po.z}, W:4, Dd:4, rot:0, yb:osmElev(po.x, po.z)});
     let nT = 0;
-    for (const b of shrines){ if (nT >= 40) break; const g = gateFor(b, 0.6); if (!g || blockedAt(g.x, g.z, 1.2)) continue; nT++;
+    for (const b of shrines){ if (dbreak()) yield; if (nT >= 40) break; const g = gateFor(b, 0.6); if (!g || blockedAt(g.x, g.z, 1.2)) continue; nT++;
       const s = b.W*b.Dd > 150 ? 1.25 : 1; putMesh(TORII_JP ? TORII_JP[s > 1 ? 1 : 0] : toriiGeo(s), g.x, osmElev(g.x, g.z), g.z, g.rot, true); MPOS.push(['torii', g.x, g.z, g.rot]);
       const px0 = TORII_JP ? 1.75 : 1.55;
       for (const sd of [-1, 1]){ const px = g.x + g.uz*sd*px0*s, pz = g.z - g.ux*sd*px0*s; grid.add({t:1, x:px, z:pz, r:0.25*s, minx:px-0.3, maxx:px+0.3, minz:pz-0.3, maxz:pz+0.3, h:osmElev(px, pz) + 4}); }
@@ -5294,7 +5306,7 @@ function buildOsmCity(seed){
       gBx(3.8, 0.3, 2.3, 0, 3.45, 0, '#6b4a33'), gBx(5.2, 0.5, 3.6, 0, 3.85, 0, '#4a4f57'), gBx(4.2, 0.55, 2.6, 0, 4.35, 0, '#4a4f57'), gBx(2.6, 0.35, 0.5, 0, 4.75, 0, '#3e434a')]);
     let nG = 0;
     for (const po of pois) if (po.ic === '🛕' && !near(po.x, po.z, temples, 40)) temples.push({kind:'temple', ob:{cx:po.x, cz:po.z}, W:6, Dd:6, rot:0, yb:osmElev(po.x, po.z)});
-    for (const b of temples){ if (nG >= 30) break; const g = gateFor(b, 2.2); if (!g || blockedAt(g.x, g.z, 2.2)) continue; nG++;
+    for (const b of temples){ if (dbreak()) yield; if (nG >= 30) break; const g = gateFor(b, 2.2); if (!g || blockedAt(g.x, g.z, 2.2)) continue; nG++;
       putMesh(GATE_JP || gateGeo, g.x, osmElev(g.x, g.z), g.z, g.rot, true); MPOS.push(['gate', g.x, g.z, g.rot]);
       const gx0 = GATE_JP ? 2.0 : 1.6;
       for (const [a, c] of [[-gx0, -0.9], [gx0, -0.9], [-gx0, 0.9], [gx0, 0.9]]){ const px = g.x + g.uz*a + g.ux*c, pz = g.z - g.ux*a + g.uz*c; grid.add({t:1, x:px, z:pz, r:0.3, minx:px-0.3, maxx:px+0.3, minz:pz-0.3, maxz:pz+0.3, h:osmElev(px, pz) + 5}); }
@@ -5303,12 +5315,12 @@ function buildOsmCity(seed){
     // 3) schools: a sandy ground in the grounds, goals at its ends, and the school's name by the gate
     const sand = new GeoAcc(), SAND = lin('#d9c49a'), goals = [];
     const goalGeo = mergeColored([gCy(0.06, 0.06, 2.2, 6, -3.6, 1.1, 0, '#ffffff'), gCy(0.06, 0.06, 2.2, 6, 3.6, 1.1, 0, '#ffffff'), gBx(7.3, 0.12, 0.12, 0, 2.2, 0, '#ffffff'), gBx(7.2, 2.1, 0.04, 0, 1.1, -1.4, '#e8edf2')]);
-    for (const s of sites){ if (s.s !== 'school') continue; const A = Math.abs(polyArea(s.p)); if (A < 1500) continue;
+    for (const s of sites){ if (dbreak()) yield; if (s.s !== 'school') continue; const A = Math.abs(polyArea(s.p)); if (A < 1500) continue;
       fillPoly(sand, s.p, -0.04, SAND, 8);
       const ob = polyOBB(s.p); if (!ob) continue; const long = Math.max(ob.w, ob.d) === ob.w, ax = long ? Math.cos(ob.ang) : Math.sin(ob.ang), az = long ? -Math.sin(ob.ang) : Math.cos(ob.ang), half = Math.max(ob.w, ob.d)*0.32;
       for (const sd of [-1, 1]){ const gx = ob.cx + ax*sd*half, gz = ob.cz + az*sd*half; if (blockedAt(gx, gz, 4) || !pointInPoly(gx, gz, s.p)) continue;
         putMesh(goalGeo, gx, osmElev(gx, gz), gz, Math.atan2(-ax*sd, -az*sd), true); } }
-    for (const po of pois){ if (po.ic !== '🏫' || !po.n) continue; const b = near(po.x, po.z, markBlds.filter(q => q.kind === 'school'), 120) || {ob:{cx:po.x, cz:po.z}, W:10, Dd:10};
+    for (const po of pois){ if (dbreak()) yield; if (po.ic !== '🏫' || !po.n) continue; const b = near(po.x, po.z, markBlds.filter(q => q.kind === 'school'), 120) || {ob:{cx:po.x, cz:po.z}, W:10, Dd:10};
       const g = gateFor(b, 0.4); if (!g || blockedAt(g.x, g.z, 0.6)) continue; const uv = drawCell(po.n, 'school'); if (!uv) break;
       MPOS.push(['school', g.x, g.z, g.rot]); const y = osmElev(g.x, g.z); putMesh(mergeColored([gBx(0.12, 1.9, 0.12, -1.4, 0.95, 0, '#8a8f96'), gBx(0.12, 1.9, 0.12, 1.4, 0.95, 0, '#8a8f96'), gBx(3.0, 0.75, 0.08, 0, 1.6, -0.05, '#e8e4da')]), g.x, y, g.z, g.rot + Math.PI, false);
       board(uv, g.x - g.ux*0.1, y + 1.6, g.z - g.uz*0.1, -g.ux, -g.uz, 2.9, 0.62); }
@@ -5318,7 +5330,7 @@ function buildOsmCity(seed){
     const onRail = (x, z, pad) => { for (const rp of railPieces){ const p = rp.p; for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, L2 = dx*dx + dz*dz || 1, t = clamp(((x-ax)*dx + (z-az)*dz)/L2, 0, 1);
       if (Math.hypot(ax + dx*t - x, az + dz*t - z) < pad) return true; } } return false; };
     let nSt = 0;
-    for (const st of STAT){ if (nSt >= 6) break;
+    for (const st of STAT){ if (dbreak()) yield; if (nSt >= 6) break;
       let best = null, bd = 140; for (const rp of railPieces){ if (rp.bd) continue; const p = rp.p; for (let i=0;i<p.length-2;i+=2){ const ax = p[i], az = p[i+1], dx = p[i+2]-ax, dz = p[i+3]-az, L = Math.hypot(dx, dz); if (L < 1) continue;
         const t = clamp(((st.x-ax)*dx + (st.z-az)*dz)/(L*L), 0, 1), d = Math.hypot(ax + dx*t - st.x, az + dz*t - st.z); if (d < bd){ bd = d; best = {x:ax + dx*t, z:az + dz*t, ux:dx/L, uz:dz/L}; } } }
       if (!best) continue; nSt++;
@@ -5383,9 +5395,9 @@ function buildOsmCity(seed){
           s.fx = px; s.fz = pz; s.x = px; s.z = pz; s.r = 5.5; break; }
         spots.push(s); }
       const SHOPST = {'🏪':'konbini', '🛒':'shop', '🛍':'shop', '🥐':'food', '🍴':'food', '☕':'food', '🍔':'food', '🏦':'bank', '💊':'care', '📚':'shop', '🧸':'shop'};
-      for (const po of pois){ const st = SHOPST[po.ic]; if (!st || !po.n || spots.length > 400) continue; const b = near(po.x, po.z, markBlds, 22);
+      for (const po of pois){ if (dbreak()) yield; const st = SHOPST[po.ic]; if (!st || !po.n || spots.length > 400) continue; const b = near(po.x, po.z, markBlds, 22);
         const r = b ? Math.max(b.W || 0, b.Dd || 0)/2 + 4.5 : 7; spots.push({type:'shop', st, n:po.n, x:b ? b.ob.cx : po.x, z:b ? b.ob.cz : po.z, r:Math.min(r, 18)}); }
-      for (const L of luPolys){ if (L.kind !== 'park' && L.kind !== 'pitch') continue; const A = Math.abs(polyArea(L.p)); if (A < 250) continue;
+      for (const L of luPolys){ if (dbreak()) yield; if (L.kind !== 'park' && L.kind !== 'pitch') continue; const A = Math.abs(polyArea(L.p)); if (A < 250) continue;
         let minx = 1e9, maxx = -1e9, minz = 1e9, maxz = -1e9, cx = 0, cz = 0; const p = L.p; for (let i = 0; i < p.length; i += 2){ minx = Math.min(minx, p[i]); maxx = Math.max(maxx, p[i]); minz = Math.min(minz, p[i+1]); maxz = Math.max(maxz, p[i+1]); cx += p[i]; cz += p[i+1]; }
         cx /= p.length/2; cz /= p.length/2;
         let n = ''; { let bd = Math.sqrt(A); for (const po of pois) if (po.n && /公園|広場|グラウンド|園地|運動場/.test(po.n)){ const d = Math.hypot(po.x - cx, po.z - cz); if (d < bd){ bd = d; n = po.n; } } }
@@ -5395,7 +5407,7 @@ function buildOsmCity(seed){
     try {
       const DL = DOORS.list = [];
       const hash = (x, z) => { let h = (Math.round(x*10)*73856093) ^ (Math.round(z*10)*19349663); h = Math.imul(h ^ (h >>> 13), 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; };
-      for (let bi = 0; bi < doorBlds.length; bi++){ const b = doorBlds[bi];
+      for (let bi = 0; bi < doorBlds.length; bi++){ if (dbreak()) yield; const b = doorBlds[bi];
         const rp = roadPt(b.cx, b.cz, 90), rd = rp && rp.d > 0.5 ? [(rp.x - b.cx)/rp.d, (rp.z - b.cz)/rp.d] : null;
         const faces = [];
         if (b.p){ const p = b.p; for (let i = 0; i < p.length; i += 2){ const j = (i + 2) % p.length, ax = p[i], az = p[i+1], bx = p[j], bz = p[j+1], l = Math.hypot(bx - ax, bz - az); if (l < 2.4) continue;
@@ -5419,6 +5431,7 @@ function buildOsmCity(seed){
     } catch (err){ console.warn('doors', err); DOORS.list = []; }
     window.__marks = {pos: MPOS, signs: nSign, torii: nT, gates: nG, stations: nSt, plats: plats.length};
   } catch (err){ console.warn('marks', err); }
+  decoFlush(); if (dbreak()) yield;
   /* ---- farmland: rows of rice in the paddies, greenhouses and sheds on the fields, and open flat country (not drawn on the map) laid out as paddies ---- */
   try {
     const FR = mulberry32((S.seed ^ 0x3c6ef372) >>> 0), LITE = isTouch || SOFT_GL;
@@ -5446,7 +5459,7 @@ function buildOsmCity(seed){
       for (let k=0;k<n;k++){ const s = -b + 3.5 + k*7; if (s > b - 3) break; GH.push([cx + bx*s, osmElev(cx + bx*s, cz + bz*s), cz + bz*s, Math.atan2(ax, az), 0, len]);
         const hw = 2.8, hl = len/2, x0 = cx + bx*s, z0 = cz + bz*s; addPoly([x0 - ax*hl - bx*hw, z0 - az*hl - bz*hw, x0 + ax*hl - bx*hw, z0 + az*hl - bz*hw, x0 + ax*hl + bx*hw, z0 + az*hl + bz*hw, x0 - ax*hl + bx*hw, z0 - az*hl + bz*hw], osmElev(x0, z0) + 2.8); } };
     // map paddies and fields
-    for (const L of luPolys){
+    for (const L of luPolys){ if (dbreak()) yield;
       if (L.kind === 'paddy') rowsInPoly(L.p, L.holes);
       else if (L.kind === 'field' && FR() < 0.3){ const ob = polyOBB(L.p); if (!ob || ob.w*ob.d < 250 || ob.w*ob.d > 20000) continue; const long = ob.w >= ob.d, ax = long ? Math.cos(ob.ang) : Math.sin(ob.ang), az = long ? -Math.sin(ob.ang) : Math.cos(ob.ang);
         if (!pointInPoly(ob.cx, ob.cz, L.p)) continue; greenhouses(ob.cx, ob.cz, Math.min(Math.max(ob.w, ob.d)/2, 18), Math.min(ob.w, ob.d)/2, ax, az, az, -ax); } }
@@ -5495,9 +5508,10 @@ function buildOsmCity(seed){
     else inst(mergeColored([gBx(3.6, 2.4, 3.8, 0, 1.2, 0, '#d8d2c4'), gBx(4.1, 0.16, 4.3, 0, 2.55, 0, '#ffffff'), gBx(1.4, 1.9, 0.05, 0.6, 0.95, 1.92, '#5a5550')]), sheds, shedMat, true, (s) => s.set(1, 1, 1));
     window.__farm = {row0: rows.length ? [rows[(rows.length/2)|0][0], rows[(rows.length/2)|0][2]] : null, rows: rows.length, plots: nPlot, greenhouses: GH.length, sheds: sheds.length, ang};
   } catch (err){ console.warn('farm', err); }
+  decoFlush(); if (dbreak()) yield;
   /* ---- things to knock over (cones, bins, boxes, bicycles), puddles, and a map of what the ground is made of ---- */
   try {
-    PLAY.reset(group);
+
     const TR = mulberry32((S.seed ^ 0x51ed27) >>> 0), MAXT = isTouch || SOFT_GL ? 380 : 800;
     const add = (k, x, z, h) => { if (PLAY.toys.length >= MAXT || x < BX0 + 3 || x > BX1 - 3 || z < BZ0 + 3 || z > BZ1 - 3) return false;
       if (blockedAt(x, z, k === 'bike' ? 0.55 : 0.35)) return false;
@@ -5507,7 +5521,7 @@ function buildOsmCity(seed){
     const kerbSpot = (px, pz) => { const rd = roadAt(px, pz, 35); if (!rd || rd.t === 'track') return null; const nx = -rd.uz, nz = rd.ux, sd = ((px - rd.qx)*nx + (pz - rd.qz)*nz) >= 0 ? 1 : -1;
       const ox = nx*sd, oz = nz*sd, b = rd.w/2;
       return {at: (s, o) => [rd.qx + rd.ux*s + ox*(b + o), rd.qz + rd.uz*s + oz*(b + o)], face: Math.atan2(ox, oz), along: Math.atan2(rd.ux, rd.uz)}; };
-    for (const p of D.pois || []){
+    for (const p of D.pois || []){ if (dbreak()) yield;
       const sta = p.ic === '🚉', konb = p.ic === '🏪', shop = konb || /🛒|🛍|🍴|☕|🍔|🥐|💊|🏦|🍜|🍣/.test(p.ic || ''); if (!sta && !shop) continue;
       const K = kerbSpot(p.x, p.z); if (!K) continue;
       if (sta){ let n = 0; for (let i = 0; i < 26 && n < 12; i++){ const [x, z] = K.at(-8 + i*0.68, 0.9); if (add('bike', x, z, K.face + (TR() - 0.5)*0.15)) n++; }
@@ -5520,7 +5534,7 @@ function buildOsmCity(seed){
     }
     // cones: a few roadworks along the bigger roads, and rubbish bins at the collection points in the streets
     let acc = 0, accB = 0;
-    for (const rd of roads){ if (rd.bd || rd.t === 'track' || rd.t === 'path' || /^(motorway|trunk)/.test(rd.t)) continue;
+    for (const rd of roads){ if (dbreak()) yield; if (rd.bd || rd.t === 'track' || rd.t === 'path' || /^(motorway|trunk)/.test(rd.t)) continue;
       for (let i = 0; i < rd.p.length - 2; i += 2){ const ax = rd.p[i], az = rd.p[i+1], dx = rd.p[i+2] - ax, dz = rd.p[i+3] - az, L = Math.hypot(dx, dz); if (L < 1) continue;
         const ux = dx/L, uz = dz/L, nx = -uz, nz = ux; acc += L; accB += L;
         if (acc > 1100 && rd.w >= 5 && L > 14){ acc = 0; const sd = TR() < 0.5 ? -1 : 1, t0 = L*0.3 + TR()*L*0.3, n = 3 + (TR()*3|0);
@@ -5544,7 +5558,7 @@ function buildOsmCity(seed){
       // puddles: on the earth tracks, and now and then at the edge of a street
       const pud = [];
       let accP = 0, accS = 0;
-      for (const rd of roads){ if (rd.bd) continue; const dirt = rd.t === 'track';
+      for (const rd of roads){ if (dbreak()) yield; if (rd.bd) continue; const dirt = rd.t === 'track';
         for (let i = 0; i < rd.p.length - 2; i += 2){ const ax = rd.p[i], az = rd.p[i+1], dx = rd.p[i+2] - ax, dz = rd.p[i+3] - az, L = Math.hypot(dx, dz); if (L < 3) continue;
           const ux = dx/L, uz = dz/L;
           if (dirt){ accP += L; while (accP > 32){ accP -= 32 + TR()*20; if (TR() < 0.6){ const t = TR()*L, o = (TR() - 0.5)*rd.w*0.4; pud.push([ax + ux*t - uz*o, az + uz*t + ux*o, 1.1 + TR()*1.1, 0.6 + TR()*0.35, Math.atan2(ux, uz)]); } } }
@@ -5562,14 +5576,20 @@ function buildOsmCity(seed){
     }
     window.__play = {toys: PLAY.toys.length, kinds: PLAY.toys.reduce((a, t) => (a[t.k] = (a[t.k] || 0) + 1, a), {}), surf: !!PLAY.surf};
   } catch (err){ console.warn('toys', err); }
+  decoFlush();
+  };
   // instanced props, split into map chunks so off-screen ones are skipped
-  const inst = {}, chunks = [], CH = 220, tintC = new THREE.Color();
-  chunks.push(...streetMeshes, ...denseMeshes);
+  const inst = {}, chunks = [], CH = 220, tintC = new THREE.Color(); let nSM = 0, nDM = 0;
+  // (called again after each part of the decoration: only what was added since the last time gets new meshes)
+  const decoFlush = () => {
+  for (; nSM < streetMeshes.length; nSM++) chunks.push(streetMeshes[nSM]);
+  for (; nDM < denseMeshes.length; nDM++) chunks.push(denseMeshes[nDM]);
+  if (AERIAL.mesh && AERIAL.mesh.parent === group) group.traverse(o => { if (o.userData.lu) o.visible = false; });
   for (const key in props){
-    const d = PD[key], list = props[key]; if (!list.length) continue;
-    const byChunk = new Map(), few = list.length < 160;
-    list.forEach((q,i) => { const k = few ? 'all' : Math.floor(q[0]/CH) + ',' + Math.floor(q[1]/CH); let a = byChunk.get(k); if (!a){ a = []; byChunk.set(k, a); } a.push(i); });
-    const e = inst[key] = { meshes: [], where: new Int32Array(list.length*2) };
+    const d = PD[key], list = props[key], e = inst[key] || (inst[key] = { meshes: [], where: new Int32Array(0), n: 0 }), n0 = e.n; if (list.length <= n0) continue;
+    const byChunk = new Map(), few = list.length - n0 < 160;
+    for (let i = n0; i < list.length; i++){ const q = list[i], k = few ? 'all' : Math.floor(q[0]/CH) + ',' + Math.floor(q[1]/CH); let a = byChunk.get(k); if (!a){ a = []; byChunk.set(k, a); } a.push(i); }
+    { const w = new Int32Array(list.length*2); w.set(e.where); e.where = w; e.n = list.length; }
     for (const [k, idxs] of byChunk){
       const im = new THREE.InstancedMesh(d.geo, d.mat || PROP_MAT, idxs.length);
       im.frustumCulled = false; im.castShadow = d.shadow === true || (d.shadow === 'desk' && !isTouch); im.receiveShadow = true;
@@ -5584,6 +5604,8 @@ function buildOsmCity(seed){
       e.meshes.push(im); chunks.push(im); group.add(im);
     }
   }
+  };
+  decoFlush();
   // the crossings were added to `lines` above, so rebuild that mesh
   for (const m of accChunks(lines, OSM_MAT.line)) group.add(m);
   // name boards for stations, schools, shrines, shops… (shown when near)
@@ -5756,7 +5778,18 @@ function buildOsmCity(seed){
   try { city.rail = railBuild({group, pieces:railPieces, roads, paths:pathPieces, ribbon, blockedAt, addPoly, graph, trains:city.trains, pois:D.pois, bounds:[BX0, BZ0, BX1, BZ1]}); } catch (err){ console.warn('rail', err); city.rail = null; }
   try { city.life = lifeBuild(graph, sigAll, xingAll, props.signal || [], blds, D.pois, group); } catch (err){ console.warn('life', err); city.life = null; }
   lootBuild(seed);
+  city.deco = {gen: decoRun(), DK};
+  if (DECO.sync) decoFinish();
 }
+// the decoration of a real town is put in after the town is handed over: a few milliseconds each frame (more while the menu is up)
+const DECO = {sync:false};
+function decoTick(ms){
+  const d = city && city.deco; if (!d) return;
+  d.DK.until = performance.now() + ms;
+  try { if (d.gen.next().done) city.deco = null; } catch (e){ console.warn('deco', e); city.deco = null; }
+  if (!city.deco) d.DK.until = Infinity;
+}
+function decoFinish(){ let c; while ((c = city) && c.deco){ c.deco.DK.until = Infinity; try { if (c.deco.gen.next().done) c.deco = null; } catch (e){ console.warn('deco', e); c.deco = null; } } }
 // nearest point on a drivable OSM road, with the road's direction closest to `h`
 function osmNearestRoad(x, z, h){
   let best = null;
@@ -5838,9 +5871,13 @@ const osmDB = (() => { let p = null;
         drop = ((mine && mine.want) || []).filter(k => !keep.has(k)); }
       const t = db.transaction(['town', 'maps', 'meta', 'tiles'], 'readwrite'); t.objectStore('maps').delete(id); t.objectStore('meta').delete(id);
       for (const k of drop) t.objectStore('tiles').delete(k);
+      t.objectStore('town').delete('ov:' + id);
       if (cur && cur.ref === id) t.objectStore('town').delete('cur');
       await done(t); if (m && m.kind === 'tiles') wideDropped(id, drop); return true; } catch (e){ return false; } },
     // wide maps: the shared squares, and a map's own small record with its card
+    // a wide map's small picture for the minimap, kept so it is there at once the next time ('town' store, key 'ov:' + id)
+    async ovGet(id){ try { const db = await open(); return await req(db.transaction('town').objectStore('town').get('ov:' + id)); } catch (e){ return null; } },
+    async ovPut(id, v){ try { const db = await open(); const t = db.transaction('town', 'readwrite'); t.objectStore('town').put(v, 'ov:' + id); await done(t); return true; } catch (e){ return false; } },
     async tileKeys(){ try { const db = await open(); return await req(db.transaction('tiles').objectStore('tiles').getAllKeys()); } catch (e){ return []; } },
     async tilePut(rec){ const db = await open(); const t = db.transaction('tiles', 'readwrite'); t.objectStore('tiles').put(rec, rec.k); await done(t); persist(); },
     async tileGet(keys){ const db = await open(); const st = db.transaction('tiles').objectStore('tiles'); return await Promise.all(keys.map(k => req(st.get(k)))); },
@@ -6369,11 +6406,22 @@ function wideOvSync(){
   if (x1 < x0) return; const sig = rec.id + '|' + [x0, z0, x1, z1].map(Math.round);
   let O = WIDE.ov;
   if (!O || O.sig !== sig){ const span = Math.max(x1 - x0, z1 - z0), s = Math.min(0.2, 2048/span), cv = document.createElement('canvas'); cv.width = Math.ceil((x1 - x0)*s); cv.height = Math.ceil((z1 - z0)*s);
-    O = WIDE.ov = {sig, id: rec.id, cv, g: cv.getContext('2d'), x0, z0, s, done: new Set(), busy: false}; }
+    O = WIDE.ov = {sig, id: rec.id, cv, g: cv.getContext('2d'), x0, z0, s, done: new Set(), busy: true, fresh: 0};
+    // the picture kept from last time, if it is of the same squares
+    const O1 = O; wideOvLoad(O1).catch(() => {}).then(() => { O1.busy = false; if (WIDE.ov === O1) wideOvSync(); }); return; }
   if (O.busy) return;
   let best = null, bd = 1e18; for (const k of rec.want){ if (O.done.has(k) || !WIDE.have.has(k)) continue; const t = wideXY(k), b = wideBoxXZ(rec, t[0], t[1]), d = Math.hypot((b[0] + b[2])/2 - car.x, (b[1] + b[3])/2 - car.z); if (d < bd){ bd = d; best = k; } }
-  if (!best) return; O.busy = true;
-  wideOvPaint(O, rec, best).catch(e => console.warn('wide overview', e)).then(() => { O.done.add(best); O.busy = false; if (WIDE.ov === O) setTimeout(wideOvSync, WIDE.busy ? 1500 : 220); });
+  if (!best){ if (O.fresh) wideOvKeep(O); return; } O.busy = true;
+  wideOvPaint(O, rec, best).catch(e => console.warn('wide overview', e)).then(() => { O.done.add(best); O.busy = false; if (++O.fresh >= 16) wideOvKeep(O); if (WIDE.ov === O) setTimeout(wideOvSync, WIDE.busy ? 1500 : 90); });
+}
+async function wideOvLoad(O){
+  const v = await osmDB.ovGet(O.id); if (!v || v.sig !== O.sig || v.w !== O.cv.width || v.h !== O.cv.height || !v.blob) return;
+  const bm = await createImageBitmap(v.blob); if (WIDE.ov !== O) return;
+  O.g.drawImage(bm, 0, 0); for (const k of v.done) O.done.add(k);
+}
+function wideOvKeep(O){
+  O.fresh = 0; const done = [...O.done];
+  try { O.cv.toBlob(blob => { if (blob) osmDB.ovPut(O.id, {sig: O.sig, w: O.cv.width, h: O.cv.height, done, blob}); }, 'image/png'); } catch (e){}
 }
 async function wideOvPaint(O, rec, k){
   const T = (await osmDB.tileGet([k]))[0]; if (!T || !T.osm) return; const raw = await wideUnpack(T.osm); if (WIDE.ov !== O) return;
@@ -6404,11 +6452,15 @@ function wideMapDraw(c, s, k, zoom){
 }
 function wideDropped(id, keys){ for (const k of keys) WIDE.have.delete(k); if (WIDE.rec && WIDE.rec.id === id){ if (WIDE.run){ widePort()({cmd: 'stop'}); WIDE.run = null; wideWake(false); } WIDE.rec = null; wideChip(); } }
 
-async function osmEnter(D, msg){
+async function osmEnter(D, msg, boot){
   OSM.data = D; OSM.on = true; wideAttach(D);
   [OSM.elev, OSM.gsi] = await Promise.all([osmDemBuild(D), osmGsiBuild(D)]);
   if (typeof liveStage === 'function' && !$('#liveLoad').hidden){ liveStage('まちを くみたてちゅう…'); await new Promise(r => requestAnimationFrame(() => setTimeout(r, 30))); }
-  buildOsmCity(S.seed); resetCar(true); placeCar(); respawnActors(); kbUpdate(true);
+  buildOsmCity(S.seed); if (boot) return;   // (at start-up the car and the people are made after the town: osmEnterEnd() comes then)
+  osmEnterEnd(D, msg);
+}
+function osmEnterEnd(D, msg){
+  resetCar(true); placeCar(); respawnActors(); kbUpdate(true);
   document.body.classList.add('osm');
   if (msg) toast(msg + (OSM.elev ? '<br>さかみちも ほんものの たかさだよ' : '') + (OSM.gsi && OSM.gsi.length ? '<br>こくどちりいんの ちずから たてものを ' + OSM.gsi.length + ' こ たしたよ' : ''), 4200);
   if (D.wide && D.wide.pos) widePlace(D.wide.pos);
@@ -8259,8 +8311,11 @@ async function storeInfo(){
 
 let toastTimer = 0;
 function toast(msg, ms){ const t = $('#toast'); t.innerHTML = msg; t.classList.remove('hide'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hide'), ms || 2500); }
+const BOOT = {ready:false, want:false};
+function bootReady(){ BOOT.ready = true; const b = $('#goBtn'); b.classList.remove('wait'); b.textContent = 'しゅっぱつ！'; if (BOOT.want){ BOOT.want = false; startDrive(); } }
 function startDrive(){
   if (S.mode === 'drive') return;
+  if (!BOOT.ready){ BOOT.want = true; return; }   // pressed while the town is still being made: start as soon as it is there
   initAudio();
   S.mode = 'drive'; $('#select').hidden = true; $('#hud').hidden = false; hudPingAll(5000);
   if (CARS[S.carIdx].battle) {} else if (CARS[S.carIdx].heli) setTimeout(() => toast('🚁 アクセルで まっすぐ うえへ とびあがるよ<br>そらでは アクセルで すすむ・はなすと とまる・ブレーキで おりる', 5200), 500);
@@ -10303,6 +10358,7 @@ function frame(now){
     if (car.fly){ car.fly = false; car.y = groundHeight(car.x, car.z); car.pitch = car.roll = 0; }
     car.v = 0; applyPose(0); setEngine(0, 0);
   }
+  decoTick(S.mode === 'drive' && !paused ? 6 : 28);
   updateWorld(dt);
   lootUpdate(dt);
   osmEdgeCheck(dt);
@@ -10315,24 +10371,29 @@ function frame(now){
   POST.render(); if (PHOTO.want) photoSnap();
 }
 (async () => {
+  // the town kept from last time is read while the models come in, and made straight away (no made-up town first)
+  const kept = osmDB.get().catch(() => null);
   await loadKenney();
   addToyCars();
-buildCity(S.seed);
+  let D0 = await kept, real = !!(D0 && D0.ways && D0.bounds);
+  if (real){ try { await osmEnter(D0, null, true); } catch (e){ console.warn('kept town', e); real = false; OSM.on = false; OSM.data = null; OSM.elev = null; OSM.gsi = null; wideAttach(null); } }
+  if (!real) buildCity(S.seed);
 resetCar(true);
 spawnCar();
 renderSelect();
 for (let i=0;i<(isTouch ? 10 : 16);i++) npcs.push(makeNpc());
 for (let i=0;i<(isTouch ? 22 : 40);i++) peds.push(makePed());
 respawnActors();
-  osmDB.get().then(D => { if (D && D.ways && D.bounds) osmEnter(D, 'まえに よみこんだ まちだよ'); });
+  if (real) osmEnterEnd(D0, 'まえに よみこんだ まちだよ');
   requestAnimationFrame(frame);
+  requestAnimationFrame(() => requestAnimationFrame(bootReady));   // after the first picture is on the screen
   { let fc = 0, low = 0; const cnt = () => { fc++; requestAnimationFrame(cnt); }; requestAnimationFrame(cnt);
-    setInterval(() => { const fps = fc/4; fc = 0; if (document.hidden || S.mode !== 'drive'){ low = 0; return; } low = fps < 26 ? low + 1 : 0;
+    setInterval(() => { const fps = fc/4; fc = 0; if (document.hidden || S.mode !== 'drive' || (city && city.deco)){ low = 0; return; } low = fps < 26 ? low + 1 : 0;
       if (low < 2) return; low = 0;
       if (renderer.shadowMap.enabled){ renderer.shadowMap.enabled = false; sun.castShadow = false; toast('うごきを かるくするため、かげを けしたよ', 2500); }
       else if (renderer.getPixelRatio() > 0.75){ renderer.setPixelRatio(0.75); onResize(); } }, 4000); }
   if (SOFT_GL) setTimeout(() => toast('この ブラウザは グラフィックの はやい きのうが オフなので、かるい がめんで うごかしているよ<br><small>Chrome の せってい →「システム」→「グラフィック アクセラレーションが使用可能な場合は使用する」を オンにすると きれいに うごくよ</small>', 9000), 1500);
 })();
-window.__post = POST; window.__machi = { BTL, KBGM, KAIJU, KAIJU_ORDER, kaijuSpawn, kaijuBuild, btlMinions, btlFrame, btlHurt, btlInit, jobEnd, hudPing, lootAdd, lootPop, roomEnter, roomDrop, roomUseStart, roomUseEnd, roomHintTick, osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer };
+window.__post = POST; window.__machi = { BTL, KBGM, KAIJU, KAIJU_ORDER, kaijuSpawn, kaijuBuild, btlMinions, btlFrame, btlHurt, btlInit, jobEnd, hudPing, lootAdd, lootPop, roomEnter, roomDrop, roomUseStart, roomUseEnd, roomHintTick, osmInWater, PHOTO, photoAsk, BUGS, bugPick, bugPut, albumRender, FOOT, WALK, walkAction, surfAt, PLAY, pickCar: id => { const i = CARS.findIndex(c => c.id === id); if (i >= 0){ S.carIdx = i; spawnCar(); renderSelect(); } }, keys, LOOT, JOB, jobStart, jobKey, jobRoadPt, DAY, WXU, renderer, scene, camera, KN, knPart, S, car, CARS, npcs, peds, toast, setCam: m => { S.camMode = m; camState.init = false; }, COMPASS, RIDE, rideFind, rideOn, rideOff, RAIL, railUpdate, ROOM, DOORS, roomEnter, roomLeave, osmEnter, groundHeight, WALK, walkToggle, walkJump, walkAction, walkStep, PLAY, planeStep, step, surfAt, addrLookup, AERIAL, aerialBuild, liveTown, liveDemIndex, liveBldIndex, osmGsiBuild, lifeState, lifeBuild, updateWorld, osmElev, osmDemBuild, mapCycle, OSM, osmLoadFiles, osmParse, osmDB, WIDE, wideGo, wideAssemble, wideRebuild, wideTick, wideResume, wideStop, wideTilesFor, wideEdgeFetch, wideTileBox, wideWalls, wideOvSync, drawMap, wideR, widePageUI, savedOpen, townInfo, sheetOpen, osmPick, LOOT, CARS, camState, car, S, startDrive, keys, city: () => city, LY: () => LY, npcs, peds, renderer, DECO, decoFinish, BOOT };
 })();
 </script>
