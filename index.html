@@ -8311,8 +8311,8 @@ async function storeInfo(){
 
 let toastTimer = 0;
 function toast(msg, ms){ const t = $('#toast'); t.innerHTML = msg; t.classList.remove('hide'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add('hide'), ms || 2500); }
-const BOOT = {ready:false, want:false};
-function bootReady(){ BOOT.ready = true; const b = $('#goBtn'); b.classList.remove('wait'); b.textContent = 'しゅっぱつ！'; if (BOOT.want){ BOOT.want = false; startDrive(); } }
+const BOOT = {ready:false, want:false, t:{}};   // t: when each step of the start-up was done (ms since the page opened), for measuring
+function bootReady(){ BOOT.ready = true; BOOT.t.ready = Math.round(performance.now()); const b = $('#goBtn'); b.classList.remove('wait'); b.textContent = 'しゅっぱつ！'; if (BOOT.want){ BOOT.want = false; startDrive(); } }
 function startDrive(){
   if (S.mode === 'drive') return;
   if (!BOOT.ready){ BOOT.want = true; return; }   // pressed while the town is still being made: start as soon as it is there
@@ -10358,7 +10358,7 @@ function frame(now){
     if (car.fly){ car.fly = false; car.y = groundHeight(car.x, car.z); car.pitch = car.roll = 0; }
     car.v = 0; applyPose(0); setEngine(0, 0);
   }
-  decoTick(S.mode === 'drive' && !paused ? 6 : 28);
+  if (BOOT.ready) decoTick(S.mode === 'drive' && !paused ? 6 : 24);   // (not before the first picture is up and the button works)
   updateWorld(dt);
   lootUpdate(dt);
   osmEdgeCheck(dt);
@@ -10373,11 +10373,13 @@ function frame(now){
 (async () => {
   // the town kept from last time is read while the models come in, and made straight away (no made-up town first)
   const kept = osmDB.get().catch(() => null);
-  await loadKenney();
+  BOOT.t.script = Math.round(performance.now());
+  await loadKenney(); BOOT.t.models = Math.round(performance.now());
   addToyCars();
-  let D0 = await kept, real = !!(D0 && D0.ways && D0.bounds);
+  let D0 = await kept; BOOT.t.kept = Math.round(performance.now()); let real = !!(D0 && D0.ways && D0.bounds);
   if (real){ try { await osmEnter(D0, null, true); } catch (e){ console.warn('kept town', e); real = false; OSM.on = false; OSM.data = null; OSM.elev = null; OSM.gsi = null; wideAttach(null); } }
   if (!real) buildCity(S.seed);
+  BOOT.t.town = Math.round(performance.now());
 resetCar(true);
 spawnCar();
 renderSelect();
@@ -10385,6 +10387,7 @@ for (let i=0;i<(isTouch ? 10 : 16);i++) npcs.push(makeNpc());
 for (let i=0;i<(isTouch ? 22 : 40);i++) peds.push(makePed());
 respawnActors();
   if (real) osmEnterEnd(D0, 'まえに よみこんだ まちだよ');
+  BOOT.t.actors = Math.round(performance.now());
   requestAnimationFrame(frame);
   requestAnimationFrame(() => requestAnimationFrame(bootReady));   // after the first picture is on the screen
   { let fc = 0, low = 0; const cnt = () => { fc++; requestAnimationFrame(cnt); }; requestAnimationFrame(cnt);
