@@ -8320,7 +8320,8 @@ function startDrive(){
   S.mode = 'drive'; $('#select').hidden = true; $('#hud').hidden = false; hudPingAll(5000);
   if (CARS[S.carIdx].battle) {} else if (CARS[S.carIdx].heli) setTimeout(() => toast('🚁 アクセルで まっすぐ うえへ とびあがるよ<br>そらでは アクセルで すすむ・はなすと とまる・ブレーキで おりる', 5200), 500);
   else if (CARS[S.carIdx].plane) setTimeout(() => toast('✈ アクセルで スピードを だすと そらへ とびあがるよ<br>そらでは アクセルで のぼる・ブレーキで おりる', 5200), 500);
-  if (CARS[S.carIdx].battle) setTimeout(() => toast('💥 てきに ちかづくと じどうで うつよ！<br>ゲージが たまったら ' + (isTouch ? '「ひっさつ！」ボタン' : 'Space') + ' で ひっさつわざ<br>' + (CARS[S.carIdx].heli ? '🚁 アクセルで うえへ・はなすと とまる・ブレーキで おりる<br>' : CARS[S.carIdx].plane ? '✈ スピードを だすと とべる<br>' : '') + '👾 もうすぐ かいじゅうが くるかも…', 6500), 600);
+  if (CARS[S.carIdx].battle) BTL.wait = btlWaitRand(20, 70);
+  if (CARS[S.carIdx].battle) setTimeout(() => toast('💥 てきに ちかづくと じどうで うつよ！<br>ゲージが たまったら ' + (isTouch ? '「ひっさつ！」ボタン' : 'Space') + ' で ひっさつわざ<br>' + (CARS[S.carIdx].heli ? '🚁 アクセルで うえへ・はなすと とまる・ブレーキで おりる<br>' : CARS[S.carIdx].plane ? '✈ スピードを だすと とべる<br>' : '') + '👾 はしっていると、いつか かいじゅうが くるかも…', 6500), 600);
   camState.init = false;
   const kb = isTouch ? '◀ ▶ でハンドル、アクセル で すすむよ' + (S.auto ? '（オートアクセル オン）' : '') : '↑ アクセル　↓ ブレーキ　← → ハンドル<br>Space クラクション　C カメラ　R みちにもどる　B BGM　E くるまを おりる';
   toast(kb + '<br>' + (isTouch ? 'ブレーキと アクセルを いっしょに おして、ブレーキを はなすと ダッシュ！' : '↓ と ↑ を いっしょに おして ためて、↓ を はなすと ダッシュ！'), 7000);
@@ -9226,7 +9227,8 @@ function jobEnd(ok, coins, msg){
 }
 function jobKey(){ // Q, d-pad up, or a tap on the pill
   if (S.mode !== 'drive' || S.paused) return;
-  if (!JOB.cur){ if (jobKind()) jobStart(); else if (WALK.on && !ROOM.on && !RIDE.on) toast('のりものに のると おしごとが できるよ', 2200); return; }
+  if (!JOB.cur){ if (jobKind() === 'kaiju'){ if (BTL.wait > 22){ BTL.wait = btlWaitRand(6, 22); toast('👾 パトロール かいし！ かいじゅうは いつ くるかな…', 2800); } else toast('👾 パトロールちゅう… かいじゅうを さがしているよ', 2000); }   // the pill does not call the monster at once: it comes a little later, nobody knows when
+    else if (jobKind()) jobStart(); else if (WALK.on && !ROOM.on && !RIDE.on) toast('のりものに のると おしごとが できるよ', 2200); return; }
   if (clock - JOB.qT < 3){ jobEnd(false, 0, 'おしごとを やめたよ'); JOB.qT = -9; } else { JOB.qT = clock; toast('おしごとを やめる？　もういちど おすと やめるよ', 2600); }
 }
 // the horn button belongs to the job while it needs it (hosing the fire)
@@ -9391,7 +9393,7 @@ function jobUi(dt){
   const x = document.getElementById('jobX'), a = document.getElementById('jobA'), box = document.getElementById('jobBox'); let html, deg = null;
   if (k !== J.hudK){ J.hudK = k; if (k) hudPing('job', 4500); }
   const chip = !c && HUDQ.q && !HUDQ.open && performance.now() > HUDQ.t.job; wrap.classList.toggle('act', HUDQ.q && !HUDQ.open && !chip);
-  if (!c){ const I = JOB_INFO[k]; html = chip ? I.ic + (isTouch ? '' : ' <kbd>Q</kbd>') : I.ic + ' <b>' + I.n + '</b>　' + (isTouch ? 'おして はじめる' : '<kbd>Q</kbd> で はじめる'); box.setAttribute('aria-label', I.n + ' はじめる'); }
+  if (!c){ const I = JOB_INFO[k]; html = chip ? I.ic + (isTouch ? '' : ' <kbd>Q</kbd>') : I.ic + ' <b>' + I.n + '</b>　' + (k === 'kaiju' ? (isTouch ? 'おして パトロール' : '<kbd>Q</kbd> で パトロール') : isTouch ? 'おして はじめる' : '<kbd>Q</kbd> で はじめる'); box.setAttribute('aria-label', I.n + (k === 'kaiju' ? ' パトロール' : ' はじめる')); }
   else if (WALK.on && !c.foot) html = c.info.ic + ' くるまに もどって つづけよう';
   else { html = c.info.ic + ' ' + (c.text || c.info.n); const t = c.target; if (t){ const d = jobDist(t); html += '　<b>' + (d < 95 ? Math.round(d/5)*5 : Math.round(d/10)*10) + 'm</b>';
       const h = camState.init ? camState.h : car.h; deg = (((h - Math.atan2(t.x - car.x, t.z - car.z))*180/Math.PI % 360) + 540) % 360 - 180; } }
@@ -10282,13 +10284,15 @@ function btlTick(dt, c){
     for (let i = 0; i < 7; i++) B.fw.push({t: i*0.28, x: k.x + (Math.random() - 0.5)*40, y: k.y + 14 + Math.random()*18, z: k.z + (Math.random() - 0.5)*40});
     c.st = 'done'; jobEnd(true, coins, D.n + ' を やっつけた！ まちを まもったよ（' + sec + 'びょう）' + (first ? '<br>📒 ずかんに のったよ' : '')); }
 }
+// when the next alarm goes off is never the same twice (seconds of driving in a fighting vehicle)
+function btlWaitRand(a, b){ return a + Math.random()*(b - a); }
 function btlClean(c){ const B = BTL; if (!B.sm) return;
   if (B.k){ scene.remove(B.k.root); B.k.root.traverse(o => { if (o.geometry) o.geometry.dispose(); }); B.k.mat.dispose(); B.k = null; }
   B.spQ.length = 0;
   for (const m of B.minions) if (m.on){ m.on = false; } for (let i = 0; i < B.NM; i++) B.mm.setMatrixAt(i, ZERO); B.mm.instanceMatrix.needsUpdate = true;
   for (let i = 0; i < B.NL; i++){ B.lobs[i].on = false; B.lm.setMatrixAt(i, ZERO); B.rm.setMatrixAt(i, ZERO); } B.lm.instanceMatrix.needsUpdate = true; B.rm.instanceMatrix.needsUpdate = true;
   B.wv.on = false; B.wave.visible = false;
-  if (c){ B.wait = c.st === 'done' ? 50 : 150; if (c.st !== 'done'){ const el = document.getElementById('btlAlert'); if (el) el.hidden = true; } }
+  if (c){ B.wait = c.st === 'done' ? btlWaitRand(60, 150) : btlWaitRand(150, 300); if (c.st !== 'done'){ const el = document.getElementById('btlAlert'); if (el) el.hidden = true; } }
 }
 
 /* ---- every frame: shooting, the turret, shots in flight, the alarm that starts the job by itself ---- */
